@@ -429,7 +429,7 @@ function Create-AssistantInheritanceArtifacts {
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
 - QA (``config/qa_policy.json``): plano e criterios de aceite em ``qa/qa_plan.md`` (confirme no chat: ``python scripts/synapse_qa.py plan --approve --approver <nome>``), defeitos e UAT por ``python scripts/synapse_qa.py``; prod exige zero defeito critico e UAT quando o risco pedir.
-- Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``.
+- Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``; organize em camadas bruto/limpo/pronto em ``datasets/`` (``extract``, ``clean``, ``curate``).
 - Com RAG, siga ``config/rag_scalability_policy.json`` e pergunte ao usuario as decisoes de escala antes de escolher o vector database; RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json`` (grafo so com sinais de relacionamento e decisoes de ontologia confirmadas); fine-tuning so com ``config/fine_tuning_policy.json`` (baseline medido, dataset curado e aprovacao humana).
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
 "@
@@ -1667,6 +1667,13 @@ def test_data_quality_finds_planted_defects_without_false_alarms():
 
     assert evaluate_case({"id": "clean", "inject": None, "expect": []}, ROOT)["passed"]
     assert evaluate_case({"id": "orphans", "inject": "orphan_foreign_keys", "expect": ["orphan_foreign_keys"]}, ROOT)["passed"]
+
+
+def test_data_layers_are_versioned_masked_and_traceable():
+    from scripts.synapse_lib.data_layers.evaluation import run_scenario
+
+    outcome = run_scenario(ROOT)
+    assert all(outcome.values()), [name for name, ok in outcome.items() if not ok]
 '@
     Write-TextFile (Join-Path $Destino "tests\test_data_access_contract.py") $DataAccessContractTest
 
@@ -2698,6 +2705,9 @@ function Run-ProjectValidation {
         "templates\data_access\data_sources.example.json",
         "config\data_quality_policy.json",
         "config\qa_policy.json",
+        "config\data_layers_policy.json",
+        "scripts\synapse_lib\data_layers\store.py",
+        "datasets\README.md",
         "scripts\synapse_qa.py",
         "scripts\synapse_lib\qa\workspace.py",
         "ruff.toml",

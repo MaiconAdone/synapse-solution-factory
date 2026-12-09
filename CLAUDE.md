@@ -315,6 +315,10 @@ Antes de chamar LLM:
   unicidade, validade, consistencia, atualidade, integridade e privacidade;
   nota por tabela; relatorio sem valores em `artifacts/data_quality/`). Gate:
   `python scripts/run_evals.py data_quality`.
+- Camadas de dados versionadas no projeto (`config/data_layers_policy.json`):
+  `datasets/raw` (bruto, mascarado) -> `datasets/clean` (limpeza estrutural
+  justificada) -> `datasets/curated` (tratamento pelo `scripts/treat_dataset.py`),
+  versao por hash, linhagem e `verify`. CLI: `synapse_data.py extract|clean|curate|lineage|verify|datasets`.
 
 ## QA (Quality Assurance)
 

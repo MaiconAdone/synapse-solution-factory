@@ -526,6 +526,21 @@ python .\scripts\synapse_data.py discover --source erp_sqlserver
 python .\scripts\synapse_data.py quality --source erp_sqlserver
 ```
 
+**Camadas de dados** (`config/data_layers_policy.json`,
+`docs/specifications/data_layers.md`): os dados viram arquivos versionados no
+proprio projeto, em `datasets/raw` (bruto, mascarado pelo conector) ->
+`datasets/clean` (limpeza estrutural justificada pelo QA de dados) ->
+`datasets/curated` (tratamento estatistico pelo `treat_dataset.py`). Versao por
+hash do conteudo, linhagem ate a fonte e verificacao de integridade; o drift usa
+a versao curada como referencia (`--reference dataset:<nome>`).
+
+```powershell
+python .\scripts\synapse_data.py extract --source erp_sqlserver --table dbo.vendas --dataset vendas
+python .\scripts\synapse_data.py clean --dataset vendas
+python .\scripts\synapse_data.py curate --dataset vendas
+python .\scripts\synapse_data.py lineage --dataset vendas
+```
+
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,
 `db_describe_table`, `db_sample_rows`, `db_run_named_query`) pelo gateway MCP.
 
@@ -794,7 +809,7 @@ tests/                  testes do Synapse
 | Auditar harness | `python .\scripts\audit_harness.py` |
 | CI/CD local | `python .\scripts\synapse_ci.py pipeline\|promote\|rollback\|drift\|status` |
 | QA | `python .\scripts\synapse_qa.py plan\|defect\|sync\|uat\|trace\|report\|perf` |
-| Bancos da empresa (leitura) | `python .\scripts\synapse_data.py engines\|validate\|tables\|describe\|sample\|named\|query\|discover\|quality` |
+| Bancos da empresa (leitura) | `python .\scripts\synapse_data.py engines\|validate\|tables\|describe\|sample\|named\|query\|discover\|quality\|extract\|clean\|curate\|datasets\|lineage\|verify` |
 | Agentes da solucao | `python .\scripts\scaffold_solution_agents.py --validate-only` |
 | Transformacao empresarial | `python .\scripts\run_business_transformation.py --brief ...` |
 | Tratar dados | `python .\scripts\treat_dataset.py --input .\data\raw\arquivo.csv` |

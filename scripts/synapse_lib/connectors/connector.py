@@ -116,16 +116,16 @@ class ReadOnlyConnector:
         size = min(int(limit or self.limits["sample_rows"]), int(self.limits["sample_rows"]))
         return self._execute(self.engine.sample_sql(self.engine.quote_table(table), size), {}, "sample")
 
-    def run_named(self, query_name: str, params: dict[str, Any] | None = None) -> QueryResult:
+    def run_named(self, query_name: str, params: dict[str, Any] | None = None, max_rows: int | None = None) -> QueryResult:
         queries = self.source.get("named_queries", {})
         if query_name not in queries:
             raise ConnectorError(f"unknown named query {query_name}; declared: {sorted(queries)}")
         sql = self.guard.check(queries[query_name], self.allowed)
-        return self._execute(sql, params or {}, f"named:{query_name}")
+        return self._execute(sql, params or {}, f"named:{query_name}", max_rows=max_rows)
 
-    def run_query(self, sql: str, params: dict[str, Any] | None = None) -> QueryResult:
+    def run_query(self, sql: str, params: dict[str, Any] | None = None, max_rows: int | None = None) -> QueryResult:
         """Ad-hoc SELECT for humans (CLI); agents use catalog tools and named queries only."""
-        return self._execute(self.guard.check(sql, self.allowed), params or {}, "adhoc")
+        return self._execute(self.guard.check(sql, self.allowed), params or {}, "adhoc", max_rows=max_rows)
 
     def close(self) -> None:
         if self._connection is not None:
@@ -143,7 +143,7 @@ class ReadOnlyConnector:
             cursor.close()
         return self._connection
 
-    def _execute(self, sql: str, params: dict[str, Any], kind: str, mask: bool = True) -> QueryResult:
+    def _execute(self, sql: str, params: dict[str, Any], kind: str, mask: bool = True, max_rows: int | None = None) -> QueryResult:
         bound_sql, bound = bind_parameters(sql, params, self.engine.paramstyle)
         connection = self._open()
         started = time.monotonic()
@@ -153,7 +153,8 @@ class ReadOnlyConnector:
                 cursor.execute(statement)
             cursor.execute(bound_sql, bound) if bound else cursor.execute(bound_sql)
             columns = [str(item[0]) for item in (cursor.description or [])]
-            maximum = int(self.limits["max_rows"])
+            # max_rows overrides the policy cap only for governed extraction (config/data_layers_policy.json)
+            maximum = int(max_rows or self.limits["max_rows"])
             fetched = cursor.fetchmany(maximum + 1)
         finally:
             cursor.close()

@@ -99,7 +99,11 @@
     "engines": ["sqlserver", "postgresql", "oracle", "mysql"],
     "quality_policy_file": "config/data_quality_policy.json",
     "quality_profiler": "scripts/synapse_lib/data_quality/profiler.py",
-    "quality_eval_command": "python scripts/run_evals.py data_quality"
+    "quality_eval_command": "python scripts/run_evals.py data_quality",
+    "layers_policy_file": "config/data_layers_policy.json",
+    "layers_store": "scripts/synapse_lib/data_layers/store.py",
+    "datasets_root": "datasets",
+    "layers_eval_command": "python scripts/run_evals.py data_layers"
   },
   "qa": {
     "enabled": true,
@@ -293,6 +297,9 @@
       "config/data_sources_policy.json",
       "config/data_quality_policy.json",
       "config/qa_policy.json",
+      "config/data_layers_policy.json",
+      "docs/specifications/data_layers.md",
+      "evals/data_layers_cases.jsonl",
       "docs/specifications/qa.md",
       "docs/specifications/data_quality.md",
       "evals/data_quality_cases.jsonl",

@@ -29,10 +29,10 @@
     {"id": "build"}
   ],
   "evals_by_universe": {
-    "ml": ["data_quality", "ml", "ml_qa"],
-    "ia": ["data_quality", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "chatbolt": ["data_quality", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "hybrid": ["data_quality", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"]
+    "ml": ["data_quality", "data_layers", "ml", "ml_qa"],
+    "ia": ["data_quality", "data_layers", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "chatbolt": ["data_quality", "data_layers", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "hybrid": ["data_quality", "data_layers", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"]
   },
   "optional_evals": {
     "voice": "evals/voice_agent_cases.jsonl",
@@ -42,7 +42,7 @@
     "output_dir": "artifacts/builds",
     "include": [
       "config", "scripts", "templates", "evals", "prompts", "guardrails", "llm_ops", "ml_systems",
-      "rag_pipelines", "playbooks", "agents", "docs/specifications", "artifacts/models", "requirements.txt"
+      "rag_pipelines", "playbooks", "agents", "docs/specifications", "artifacts/models", "datasets/curated", "requirements.txt"
     ],
     "exclude_names": ["__pycache__", ".pytest_cache", ".venv"],
     "exclude_suffixes": [".pyc", ".pyo", ".log"],

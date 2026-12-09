@@ -1,0 +1,55 @@
+{
+  "schema": "synapse-data-layers-policy.v1",
+  "owner": "data-engineering",
+  "purpose": "Organize company data into versioned layers inside the project - raw (as extracted, masked), clean (structural cleaning guided by the data quality report) and curated (statistical treatment by the existing data treatment engine) - with content hashes, lineage and verification.",
+  "spec_path": "docs/specifications/data_layers.md",
+  "reference_implementation": {
+    "store": "scripts/synapse_lib/data_layers/store.py",
+    "extract": "scripts/synapse_lib/data_layers/extract.py",
+    "clean": "scripts/synapse_lib/data_layers/clean.py",
+    "curate": "scripts/synapse_lib/data_layers/curate.py",
+    "evaluation": "scripts/synapse_lib/data_layers/evaluation.py",
+    "cli": "scripts/synapse_data.py",
+    "eval_cases": "evals/data_layers_cases.jsonl"
+  },
+  "root": "datasets",
+  "layers": {
+    "raw": {
+      "label": "bruto",
+      "rule": "exactly what the read-only connector returned: sensitive columns already masked, nothing else changed; immutable"
+    },
+    "clean": {
+      "label": "limpo",
+      "rule": "structural, deterministic cleaning only (names, whitespace, types, categories, exact duplicates, empty columns), each action justified by a data quality issue or a policy rule; no statistical imputation"
+    },
+    "curated": {
+      "label": "pronto para uso",
+      "rule": "statistical treatment by scripts/treat_dataset.py under config/data_treatment_policy.json (imputation, rare categories, outlier flags); ready for analysis, ML and retrieval"
+    }
+  },
+  "versioning": {
+    "version_id": "first 12 hex chars of the SHA-256 of the data file (content-addressed: the same data is the same version)",
+    "files": ["data.csv", "manifest.json"],
+    "current_pointer": "datasets/<layer>/<dataset>/current.json",
+    "large_file_warning_mb": 50,
+    "large_file_advice": "keep the manifest in git and store data.csv with Git LFS or outside git"
+  },
+  "extraction": {
+    "max_rows": 200000,
+    "rule": "only through the read-only connectors (table allowlist, masking, audit)"
+  },
+  "clean_steps": [
+    {"id": "standardize_column_names", "always": true},
+    {"id": "trim_whitespace", "always": true},
+    {"id": "empty_strings_to_null", "always": true},
+    {"id": "drop_all_null_columns", "issue": "column_all_null"},
+    {"id": "cast_numeric_text", "issue": "numeric_stored_as_text"},
+    {"id": "parse_date_text", "issue": "date_stored_as_text"},
+    {"id": "normalize_category_case", "issue": "inconsistent_categories"},
+    {"id": "drop_exact_duplicates", "always": true}
+  ],
+  "never_in_clean": ["imputation", "outlier removal", "row filtering by business rules"],
+  "manifest_fields": ["dataset", "layer", "version", "sha256", "rows", "columns", "created_at", "parents", "transformations", "source"],
+  "drift_reference": "python scripts/synapse_ci.py drift --reference dataset:<nome> --current <producao.csv> uses the current curated version",
+  "eval_command": "python scripts/run_evals.py data_layers"
+}

@@ -11,7 +11,7 @@ Gerado de `config/book_registry.json` por `scripts/sync_book_registry.py`; edite
 | Livro | Autores | Dominios | Universos | Aplicado em |
 |-------|---------|----------|-----------|-------------|
 | *AI Engineering* | Chip Huyen | ia, evaluation | ml, ia, chatbolt, hybrid | `evals/quality_gates.yaml`, `playbooks/ai_engineering.md`, `config/fine_tuning_policy.json`, `config/rag_scalability_policy.json` |
-| *Designing Machine Learning Systems* | Chip Huyen | ml | ml, hybrid | `ml_systems/data_contract.yaml`, `ml_systems/monitoring_plan.yaml`, `scripts/synapse_lib/drift.py`, `scripts/synapse_lib/qa/ml_qa.py`, `ml_systems/model_card_template.md`, `playbooks/ml_systems.md` |
+| *Designing Machine Learning Systems* | Chip Huyen | ml | ml, hybrid | `ml_systems/data_contract.yaml`, `ml_systems/monitoring_plan.yaml`, `scripts/synapse_lib/drift.py`, `scripts/synapse_lib/qa/ml_qa.py`, `scripts/synapse_lib/data_layers/store.py`, `ml_systems/model_card_template.md`, `playbooks/ml_systems.md` |
 | *Foundations of Machine Learning - Lecture Notes* | user-provided local PDF | ml, statistics | ml, hybrid | `config/ml_foundations_policy.json`, `docs/specifications/ml_foundations.md` |
 | *Mathematics for Machine Learning* | Marc Peter Deisenroth, A. Aldo Faisal and Cheng Soon Ong | ml, statistics | ml, ia, chatbolt, hybrid | `playbooks/math_for_ml.md`, `notebooks/foundations/foundations_lab.ipynb`, `scripts/treat_dataset.py`, `config/data_treatment_policy.json` |
 | *Prompt Engineering for LLMs* | John Berryman and Albert Ziegler | ia | ia, chatbolt, hybrid | `playbooks/prompt_engineering.md`, `prompts/README.md`, `evals/prompt_cases.jsonl` |
@@ -36,7 +36,7 @@ Gerado de `config/book_registry.json` por `scripts/sync_book_registry.py`; edite
 | *Effective Conversational AI* | Freed, Jacobs and Rozsa (as recorded in voice_agentic_coding.md) | voice, ia | chatbolt, hybrid | `docs/specifications/voice_agentic_coding.md`, `evals/agentic_coding_cases.jsonl` |
 | *Exploratory Data Analysis* | John W. Tukey | statistics, data_analysis, evaluation | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/profiler.py`, `config/data_quality_policy.json` |
 | *Practical Statistics for Data Scientists* | Peter Bruce, Andrew Bruce and Peter Gedeck | statistics, data_analysis | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/profiler.py`, `docs/specifications/data_quality.md` |
-| *Python for Data Analysis* | Wes McKinney | data_analysis | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/report.py`, `scripts/synapse_data.py` |
+| *Python for Data Analysis* | Wes McKinney | data_analysis | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/report.py`, `scripts/synapse_data.py`, `scripts/synapse_lib/data_layers/clean.py` |
 
 ## Implementacao Propria (Fora Dos Livros)
 
@@ -68,6 +68,7 @@ Os livros dao os principios; estes numeros, regras e mecanismos sao ajustaveis.
 | `read-only-data-connectors` | Read-only connectors for SQL Server, PostgreSQL, Oracle and MySQL: SQL guard, read-only sessions with rollback, read-only login, env-only credentials, table allowlist, masked rows, audit without values; agents limited to catalog tools and named queries | Synapse engineering decision (least privilege and LGPD for company data) | `config/data_sources_policy.json`, `scripts/synapse_lib/connectors/connector.py`, `scripts/synapse_lib/connectors/guard.py`, `scripts/synapse_data.py` |
 | `data-quality-diagnosis` | Read-only data QA per table across seven dimensions with SQL aggregates plus a capped masked sample, a transparent penalty score (25/10/4/1), actions in the data treatment vocabulary, value-free reports and a planted-defect eval gate (recall 1.0, zero false alarms on clean data) | Synapse engineering decision (data quality dimensions practice) | `config/data_quality_policy.json`, `scripts/synapse_lib/data_quality/evaluation.py`, `evals/data_quality_cases.jsonl` |
 | `qa-layer` | QA/QC/Testing on the existing gates: plan and Given/When/Then criteria drafted from the ADR and confirmed by a person, traceability to CI evidence, append-only defects with lifecycle, UAT by risk before prod, ML QA eval with planted defects, ruff/mypy/coverage ratchet gates and local latency p95 | Synapse engineering decision (quality assurance practice) | `config/qa_policy.json`, `scripts/synapse_lib/qa/workspace.py`, `scripts/synapse_lib/qa/plan.py`, `scripts/synapse_qa.py`, `ruff.toml` |
+| `versioned-data-layers` | Raw/clean/curated layers as content-addressed files in the project (SHA-256, 12-char version), lineage to the connector source, structural cleaning mapped to data quality checks, curated layer delegated to the existing treatment engine, curated data in release bundles and as drift reference | Synapse engineering decision (medallion-style layering and data versioning practice) | `config/data_layers_policy.json`, `scripts/synapse_lib/data_layers/curate.py`, `scripts/synapse_lib/data_layers/evaluation.py`, `datasets/README.md` |
 <!-- book-registry:end -->
 
 ## AI Engineering

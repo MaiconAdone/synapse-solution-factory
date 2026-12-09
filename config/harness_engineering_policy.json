@@ -25,7 +25,8 @@
     "drift_monitor": "scripts/synapse_lib/drift.py",
     "data_access": "scripts/synapse_lib/connectors/connector.py",
     "data_quality": "scripts/synapse_lib/data_quality/profiler.py",
-    "qa": "scripts/synapse_lib/qa/workspace.py"
+    "qa": "scripts/synapse_lib/qa/workspace.py",
+    "data_layers": "scripts/synapse_lib/data_layers/store.py"
   },
   "harness_layers": {
     "coding_agent_harness": "How Claude Code and Codex operate this repository: instruction maps, permissions, hooks, validation commands and shared memory.",
@@ -239,6 +240,21 @@
         "config/data_quality_policy.json",
         "scripts/synapse_lib/data_quality/profiler.py",
         "evals/data_quality_cases.jsonl"
+      ],
+      "applies_to": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid"
+      ]
+    },
+    {
+      "id": "data_layers",
+      "goal": "Company data is organized into versioned layers (raw, clean, curated) with content hashes, lineage and verification; cleaning is structural and justified, statistical treatment reuses the data treatment engine.",
+      "evidence_all": [
+        "config/data_layers_policy.json",
+        "scripts/synapse_lib/data_layers/store.py",
+        "evals/data_layers_cases.jsonl"
       ],
       "applies_to": [
         "ml",

@@ -43,6 +43,7 @@
         "ml_systems/monitoring_plan.yaml",
         "scripts/synapse_lib/drift.py",
         "scripts/synapse_lib/qa/ml_qa.py",
+        "scripts/synapse_lib/data_layers/store.py",
         "ml_systems/model_card_template.md",
         "playbooks/ml_systems.md"
       ]
@@ -524,7 +525,8 @@
       "lessons": "data loading from databases, cleaning and preparation (missing data, duplicates, type conversion, string normalization)",
       "applied_in": [
         "scripts/synapse_lib/data_quality/report.py",
-        "scripts/synapse_data.py"
+        "scripts/synapse_data.py",
+        "scripts/synapse_lib/data_layers/clean.py"
       ]
     }
   ],
@@ -770,6 +772,17 @@
         "scripts/synapse_lib/qa/plan.py",
         "scripts/synapse_qa.py",
         "ruff.toml"
+      ]
+    },
+    {
+      "id": "versioned-data-layers",
+      "decision": "Raw/clean/curated layers as content-addressed files in the project (SHA-256, 12-char version), lineage to the connector source, structural cleaning mapped to data quality checks, curated layer delegated to the existing treatment engine, curated data in release bundles and as drift reference",
+      "basis": "Synapse engineering decision (medallion-style layering and data versioning practice)",
+      "applied_in": [
+        "config/data_layers_policy.json",
+        "scripts/synapse_lib/data_layers/curate.py",
+        "scripts/synapse_lib/data_layers/evaluation.py",
+        "datasets/README.md"
       ]
     }
   ]

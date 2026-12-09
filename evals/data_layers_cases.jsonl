@@ -1,0 +1,12 @@
+{"id": "dl-001", "check": "raw_masks_sensitive_columns", "tags": ["data_layers"]}
+{"id": "dl-002", "check": "raw_is_content_addressed", "tags": ["data_layers"]}
+{"id": "dl-003", "check": "names_standardized", "tags": ["data_layers"]}
+{"id": "dl-004", "check": "empty_column_dropped", "tags": ["data_layers"]}
+{"id": "dl-005", "check": "numeric_text_cast", "tags": ["data_layers"]}
+{"id": "dl-006", "check": "dates_parsed", "tags": ["data_layers"]}
+{"id": "dl-007", "check": "categories_normalized", "tags": ["data_layers"]}
+{"id": "dl-008", "check": "duplicates_removed", "tags": ["data_layers"]}
+{"id": "dl-009", "check": "lineage_complete_and_verified", "tags": ["data_layers"]}
+{"id": "dl-010", "check": "clean_is_deterministic", "tags": ["data_layers"]}
+{"id": "dl-011", "check": "manifest_has_required_fields", "tags": ["data_layers"]}
+{"id": "dl-012", "check": "no_values_in_manifest", "tags": ["data_layers"]}

@@ -630,6 +630,12 @@ class BusinessSolutionAnalyzer:
             "quality_policy_path": "config/data_quality_policy.json",
             "discovery_command": "python scripts/synapse_data.py discover --source <id>",
             "quality_command": "python scripts/synapse_data.py quality --source <id>",
+            "layers_policy_path": "config/data_layers_policy.json",
+            "layer_commands": [
+                "python scripts/synapse_data.py extract --source <id> --table <tabela> --dataset <nome>",
+                "python scripts/synapse_data.py clean --dataset <nome>",
+                "python scripts/synapse_data.py curate --dataset <nome>",
+            ],
             "rule": "Read-only only: ask the user for sources, allowlisted tables and credential variable names; never store credentials. Diagnose data quality before choosing the solution.",
         }
 

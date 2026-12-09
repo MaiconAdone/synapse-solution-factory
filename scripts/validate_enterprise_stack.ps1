@@ -33,6 +33,11 @@ Require-Path "scripts\synapse_qa.py"
 Require-Path "evals\ml_qa_cases.jsonl"
 Require-Path "docs\specifications\qa.md"
 Require-Path "ruff.toml"
+Require-Path "config\data_layers_policy.json"
+Require-Path "scripts\synapse_lib\data_layers\store.py"
+Require-Path "evals\data_layers_cases.jsonl"
+Require-Path "docs\specifications\data_layers.md"
+Require-Path "datasets\README.md"
 Require-Path "config\context_policy.json"
 Require-Path "config\roles.json"
 Require-Path "config\agent_blueprint_contract.json"
@@ -215,6 +220,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py ml_qa | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de QA de ML (evals/ml_qa_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py data_layers | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de camadas de dados (evals/data_layers_cases.jsonl) nao passou")
 }
 
 python scripts\synapse_ci.py plan | Out-Null

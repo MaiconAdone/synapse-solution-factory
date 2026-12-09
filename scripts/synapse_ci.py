@@ -68,6 +68,11 @@ def main() -> int:
             return 0
         if args.command == "drift":
             monitor = DriftMonitor(ROOT, capture=ImprovementLoop(ROOT).capture)
+            if args.reference.startswith("dataset:"):
+                from scripts.synapse_lib.data_layers import DatasetStore  # noqa: PLC0415
+
+                curated = DatasetStore(ROOT).data_path("curated", args.reference.split(":", 1)[1])
+                args.reference = curated.relative_to(ROOT).as_posix()
             features = [item.strip() for item in args.features.split(",")] if args.features else None
             report = monitor.check(args.reference, args.current, features, args.prediction_column, args.model_id)
             _print(report)
@@ -111,7 +116,7 @@ def main() -> int:
             release = ROOT / pipeline.policy["releases_dir"] / args.env / current["version"]
             command = [sys.executable, "-m", "uvicorn", "templates.backend.fastapi_service:create_app", "--factory", "--port", str(args.port)]
             return subprocess.call(command, cwd=release)
-    except (CicdError, DriftError) as error:
+    except (CicdError, DriftError, ValueError) as error:
         _print({"ok": False, "error": str(error)})
         return 2
     return 0

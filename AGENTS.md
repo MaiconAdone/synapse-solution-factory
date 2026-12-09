@@ -65,7 +65,8 @@
   de saida e loop de melhoria (`scripts/synapse_lib/improvement_loop.py`).
 - Bancos da empresa: somente leitura por `config/data_sources_policy.json`
   (`python scripts/synapse_data.py`); credenciais so por variavel de ambiente;
-  diagnostique os dados antes (`synapse_data.py quality`, `config/data_quality_policy.json`).
+  diagnostique os dados antes (`synapse_data.py quality`, `config/data_quality_policy.json`)
+  e organize em `datasets/` bruto -> limpo -> pronto (`config/data_layers_policy.json`).
 - QA segue `config/qa_policy.json` (`python scripts/synapse_qa.py`): plano e
   criterios confirmados no chat, defeitos, UAT antes de prod, lint/tipos/cobertura.
 - CI/CD local sem nuvem/Docker segue `config/cicd_policy.json`

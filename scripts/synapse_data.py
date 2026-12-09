@@ -9,6 +9,10 @@
     python scripts/synapse_data.py query    --source <id> --sql "SELECT ..." [--param chave=valor]
     python scripts/synapse_data.py discover --source <id>                 # catalogo + relacionamentos
     python scripts/synapse_data.py quality  --source <id> [--table <t>]   # QA de dados + relatorio
+    python scripts/synapse_data.py extract  --source <id> --table <t> --dataset <nome>   # camada bruta
+    python scripts/synapse_data.py clean    --dataset <nome>                # camada limpa
+    python scripts/synapse_data.py curate   --dataset <nome> [--winsorize]  # camada pronta (treat_dataset)
+    python scripts/synapse_data.py datasets | lineage --dataset <nome> | verify --dataset <nome>
 
 Credentials come only from the environment variables named in config/data_sources.json.
 """
@@ -25,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.synapse_lib.connectors import ConnectorError, QueryRejected, load_policy, open_connector, validate_sources  # noqa: E402
+from scripts.synapse_lib.data_layers import DataLayerError, DatasetStore, clean, curate, extract  # noqa: E402
 from scripts.synapse_lib.data_quality import DataQualityProfiler, write_outputs  # noqa: E402
 from scripts.synapse_lib.data_quality import load_policy as load_quality_policy  # noqa: E402
 
@@ -63,10 +68,39 @@ def main() -> int:
             command.add_argument("--param", action="append")
         if name == "quality":
             command.add_argument("--table", action="append", help="limit to these tables (repeatable)")
+    extraction = sub.add_parser("extract")
+    extraction.add_argument("--source", required=True)
+    extraction.add_argument("--dataset", required=True)
+    extraction.add_argument("--table")
+    extraction.add_argument("--name", help="named query instead of a table")
+    extraction.add_argument("--param", action="append")
+    for name in ("clean", "curate", "lineage", "verify"):
+        command = sub.add_parser(name)
+        command.add_argument("--dataset", required=True)
+        if name == "curate":
+            command.add_argument("--winsorize", action="store_true")
+        if name in {"lineage", "verify"}:
+            command.add_argument("--layer", default="curated", choices=("raw", "clean", "curated"))
+    sub.add_parser("datasets")
     args = parser.parse_args()
     policy = load_policy(ROOT)
 
     try:
+        store = DatasetStore(ROOT)
+        if args.command in {"clean", "curate", "datasets", "lineage", "verify"}:
+            if args.command == "clean":
+                _print(clean(store, args.dataset))
+            elif args.command == "curate":
+                _print(curate(store, args.dataset, winsorize_outliers=args.winsorize))
+            elif args.command == "datasets":
+                _print(store.catalog())
+            elif args.command == "lineage":
+                _print(store.lineage(args.dataset, layer=args.layer))
+            else:
+                verified = store.verify(args.layer, args.dataset)
+                _print({"dataset": args.dataset, "layer": args.layer, "verified": verified})
+                return 0 if verified else 1
+            return 0
         if args.command == "engines":
             _print({
                 name: {"driver": spec["driver_module"], "installed": importlib.util.find_spec(spec["driver_module"]) is not None, "install": spec["pip"]}
@@ -93,6 +127,8 @@ def main() -> int:
                 _print(connector.run_named(args.name, _params(args.param)).as_dict())
             elif args.command == "query":
                 _print(connector.run_query(args.sql, _params(args.param)).as_dict())
+            elif args.command == "extract":
+                _print(extract(connector, store, args.dataset, table=args.table, query_name=args.name, params=_params(args.param)))
             elif args.command == "discover":
                 _print(DataQualityProfiler(connector, ROOT).discover())
             elif args.command == "quality":
@@ -103,7 +139,7 @@ def main() -> int:
                 return 0 if report["summary"]["critical_issues"] == 0 else 1
         finally:
             connector.close()
-    except (ConnectorError, QueryRejected) as error:
+    except (ConnectorError, QueryRejected, DataLayerError) as error:
         _print({"ok": False, "error": str(error)})
         return 2
     return 0
