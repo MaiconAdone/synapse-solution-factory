@@ -105,6 +105,7 @@ class BusinessSolutionAnalyzer:
             "model_adaptation": self._model_adaptation(effective, text),
             "harness_engineering": self._harness_engineering(effective),
             "cicd": self._cicd(effective),
+            "data_access": self._data_access(text),
             "solution_agents": self._solution_agents(effective, stack),
             "business_transformation": self._business_transformation(text),
             "architecture_decision": self._architecture_decision(effective, stack),
@@ -221,6 +222,12 @@ class BusinessSolutionAnalyzer:
                 f"- MCP gateway: {harness.get('mcp_gateway', 'n/a')}",
                 f"- LLM gateway: {harness.get('llm_gateway', 'n/a (no runtime LLM calls)')}",
                 f"- Improvement loop: {harness.get('improvement_loop', '')}",
+                "",
+                "## Data Access (read-only)",
+                "",
+                f"- Mode: {analysis.get('data_access', {}).get('mode', 'n/a')}",
+                f"- Engines mentioned: {', '.join(analysis.get('data_access', {}).get('engines_mentioned', [])) or 'none'}",
+                f"- Pending user decisions: {', '.join(analysis.get('data_access', {}).get('pending_user_decisions', [])) or 'none'}",
                 "",
                 "## CI/CD Local",
                 "",
@@ -567,6 +574,29 @@ class BusinessSolutionAnalyzer:
             "audit_command": "python scripts/audit_harness.py",
             "improvement_loop": "scripts/synapse_lib/improvement_loop.py",
             **runtime,
+        }
+
+    def _data_access(self, text: str) -> dict[str, Any]:
+        policy = self._load_optional_json("config/data_sources_policy.json")
+        if not policy:
+            return {"active": False, "reason": "config/data_sources_policy.json not found"}
+        signals = {"sql server": "sqlserver", "sqlserver": "sqlserver", "postgresql": "postgresql", "postgres": "postgresql", "oracle": "oracle", "mysql": "mysql"}
+        engines = sorted({engine for keyword, engine in signals.items() if self._keyword_matches(text, keyword)})
+        return {
+            "active": True,
+            "mode": policy["access_mode"],
+            "policy_path": "config/data_sources_policy.json",
+            "spec_path": "docs/specifications/data_access.md",
+            "sources_file": policy["sources_file"],
+            "engines_mentioned": engines,
+            "supported_engines": sorted(name for name in policy["engines"] if name != "sqlite"),
+            "pending_user_decisions": [
+                "data_sources_and_engines",
+                "allowed_tables",
+                "credential_environment_variable_names",
+                "read_replica_or_warehouse_available",
+            ],
+            "rule": "Read-only only: ask the user for sources, allowlisted tables and credential variable names; never store credentials.",
         }
 
     def _cicd(self, universe: str) -> dict[str, Any]:

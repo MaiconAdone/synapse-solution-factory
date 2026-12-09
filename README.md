@@ -28,6 +28,7 @@ governado para um de quatro universos: **ML**, **IA**, **Chatbolt** ou
    - [RAG vs Knowledge Graph (GraphRAG)](#56-rag-vs-knowledge-graph-graphrag)
    - [Gateway de LLM, guardrails e loop de melhoria](#57-gateway-de-llm-guardrails-e-loop-de-melhoria)
    - [CI/CD local e drift](#58-cicd-local-e-drift)
+   - [Acesso a bancos da empresa (somente leitura)](#59-acesso-a-bancos-da-empresa-somente-leitura)
 6. [Governanca de agentes e custo](#6-governanca-de-agentes-e-custo)
 7. [IA agentica para transformacao empresarial](#7-ia-agentica-para-transformacao-empresarial)
 8. [Tratamento estatistico de dados](#8-tratamento-estatistico-de-dados)
@@ -493,6 +494,27 @@ python .\scripts\synapse_ci.py status
 Historico em `artifacts/cicd/runs.jsonl` e relatorios em `artifacts/cicd/reports/`
 (fora do git).
 
+### 5.9 Acesso a bancos da empresa (somente leitura)
+
+- Politica: `config/data_sources_policy.json`
+- Especificacao: `docs/specifications/data_access.md`
+
+SQL Server, PostgreSQL, Oracle e MySQL (drivers instalados so no projeto que
+usa o banco). Tres camadas de leitura: guard de SQL (um SELECT/WITH, sem
+palavras de escrita, so tabelas da allowlist), sessao read-only com rollback e
+login read-only. Credenciais apenas como nomes de variaveis de ambiente; linhas
+mascaradas (CPF, e-mail, telefone...) e cada acesso auditado sem valores.
+
+```powershell
+python .\scripts\synapse_data.py engines
+python .\scripts\synapse_data.py tables --source erp_sqlserver
+python .\scripts\synapse_data.py sample --source erp_sqlserver --table dbo.vendas
+python .\scripts\synapse_data.py named --source erp_sqlserver --name vendas_por_mes --param inicio=2026-01-01
+```
+
+Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,
+`db_describe_table`, `db_sample_rows`, `db_run_named_query`) pelo gateway MCP.
+
 ## 6. Governanca de agentes e custo
 
 - **Um unico assistente por tarefa** (Claude Code ou Codex). Nao ha swarm,
@@ -731,6 +753,7 @@ tests/                  testes do Synapse
 | Dataset de fine-tuning | `python .\scripts\prepare_fine_tuning_dataset.py --input ...` |
 | Auditar harness | `python .\scripts\audit_harness.py` |
 | CI/CD local | `python .\scripts\synapse_ci.py pipeline\|promote\|rollback\|drift\|status` |
+| Bancos da empresa (leitura) | `python .\scripts\synapse_data.py engines\|validate\|tables\|describe\|sample\|named\|query` |
 | Agentes da solucao | `python .\scripts\scaffold_solution_agents.py --validate-only` |
 | Transformacao empresarial | `python .\scripts\run_business_transformation.py --brief ...` |
 | Tratar dados | `python .\scripts\treat_dataset.py --input .\data\raw\arquivo.csv` |

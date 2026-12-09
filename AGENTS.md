@@ -63,6 +63,8 @@
   vai a rollout com `python scripts/fine_tuning_release.py` aprovado; modelos
   so via `LlmGateway` (`scripts/synapse_lib/llm_gateway.py`) com guardrails
   de saida e loop de melhoria (`scripts/synapse_lib/improvement_loop.py`).
+- Bancos da empresa: somente leitura por `config/data_sources_policy.json`
+  (`python scripts/synapse_data.py`); credenciais so por variavel de ambiente.
 - CI/CD local sem nuvem/Docker segue `config/cicd_policy.json`
   (`python scripts/synapse_ci.py pipeline`; prod so com `--approver`; drift
   ML/Hibrido com `python scripts/synapse_ci.py drift`).

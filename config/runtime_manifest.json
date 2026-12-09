@@ -89,6 +89,15 @@
     "tool_registry": "config/tool_registry.json",
     "agent_eval_command": "python scripts/run_evals.py agent"
   },
+  "data_access": {
+    "enabled": true,
+    "mode": "read_only",
+    "policy_file": "config/data_sources_policy.json",
+    "sources_file": "config/data_sources.json",
+    "connectors": "scripts/synapse_lib/connectors/connector.py",
+    "cli": "scripts/synapse_data.py",
+    "engines": ["sqlserver", "postgresql", "oracle", "mysql"]
+  },
   "cicd": {
     "enabled": true,
     "policy_file": "config/cicd_policy.json",
@@ -269,6 +278,8 @@
       "config/knowledge_graph_policy.json",
       "config/tool_registry.json",
       "config/cicd_policy.json",
+      "config/data_sources_policy.json",
+      "docs/specifications/data_access.md",
       "docs/specifications/cicd_local.md",
       "docs/specifications/scalable_rag_vector_db.md",
       "docs/specifications/fine_tuning.md",

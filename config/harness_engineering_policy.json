@@ -22,7 +22,8 @@
     "output_guardrails": "scripts/synapse_lib/guardrails_runtime.py",
     "improvement_loop": "scripts/synapse_lib/improvement_loop.py",
     "cicd": "scripts/synapse_lib/cicd.py",
-    "drift_monitor": "scripts/synapse_lib/drift.py"
+    "drift_monitor": "scripts/synapse_lib/drift.py",
+    "data_access": "scripts/synapse_lib/connectors/connector.py"
   },
   "harness_layers": {
     "coding_agent_harness": "How Claude Code and Codex operate this repository: instruction maps, permissions, hooks, validation commands and shared memory.",
@@ -209,6 +210,21 @@
         "evals/graph_cases.jsonl"
       ],
       "applies_to": [
+        "ia",
+        "chatbolt",
+        "hybrid"
+      ]
+    },
+    {
+      "id": "data_access",
+      "goal": "Company databases are read through guarded read-only connectors: allowlisted tables, one SELECT per query, read-only sessions, env-only credentials, masked rows and an audit trail.",
+      "evidence_all": [
+        "config/data_sources_policy.json",
+        "scripts/synapse_lib/connectors/connector.py",
+        "scripts/synapse_data.py"
+      ],
+      "applies_to": [
+        "ml",
         "ia",
         "chatbolt",
         "hybrid"

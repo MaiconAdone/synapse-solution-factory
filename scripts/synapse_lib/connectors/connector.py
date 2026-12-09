@@ -1,0 +1,197 @@
+"""Read-only connectors to company databases (config/data_sources_policy.json).
+
+Three read-only layers: ``QueryGuard`` (one SELECT/WITH, no write/admin keywords,
+allowlisted tables), a read-only session per engine with rollback after every
+query, and the read-only database login the policy requires. Rows are capped,
+masked (sensitive column names and secrets/PII in values) and every access is
+audited without row values, credentials or parameters. Standard library only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from scripts.synapse_lib.agent_harness import redact
+from scripts.synapse_lib.connectors.engines import ConnectorError, Engine, environment, get_engine
+from scripts.synapse_lib.connectors.guard import QueryGuard, QueryRejected, bind_parameters, check_identifier, table_allowed
+
+
+def load_policy(root: Path) -> dict[str, Any]:
+    path = root / "config" / "data_sources_policy.json"
+    if not path.exists():
+        path = Path(__file__).resolve().parents[3] / "config" / "data_sources_policy.json"
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+@dataclass
+class QueryResult:
+    columns: list[str]
+    rows: list[list[Any]]
+    truncated: bool
+    duration_ms: float
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"columns": self.columns, "rows": self.rows, "row_count": len(self.rows), "truncated": self.truncated, "duration_ms": self.duration_ms}
+
+
+def validate_sources(document: dict[str, Any], policy: dict[str, Any]) -> list[str]:
+    """Problems in a sources file; an empty list means it can be used."""
+    problems: list[str] = []
+    forbidden = set(policy["credentials"]["forbidden_source_keys"])
+    guard = QueryGuard(policy["query_rules"])
+    ids = [source.get("id") for source in document.get("sources", [])]
+    if len(ids) != len(set(ids)):
+        problems.append("duplicate source ids")
+    for source in document.get("sources", []):
+        name = source.get("id", "<sem id>")
+        leaked = sorted(forbidden & {key.lower() for key in source})
+        if leaked:
+            problems.append(f"{name}: credentials must come from environment variables, remove keys {leaked}")
+        if source.get("engine") not in policy["engines"]:
+            problems.append(f"{name}: unsupported engine {source.get('engine')}")
+        if not source.get("allowed_tables"):
+            problems.append(f"{name}: allowed_tables is required (read-only allowlist)")
+        for query_name, sql in source.get("named_queries", {}).items():
+            try:
+                guard.check(sql, source.get("allowed_tables", []))
+            except QueryRejected as error:
+                problems.append(f"{name}.{query_name}: {error}")
+    return problems
+
+
+def load_sources(root: Path, policy: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+    policy = policy or load_policy(root)
+    path = root / policy["sources_file"]
+    if not path.exists():
+        raise ConnectorError(f"{policy['sources_file']} not found; copy {policy['reference_implementation']['sources_template']} and fill it")
+    document = json.loads(path.read_text(encoding="utf-8-sig"))
+    problems = validate_sources(document, policy)
+    if problems:
+        raise ConnectorError("; ".join(problems))
+    return {source["id"]: source for source in document["sources"]}
+
+
+@dataclass
+class ReadOnlyConnector:
+    source: dict[str, Any]
+    policy: dict[str, Any]
+    root: Path
+    actor: str = "cli"
+    environ: dict[str, str] = field(default_factory=environment)
+    connect: Callable[..., Any] | None = None
+
+    def __post_init__(self) -> None:
+        self.engine: Engine = get_engine(self.source["engine"])
+        self.guard = QueryGuard(self.policy["query_rules"])
+        self.allowed = list(self.source.get("allowed_tables", []))
+        self.limits = self.policy["limits"]
+        patterns = self.policy["masking"]["sensitive_column_patterns"]
+        self._sensitive = re.compile("|".join(re.escape(pattern) for pattern in patterns), re.IGNORECASE)
+        self._connection: Any = None
+
+    # --- public, read-only operations -------------------------------------------------
+    def list_tables(self) -> list[dict[str, str]]:
+        result = self._execute(self.engine.tables_sql, {}, "catalog", mask=False)
+        tables = [{"schema": str(row[0]), "table": str(row[1]), "type": str(row[2])} for row in result.rows]
+        return [item for item in tables if table_allowed(f"{item['schema']}.{item['table']}", self.allowed) or table_allowed(item["table"], self.allowed)]
+
+    def describe_table(self, table: str) -> list[dict[str, Any]]:
+        check_identifier(table, self.allowed)
+        schema, _, name = table.rpartition(".")
+        result = self._execute(self.engine.columns_sql, {"schema": schema or "main", "table": name}, "catalog", mask=False)
+        return [
+            {"column": str(row[0]), "type": str(row[1]), "nullable": str(row[2]).upper() in {"YES", "Y", "TRUE", "1"}, "sensitive": bool(self._sensitive.search(str(row[0])))}
+            for row in result.rows
+        ]
+
+    def sample_rows(self, table: str, limit: int | None = None) -> QueryResult:
+        check_identifier(table, self.allowed)
+        size = min(int(limit or self.limits["sample_rows"]), int(self.limits["sample_rows"]))
+        return self._execute(self.engine.sample_sql(self.engine.quote_table(table), size), {}, "sample")
+
+    def run_named(self, query_name: str, params: dict[str, Any] | None = None) -> QueryResult:
+        queries = self.source.get("named_queries", {})
+        if query_name not in queries:
+            raise ConnectorError(f"unknown named query {query_name}; declared: {sorted(queries)}")
+        sql = self.guard.check(queries[query_name], self.allowed)
+        return self._execute(sql, params or {}, f"named:{query_name}")
+
+    def run_query(self, sql: str, params: dict[str, Any] | None = None) -> QueryResult:
+        """Ad-hoc SELECT for humans (CLI); agents use catalog tools and named queries only."""
+        return self._execute(self.guard.check(sql, self.allowed), params or {}, "adhoc")
+
+    def close(self) -> None:
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
+
+    # --- internals ------------------------------------------------------------------------
+    def _open(self) -> Any:
+        if self._connection is None:
+            opener = self.connect or self.engine.connect
+            self._connection = opener(self.source, self.environ, self.root, int(self.limits["timeout_seconds"]))
+            cursor = self._connection.cursor()
+            for statement in self.engine.session_setup:
+                cursor.execute(statement)
+            cursor.close()
+        return self._connection
+
+    def _execute(self, sql: str, params: dict[str, Any], kind: str, mask: bool = True) -> QueryResult:
+        bound_sql, bound = bind_parameters(sql, params, self.engine.paramstyle)
+        connection = self._open()
+        started = time.monotonic()
+        cursor = connection.cursor()
+        try:
+            for statement in self.engine.per_query_setup:
+                cursor.execute(statement)
+            cursor.execute(bound_sql, bound) if bound else cursor.execute(bound_sql)
+            columns = [str(item[0]) for item in (cursor.description or [])]
+            maximum = int(self.limits["max_rows"])
+            fetched = cursor.fetchmany(maximum + 1)
+        finally:
+            cursor.close()
+            connection.rollback()  # read-only: nothing is ever committed
+        truncated = len(fetched) > maximum
+        rows = [list(row) for row in fetched[:maximum]]
+        if mask:
+            rows = [self._mask(columns, row) for row in rows]
+        result = QueryResult(columns, rows, truncated, round((time.monotonic() - started) * 1000, 3))
+        self._audit(kind, sql, result)
+        return result
+
+    def _mask(self, columns: list[str], row: list[Any]) -> list[Any]:
+        return [
+            "<masked>" if self._sensitive.search(column) else redact(value) if isinstance(value, str) else value
+            for column, value in zip(columns, row)
+        ]
+
+    def _audit(self, kind: str, sql: str, result: QueryResult) -> None:
+        path = self.root / self.policy["audit"]["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        record = {
+            "at": datetime.now(timezone.utc).isoformat(),
+            "source": self.source["id"],
+            "kind": kind,
+            "query_sha256": hashlib.sha256(sql.encode("utf-8")).hexdigest(),
+            "rows": len(result.rows),
+            "truncated": result.truncated,
+            "duration_ms": result.duration_ms,
+            "actor": self.actor,
+        }
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def open_connector(root: Path, source_id: str, actor: str = "cli", **kwargs: Any) -> ReadOnlyConnector:
+    policy = load_policy(root)
+    sources = load_sources(root, policy)
+    if source_id not in sources:
+        raise ConnectorError(f"unknown source {source_id}; declared: {sorted(sources)}")
+    return ReadOnlyConnector(sources[source_id], policy, root, actor=actor, **kwargs)

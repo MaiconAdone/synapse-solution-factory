@@ -15,6 +15,7 @@ generated project should create under `scaffold_targets` instead.
 | `fine_tuning/release_candidate.json`: candidate for the fine-tuning release gate (`scripts/fine_tuning_release.py`) | IA, Chatbolt, Hybrid |
 | `agents/langgraph_state_machine.py`: LangGraph state machine over the LLM gateway and runtime guard | IA, Chatbolt, Hybrid |
 | `backend/fastapi_service.py`: FastAPI service (`/health`, `/v1/predict` for ML, `/v1/answer` for IA) | all |
+| `data_access/data_sources.example.json`: read-only data sources (SQL Server, PostgreSQL, Oracle, MySQL) with env-only credentials and table allowlist | all |
 | `mcp/server.py`: MCP gateway for solution tools over the tool registry and runtime guard | IA, Chatbolt, Hybrid |
 | `mcp/mcp.example.json`: disabled `.mcp.json` entry for the gateway | IA, Chatbolt, Hybrid |
 | `fine_tuning/model_adaptation_card.md`: decision and approval card for fine-tuning | IA, Chatbolt, Hybrid |

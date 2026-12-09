@@ -1,0 +1,50 @@
+{
+  "schema": "synapse-data-sources.v1",
+  "instructions": "Copy to config/data_sources.json in the project. Credentials only as environment variable NAMES (user_env/password_env); never put users or passwords here. Use a read-only login, preferably on a replica. Tables outside allowed_tables are refused.",
+  "sources": [
+    {
+      "id": "erp_sqlserver",
+      "engine": "sqlserver",
+      "host": "<servidor>",
+      "port": 1433,
+      "database": "<banco>",
+      "odbc_driver": "ODBC Driver 18 for SQL Server",
+      "user_env": "ERP_DB_USER",
+      "password_env": "ERP_DB_PASSWORD",
+      "allowed_tables": ["dbo.vendas", "dbo.clientes"],
+      "named_queries": {
+        "vendas_por_mes": "SELECT YEAR(data_venda) AS ano, MONTH(data_venda) AS mes, SUM(valor) AS total FROM dbo.vendas WHERE data_venda >= :inicio GROUP BY YEAR(data_venda), MONTH(data_venda)"
+      }
+    },
+    {
+      "id": "dw_postgres",
+      "engine": "postgresql",
+      "host": "<servidor>",
+      "port": 5432,
+      "database": "<banco>",
+      "user_env": "DW_DB_USER",
+      "password_env": "DW_DB_PASSWORD",
+      "allowed_tables": ["analytics.*"]
+    },
+    {
+      "id": "crm_oracle",
+      "engine": "oracle",
+      "host": "<servidor>",
+      "port": 1521,
+      "service_name": "<servico>",
+      "user_env": "CRM_DB_USER",
+      "password_env": "CRM_DB_PASSWORD",
+      "allowed_tables": ["CRM.CONTRATOS"]
+    },
+    {
+      "id": "site_mysql",
+      "engine": "mysql",
+      "host": "<servidor>",
+      "port": 3306,
+      "database": "<banco>",
+      "user_env": "SITE_DB_USER",
+      "password_env": "SITE_DB_PASSWORD",
+      "allowed_tables": ["loja.pedidos"]
+    }
+  ]
+}

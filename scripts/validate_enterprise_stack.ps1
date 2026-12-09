@@ -18,6 +18,11 @@ Require-Path "config\cost_optimization_policy.json"
 Require-Path "config\model_providers.json"
 Require-Path "config\universes.json"
 Require-Path "scripts\synapse_lib\universes.py"
+Require-Path "config\data_sources_policy.json"
+Require-Path "scripts\synapse_lib\connectors\connector.py"
+Require-Path "scripts\synapse_data.py"
+Require-Path "templates\data_access\data_sources.example.json"
+Require-Path "docs\specifications\data_access.md"
 Require-Path "config\context_policy.json"
 Require-Path "config\roles.json"
 Require-Path "config\agent_blueprint_contract.json"
@@ -185,6 +190,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py fine_tuning | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de release de fine-tuning (evals/fine_tuning_cases.jsonl) nao passou")
+}
+
+python scripts\synapse_data.py engines | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Conectores de dados indisponiveis (scripts/synapse_data.py)")
 }
 
 python scripts\synapse_ci.py plan | Out-Null

@@ -300,6 +300,17 @@ Antes de chamar LLM:
 - use GraphRAG apenas quando relacoes forem essenciais (roteado por
   `QueryRouter` em `scripts/synapse_lib/knowledge_strategy.py`)
 
+## Acesso a Bancos da Empresa (somente leitura)
+
+- `config/data_sources_policy.json` e `docs/specifications/data_access.md`:
+  SQL Server, PostgreSQL, Oracle e MySQL, sempre somente leitura (guard de SQL,
+  sessao read-only e login read-only). Fontes em `config/data_sources.json`
+  (modelo `templates/data_access/data_sources.example.json`), credenciais so como
+  nomes de variaveis de ambiente, tabelas na allowlist, linhas mascaradas e
+  auditadas. CLI: `python scripts/synapse_data.py`. Agentes so usam catalogo e
+  consultas nomeadas pelo gateway MCP. Pergunte ao usuario fontes, tabelas,
+  nomes das variaveis de credencial e se ha replica de leitura.
+
 ## CI/CD Local e Drift
 
 - `config/cicd_policy.json` e `docs/specifications/cicd_local.md`: CI/CD sem

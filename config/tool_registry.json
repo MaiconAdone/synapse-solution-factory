@@ -62,6 +62,50 @@
       "required_args": ["query"]
     },
     {
+      "name": "db_list_tables",
+      "status": "internal",
+      "description": "List allowlisted tables of a declared read-only data source. Read-only (scripts/synapse_lib/connectors/connector.py).",
+      "side_effect": false,
+      "reversible": true,
+      "approval_required": false,
+      "idempotency_key_required": false,
+      "simulation_first": false,
+      "required_args": ["source_id"]
+    },
+    {
+      "name": "db_describe_table",
+      "status": "internal",
+      "description": "Columns, types, nullability and sensitivity flags of an allowlisted table. Read-only (scripts/synapse_lib/connectors/connector.py).",
+      "side_effect": false,
+      "reversible": true,
+      "approval_required": false,
+      "idempotency_key_required": false,
+      "simulation_first": false,
+      "required_args": ["source_id", "table"]
+    },
+    {
+      "name": "db_sample_rows",
+      "status": "internal",
+      "description": "Masked sample rows of an allowlisted table (capped by the data sources policy). Read-only (scripts/synapse_lib/connectors/connector.py).",
+      "side_effect": false,
+      "reversible": true,
+      "approval_required": false,
+      "idempotency_key_required": false,
+      "simulation_first": false,
+      "required_args": ["source_id", "table"]
+    },
+    {
+      "name": "db_run_named_query",
+      "status": "internal",
+      "description": "Run a named SELECT declared in config/data_sources.json with bound parameters. Read-only (scripts/synapse_lib/connectors/connector.py).",
+      "side_effect": false,
+      "reversible": true,
+      "approval_required": false,
+      "idempotency_key_required": false,
+      "simulation_first": false,
+      "required_args": ["source_id", "query_name"]
+    },
+    {
       "name": "order_status_lookup",
       "status": "example",
       "description": "Example read-only business lookup.",

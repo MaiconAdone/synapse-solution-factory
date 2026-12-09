@@ -355,6 +355,7 @@ DECLARED_RUNTIME_PATHS = {
     "memory/approved_agent_blueprints.jsonl",
     "memory/approved_architecture_patterns.jsonl",
     "evals/teacher_review_cases.jsonl",
+    "config/data_sources.json",
 }
 
 

@@ -1,0 +1,163 @@
+"""Engine dialects: connection, read-only session, identifier quoting, sampling and catalog SQL.
+
+Drivers are imported lazily and installed only in projects that use the engine
+(config/data_sources_policy.json -> engines.*.pip). Credentials come only from the
+environment variables named by the source.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+
+class ConnectorError(ValueError):
+    pass
+
+
+def _credentials(source: dict[str, Any], environ: dict[str, str]) -> tuple[str | None, str | None]:
+    user = environ.get(source["user_env"]) if source.get("user_env") else None
+    password = environ.get(source["password_env"]) if source.get("password_env") else None
+    if source.get("user_env") and user is None:
+        raise ConnectorError(f"environment variable {source['user_env']} is not set")
+    if source.get("password_env") and password is None:
+        raise ConnectorError(f"environment variable {source['password_env']} is not set")
+    return user, password
+
+
+def _import(module: str, pip: str | None) -> Any:
+    try:
+        return importlib.import_module(module)
+    except ImportError as error:
+        raise ConnectorError(f"driver {module} not installed; run: pip install {pip}") from error
+
+
+@dataclass(frozen=True)
+class Engine:
+    name: str
+    paramstyle: str
+    quote: Callable[[str], str]
+    connect: Callable[[dict[str, Any], dict[str, str], Path, int], Any]
+    session_setup: tuple[str, ...]
+    per_query_setup: tuple[str, ...]
+    sample_sql: Callable[[str, int], str]
+    tables_sql: str
+    columns_sql: str
+
+    def quote_table(self, table: str) -> str:
+        return ".".join(self.quote(part) for part in table.split("."))
+
+
+# --- connections ----------------------------------------------------------------------
+
+def _connect_sqlserver(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
+    pyodbc = _import("pyodbc", "pyodbc")
+    user, password = _credentials(source, environ)
+    parts = [
+        f"DRIVER={{{source.get('odbc_driver', 'ODBC Driver 18 for SQL Server')}}}",
+        f"SERVER={source['host']},{source.get('port', 1433)}",
+        f"DATABASE={source['database']}",
+        "ApplicationIntent=ReadOnly",
+        f"Encrypt={source.get('encrypt', 'yes')}",
+    ]
+    parts += [f"UID={user}", f"PWD={password}"] if user else ["Trusted_Connection=yes"]
+    connection = pyodbc.connect(";".join(parts), autocommit=False, timeout=timeout)
+    connection.timeout = timeout
+    return connection
+
+
+def _connect_postgresql(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
+    psycopg = _import("psycopg", "psycopg[binary]")
+    user, password = _credentials(source, environ)
+    return psycopg.connect(
+        host=source["host"], port=source.get("port", 5432), dbname=source["database"],
+        user=user, password=password, connect_timeout=timeout,
+        options=f"-c statement_timeout={timeout * 1000} -c default_transaction_read_only=on",
+    )
+
+
+def _connect_oracle(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
+    oracledb = _import("oracledb", "oracledb")
+    user, password = _credentials(source, environ)
+    dsn = oracledb.makedsn(source["host"], source.get("port", 1521), service_name=source["service_name"])
+    connection = oracledb.connect(user=user, password=password, dsn=dsn)
+    connection.call_timeout = timeout * 1000
+    return connection
+
+
+def _connect_mysql(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
+    pymysql = _import("pymysql", "PyMySQL")
+    user, password = _credentials(source, environ)
+    return pymysql.connect(
+        host=source["host"], port=int(source.get("port", 3306)), database=source["database"],
+        user=user, password=password, connect_timeout=timeout, read_timeout=timeout, autocommit=False,
+    )
+
+
+def _connect_sqlite(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
+    import sqlite3  # noqa: PLC0415
+
+    path = (root / source["path"]).resolve()
+    try:
+        path.relative_to(root.resolve())
+    except ValueError as error:
+        raise ConnectorError("sqlite path must stay inside the project") from error
+    if not path.exists():
+        raise ConnectorError(f"sqlite file not found: {source['path']}")
+    return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=timeout)
+
+
+INFO_SCHEMA_COLUMNS = (
+    "SELECT column_name, data_type, is_nullable FROM information_schema.columns "
+    "WHERE table_schema = :schema AND table_name = :table ORDER BY ordinal_position"
+)
+
+ENGINES: dict[str, Engine] = {
+    "sqlserver": Engine(
+        "sqlserver", "qmark", lambda name: f"[{name}]", _connect_sqlserver, (), (),
+        lambda table, n: f"SELECT TOP {int(n)} * FROM {table}",
+        "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES",
+        INFO_SCHEMA_COLUMNS.replace("column_name", "COLUMN_NAME").replace("information_schema.columns", "INFORMATION_SCHEMA.COLUMNS"),
+    ),
+    "postgresql": Engine(
+        "postgresql", "format", lambda name: f'"{name}"', _connect_postgresql,
+        ("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",), (),
+        lambda table, n: f"SELECT * FROM {table} LIMIT {int(n)}",
+        "SELECT table_schema, table_name, table_type FROM information_schema.tables "
+        "WHERE table_schema NOT IN ('pg_catalog', 'information_schema')",
+        INFO_SCHEMA_COLUMNS,
+    ),
+    "oracle": Engine(
+        "oracle", "named", lambda name: f'"{name}"', _connect_oracle, (), ("SET TRANSACTION READ ONLY",),
+        lambda table, n: f"SELECT * FROM {table} FETCH FIRST {int(n)} ROWS ONLY",
+        "SELECT OWNER, TABLE_NAME, 'TABLE' FROM ALL_TABLES UNION ALL SELECT OWNER, VIEW_NAME, 'VIEW' FROM ALL_VIEWS",
+        "SELECT COLUMN_NAME, DATA_TYPE, NULLABLE FROM ALL_TAB_COLUMNS WHERE OWNER = :schema AND TABLE_NAME = :table ORDER BY COLUMN_ID",
+    ),
+    "mysql": Engine(
+        "mysql", "format", lambda name: f"`{name}`", _connect_mysql,
+        ("SET SESSION TRANSACTION READ ONLY",), (),
+        lambda table, n: f"SELECT * FROM {table} LIMIT {int(n)}",
+        "SELECT table_schema, table_name, table_type FROM information_schema.tables "
+        "WHERE table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')",
+        INFO_SCHEMA_COLUMNS,
+    ),
+    "sqlite": Engine(
+        "sqlite", "qmark", lambda name: f'"{name}"', _connect_sqlite, (), (),
+        lambda table, n: f"SELECT * FROM {table} LIMIT {int(n)}",
+        "SELECT 'main', name, type FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'",
+        "SELECT name, type, CASE WHEN \"notnull\" = 1 THEN 'NO' ELSE 'YES' END FROM pragma_table_info(:table)",
+    ),
+}
+
+
+def get_engine(name: str) -> Engine:
+    if name not in ENGINES:
+        raise ConnectorError(f"unsupported engine {name}; supported: {sorted(ENGINES)}")
+    return ENGINES[name]
+
+
+def environment() -> dict[str, str]:
+    return dict(os.environ)

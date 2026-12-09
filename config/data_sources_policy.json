@@ -1,0 +1,62 @@
+{
+  "schema": "synapse-data-sources-policy.v1",
+  "owner": "data-engineering",
+  "purpose": "Read-only access to company databases for data QA, organization and solutions: allowlisted tables, guarded SQL, read-only sessions, credentials only from environment variables, masked samples and an audit trail.",
+  "spec_path": "docs/specifications/data_access.md",
+  "reference_implementation": {
+    "package": "scripts/synapse_lib/connectors/connector.py",
+    "sql_guard": "scripts/synapse_lib/connectors/guard.py",
+    "engines": "scripts/synapse_lib/connectors/engines.py",
+    "mcp_handlers": "scripts/synapse_lib/connectors/mcp_handlers.py",
+    "cli": "scripts/synapse_data.py",
+    "sources_template": "templates/data_access/data_sources.example.json"
+  },
+  "access_mode": "read_only",
+  "sources_file": "config/data_sources.json",
+  "engines": {
+    "sqlserver": {"driver_module": "pyodbc", "pip": "pyodbc", "paramstyle": "qmark", "read_only": "ApplicationIntent=ReadOnly in the connection string, a login with db_datareader only, and rollback after every query"},
+    "postgresql": {"driver_module": "psycopg", "pip": "psycopg[binary]", "paramstyle": "format", "read_only": "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY"},
+    "oracle": {"driver_module": "oracledb", "pip": "oracledb", "paramstyle": "named", "read_only": "SET TRANSACTION READ ONLY before every query"},
+    "mysql": {"driver_module": "pymysql", "pip": "PyMySQL", "paramstyle": "format", "read_only": "SET SESSION TRANSACTION READ ONLY"},
+    "sqlite": {"driver_module": "sqlite3", "pip": null, "paramstyle": "qmark", "read_only": "opened with mode=ro; used for local files and tests"}
+  },
+  "credentials": {
+    "rule": "Sources name environment variables (user_env, password_env); user names and passwords never appear in files, logs, traces or prompts.",
+    "forbidden_source_keys": ["user", "username", "password", "pwd", "secret", "token", "connection_string"]
+  },
+  "database_user_requirement": "Use a database login with read-only grants (e.g. db_datareader / SELECT only), preferably on a read replica or warehouse, never the transactional primary.",
+  "limits": {
+    "max_rows": 10000,
+    "sample_rows": 100,
+    "timeout_seconds": 60
+  },
+  "query_rules": {
+    "allowed_first_keywords": ["SELECT", "WITH"],
+    "single_statement": true,
+    "forbidden_keywords": [
+      "INSERT", "UPDATE", "DELETE", "MERGE", "UPSERT", "DROP", "ALTER", "CREATE", "TRUNCATE", "RENAME",
+      "GRANT", "REVOKE", "DENY", "EXEC", "EXECUTE", "CALL", "INTO", "COPY", "LOAD", "OUTFILE", "DUMPFILE",
+      "DBCC", "BACKUP", "RESTORE", "SHUTDOWN", "KILL", "ATTACH", "DETACH", "PRAGMA", "LOCK", "UNLOCK",
+      "SET", "USE", "COMMIT", "ROLLBACK", "SAVEPOINT", "VACUUM", "ANALYZE", "REINDEX", "OPENROWSET",
+      "OPENQUERY", "OPENDATASOURCE", "XP_CMDSHELL", "SP_EXECUTESQL", "DBMS_SQL", "UTL_FILE", "UTL_HTTP"
+    ],
+    "tables_must_be_allowlisted": true,
+    "parameters": "named :param placeholders, converted to each driver's paramstyle; values are always bound, never concatenated"
+  },
+  "agent_access": {
+    "rule": "Agents call only catalog tools (list, describe, sample) and named queries declared in the sources file; ad-hoc SELECT is for humans through the CLI.",
+    "tools": ["db_list_tables", "db_describe_table", "db_sample_rows", "db_run_named_query"]
+  },
+  "masking": {
+    "rule": "Returned rows are masked: columns whose names look sensitive become <masked>, and string values pass the secrets/PII redaction of the runtime guard.",
+    "sensitive_column_patterns": [
+      "cpf", "cnpj", "rg", "email", "e_mail", "telefone", "celular", "phone", "senha", "password", "token",
+      "nascimento", "birth", "salario", "salary", "endereco", "address", "cartao", "card", "conta", "iban"
+    ]
+  },
+  "audit": {
+    "path": "artifacts/data_access/audit.jsonl",
+    "fields": ["at", "source", "kind", "query_sha256", "rows", "truncated", "duration_ms", "actor"],
+    "never_logged": ["row values", "credentials", "query parameters"]
+  }
+}

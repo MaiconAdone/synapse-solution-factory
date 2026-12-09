@@ -428,6 +428,7 @@ function Create-AssistantInheritanceArtifacts {
 - Se faltar objetivo, problema de negocio, universo, metrica de sucesso, dados/fontes ou nivel de risco, pergunte ao usuario antes de implementar. Nao invente essas informacoes.
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
+- Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas.
 - Com RAG, siga ``config/rag_scalability_policy.json`` e pergunte ao usuario as decisoes de escala antes de escolher o vector database; RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json`` (grafo so com sinais de relacionamento e decisoes de ontologia confirmadas); fine-tuning so com ``config/fine_tuning_policy.json`` (baseline medido, dataset curado e aprovacao humana).
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
 "@
@@ -460,6 +461,7 @@ Este e um projeto de solucao criado pelo Synapse no universo ``$($ProjectUnivers
 - Se faltar contexto essencial, pergunte ao usuario no chat antes de implementar.
 - Todo agente segue ``config/harness_engineering_policy.json``; audite com ``python scripts/audit_harness.py``.
 - CI/CD local (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline``; prod so com ``--approver``; rollback e drift pelo mesmo CLI; hook pre-push instalado.
+- Bancos da empresa so leitura (``config/data_sources_policy.json``, ``python scripts/synapse_data.py``); credenciais so por variavel de ambiente; nunca escreva no banco.
 - Com RAG, siga ``config/rag_scalability_policy.json`` (decisoes de escala perguntadas ao usuario, busca hibrida, indices versionados); RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json``; fine-tuning so com ``config/fine_tuning_policy.json`` e aprovacao humana.
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
 "@
@@ -1625,6 +1627,40 @@ def test_drift_monitor_flags_shifted_distribution(tmp_path):
 '@
     Write-TextFile (Join-Path $Destino "tests\test_cicd_contract.py") $CicdContractTest
 
+    $DataAccessContractTest = @'
+from pathlib import Path
+import json
+import sqlite3
+import sys
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def test_company_data_is_read_only_allowlisted_and_masked(tmp_path):
+    from scripts.synapse_lib.connectors import QueryRejected, ReadOnlyConnector, load_policy, validate_sources
+
+    policy = load_policy(ROOT)
+    template = json.loads((ROOT / "templates/data_access/data_sources.example.json").read_text(encoding="utf-8-sig"))
+    assert policy["access_mode"] == "read_only" and validate_sources(template, policy) == []
+    (tmp_path / "data").mkdir()
+    with sqlite3.connect(tmp_path / "data/base.db") as connection:
+        connection.execute("CREATE TABLE clientes (id INTEGER, email TEXT, valor REAL)")
+        connection.execute("INSERT INTO clientes VALUES (1, 'a@b.com', 10.0)")
+    source = {"id": "local", "engine": "sqlite", "path": "data/base.db", "allowed_tables": ["clientes"]}
+    connector = ReadOnlyConnector(source, policy, tmp_path)
+    assert connector.sample_rows("clientes").rows == [[1, "<masked>", 10.0]]
+    with pytest.raises(QueryRejected):
+        connector.run_query("DELETE FROM clientes")
+    with pytest.raises(sqlite3.OperationalError):
+        connector._execute("DELETE FROM clientes", {}, "bypass")
+    connector.close()
+'@
+    Write-TextFile (Join-Path $Destino "tests\test_data_access_contract.py") $DataAccessContractTest
+
     $BusinessTransformationTest = @'
 from pathlib import Path
 import json
@@ -1860,6 +1896,7 @@ def test_chatbot_eval_cases_cover_safety_and_context():
             "tests/test_data_contract.py",
             "tests/test_harness_contract.py",
             "tests/test_cicd_contract.py",
+            "tests/test_data_access_contract.py",
             "tests/test_business_transformation_contract.py",
             $(if ($ProjectUniverse.ml_enabled) { "tests/test_ml_contract.py" }),
             $(if ($ProjectUniverse.ai_enabled) { "tests/test_ai_contract.py" }),
@@ -2604,7 +2641,12 @@ function Run-ProjectValidation {
         "tests\test_data_contract.py",
         "tests\test_harness_contract.py",
         "tests\test_cicd_contract.py",
+        "tests\test_data_access_contract.py",
         "tests\test_business_transformation_contract.py",
+        "config\data_sources_policy.json",
+        "scripts\synapse_data.py",
+        "scripts\synapse_lib\connectors\connector.py",
+        "templates\data_access\data_sources.example.json",
         "config\cicd_policy.json",
         "scripts\synapse_ci.py",
         "scripts\synapse_lib\cicd.py",

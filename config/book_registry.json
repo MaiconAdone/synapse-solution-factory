@@ -677,6 +677,17 @@
         "scripts/project_factory/ProjectFactory.Common.ps1",
         "tests/test_universes.py"
       ]
+    },
+    {
+      "id": "read-only-data-connectors",
+      "decision": "Read-only connectors for SQL Server, PostgreSQL, Oracle and MySQL: SQL guard, read-only sessions with rollback, read-only login, env-only credentials, table allowlist, masked rows, audit without values; agents limited to catalog tools and named queries",
+      "basis": "Synapse engineering decision (least privilege and LGPD for company data)",
+      "applied_in": [
+        "config/data_sources_policy.json",
+        "scripts/synapse_lib/connectors/connector.py",
+        "scripts/synapse_lib/connectors/guard.py",
+        "scripts/synapse_data.py"
+      ]
     }
   ]
 }
