@@ -1,0 +1,50 @@
+{
+  "schema": "synapse-universes.v1",
+  "purpose": "Single source of truth for project universes and their capabilities. The analyzer, harness, CI/CD, solution agents, book registry and project factory read this file instead of hardcoding universe lists.",
+  "default_universe": "hybrid",
+  "capabilities": {
+    "ml": "classical/predictive ML: features, training, baseline, model card, drift",
+    "ai": "LLMs, agents, RAG, MCP, gateway, guardrails",
+    "rag": "retrieval layer (vector RAG, knowledge graph)",
+    "data_treatment": "statistical data treatment and data contracts",
+    "data_access": "read-only connectors to company databases"
+  },
+  "universes": [
+    {
+      "id": "ml",
+      "label": "ML",
+      "project_type": "enterprise-ml-system",
+      "solution_focus": "ml",
+      "aliases": ["ml", "enterprise ml system"],
+      "capabilities": {"ml": true, "ai": false, "rag": false, "data_treatment": true, "data_access": true},
+      "description": "Projeto focado em Machine Learning, dados, features, treino, avaliacao, monitoramento e producao."
+    },
+    {
+      "id": "ia",
+      "label": "IA",
+      "project_type": "enterprise-ai-agentic-system",
+      "solution_focus": "agents",
+      "aliases": ["ia", "ai", "agents", "enterprise ai agentic system"],
+      "capabilities": {"ml": false, "ai": true, "rag": true, "data_treatment": true, "data_access": true},
+      "description": "Projeto focado em LLMs, agentes, RAG, tool calling, MCP, memoria, guardrails e observabilidade de IA."
+    },
+    {
+      "id": "hybrid",
+      "label": "ML + IA (Hibrido)",
+      "project_type": "enterprise-hybrid-ml-ai-system",
+      "solution_focus": "ai-ml-agents",
+      "aliases": ["ml ia hibrido", "ml ai hybrid", "ml ia", "ml ai", "hibrido", "hybrid", "b2b2c ai ml agentic saas"],
+      "capabilities": {"ml": true, "ai": true, "rag": true, "data_treatment": true, "data_access": true},
+      "description": "Projeto hibrido que combina ML, LLMs, agentes, RAG, automacao, observabilidade e producao."
+    },
+    {
+      "id": "chatbolt",
+      "label": "Chatbolt",
+      "project_type": "enterprise-chatbolt-agentic-system",
+      "solution_focus": "chatbots",
+      "aliases": ["chatbolt", "chat bolt", "chat bolt system", "chatbots", "enterprise chatbolt agentic system"],
+      "capabilities": {"ml": false, "ai": true, "rag": true, "data_treatment": true, "data_access": true},
+      "description": "Projeto focado em assistentes conversacionais, chatbots com RAG, MCP, memoria e guardrails."
+    }
+  ]
+}

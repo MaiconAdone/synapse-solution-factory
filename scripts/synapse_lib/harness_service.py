@@ -12,7 +12,9 @@ from math import comb
 from pathlib import Path
 from typing import Any, Iterable
 
-UNIVERSES = {"ml", "ia", "chatbolt", "hybrid"}
+from scripts.synapse_lib import universes as universe_registry
+
+UNIVERSES = universe_registry.universe_ids()
 
 
 def pass_at_k(trials: int, successes: int, k: int) -> float:
@@ -69,8 +71,8 @@ class HarnessAuditor:
         profile = self.root / "config" / "project_universe.json"
         if profile.exists():
             universe = json.loads(profile.read_text(encoding="utf-8-sig")).get("universe", "hybrid")
-            return universe if universe in UNIVERSES else "hybrid"
-        return "hybrid"
+            return universe if universe in UNIVERSES else universe_registry.default_universe()
+        return universe_registry.default_universe()
 
     def audit(self, universe: str | None = None) -> dict[str, Any]:
         selected = universe or self.detect_universe()

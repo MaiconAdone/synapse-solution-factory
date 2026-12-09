@@ -1,6 +1,10 @@
 from typing import Any
 
+from scripts.synapse_lib import universes as universe_registry
 from scripts.synapse_lib.ai_framework_catalog import load_ai_framework_catalog
+
+AI_UNIVERSES = universe_registry.ids_with("ai")
+ML_UNIVERSES = universe_registry.ids_with("ml")
 
 
 class AiFrameworkSelector:
@@ -109,7 +113,7 @@ class AiFrameworkSelector:
         # recommending one by default would contradict that contract. It
         # stays selectable in the catalog only when a business problem
         # explicitly signals for it.
-        if universe in {"ia", "chatbolt", "hybrid"}:
+        if universe in AI_UNIVERSES:
             matched = self._with_required_technology(matched, technologies, "mcp-servers")
 
         technology_ids = self._dedupe(technology["id"] for technology in matched)
@@ -183,7 +187,7 @@ class AiFrameworkSelector:
             components.extend(["adaptation_dataset_pipeline", "model_registry", "base_model_rollback"])
         if "agent_harness" in capabilities:
             components.extend(["tool_gateway", "loop_budget_controller", "eval_harness"])
-        if universe in {"ml", "hybrid"}:
+        if universe in ML_UNIVERSES:
             components.extend(["experiment_tracking", "model_registry", "drift_monitoring"])
         return {
             "style": {
@@ -227,7 +231,7 @@ class AiFrameworkSelector:
             )
         if "automation" in capabilities:
             pipelines.append({"id": "automation", "stages": ["trigger", "transform", "call_service", "notify", "audit"]})
-        if "experiments" in capabilities or technology_layer.get("universe") in {"ml", "hybrid"}:
+        if "experiments" in capabilities or technology_layer.get("universe") in ML_UNIVERSES:
             pipelines.append({"id": "mlops", "stages": ["baseline", "train", "track", "register", "monitor"]})
         return pipelines
 
@@ -242,7 +246,7 @@ class AiFrameworkSelector:
             evals.append("pass_hat_k_reliability")
         if "agents" in capabilities:
             evals.extend(["task_success_rate", "tool_call_trace_review", "human_approval_thresholds"])
-        if universe in {"ml", "hybrid"}:
+        if universe in ML_UNIVERSES:
             evals.extend(["baseline_metric_comparison", "model_card_review", "drift_checks"])
         return self._dedupe(evals)
 
@@ -257,7 +261,7 @@ class AiFrameworkSelector:
             risks.append("training_data_privacy_and_overfitting")
         if "visual_flows" in capabilities:
             risks.append("operator_changes_without_code_review")
-        if universe in {"ia", "chatbolt", "hybrid"}:
+        if universe in AI_UNIVERSES:
             risks.append("ungrounded_llm_answers")
         return self._dedupe(risks)
 

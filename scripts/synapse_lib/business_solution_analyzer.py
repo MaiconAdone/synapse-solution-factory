@@ -8,8 +8,10 @@ from scripts.synapse_lib.ai_framework_selector import AiFrameworkSelector
 from scripts.synapse_lib.fine_tuning_service import AdaptationAdvisor
 from scripts.synapse_lib.knowledge_strategy import KnowledgeGraphRequirements, KnowledgeStrategyPlanner
 from scripts.synapse_lib.rag_scalability import RagScalabilityPlanner, RagScaleRequirements
+from scripts.synapse_lib import universes as universe_registry
 
-AI_UNIVERSES = {"ia", "chatbolt", "hybrid"}
+AI_UNIVERSES = universe_registry.ids_with("ai")
+ML_UNIVERSES = universe_registry.ids_with("ml")
 AI_TEMPLATE_PREFIXES = ("templates/rag/", "templates/fine_tuning/", "templates/knowledge_graph/", "templates/mcp/", "templates/agents/")
 
 
@@ -304,7 +306,7 @@ class BusinessSolutionAnalyzer:
         return json.loads(self.ml_foundations_path.read_text(encoding="utf-8-sig"))
 
     def _ml_foundations(self, universe: str, ml_match: dict[str, Any]) -> dict[str, Any]:
-        active = universe in {"ml", "hybrid"} and bool(self.ml_foundations_policy)
+        active = universe in ML_UNIVERSES and bool(self.ml_foundations_policy)
         ml_id = ml_match["item"].get("id", "classification_scoring")
         guidance = self.ml_foundations_policy.get("algorithm_guidance", {}).get(ml_id, {})
         return {
@@ -326,7 +328,7 @@ class BusinessSolutionAnalyzer:
         ai_score = ai_match["score"]
         if requested == "hybrid":
             return "hybrid"
-        if requested in {"ml", "ia", "chatbolt"} and max(ml_score, ai_score) == 0:
+        if requested in universe_registry.universe_ids(self.root) and max(ml_score, ai_score) == 0:
             return requested
         if ml_score > 0 and ai_score > 0:
             return "hybrid"
@@ -338,9 +340,9 @@ class BusinessSolutionAnalyzer:
 
     def _solution_stack(self, universe: str, ml_match: dict[str, Any], ai_match: dict[str, Any]) -> list[str]:
         stack = ["data_treatment", "tests", "evals", "governance"]
-        if universe in {"ml", "hybrid"}:
+        if universe in ML_UNIVERSES:
             stack.extend(["mlops", *ml_match["item"].get("techniques", [])])
-        if universe in {"ia", "chatbolt", "hybrid"}:
+        if universe in AI_UNIVERSES:
             ai_id = ai_match["item"].get("id")
             if universe == "chatbolt" or ai_id in {"chatbot", "chatbot_rag_agent"}:
                 stack.append("chatbot")
@@ -363,9 +365,9 @@ class BusinessSolutionAnalyzer:
     def _data_strategy(self, universe: str, ml_match: dict[str, Any]) -> dict[str, Any]:
         return {
             "data_contract_required": True,
-            "baseline_required": universe in {"ml", "hybrid"},
+            "baseline_required": universe in ML_UNIVERSES,
             "monitoring_required": True,
-            "primary_metrics": ml_match["item"].get("metrics", []) if universe in {"ml", "hybrid"} else ["groundedness", "task_success_rate", "cost_per_task"],
+            "primary_metrics": ml_match["item"].get("metrics", []) if universe in ML_UNIVERSES else ["groundedness", "task_success_rate", "cost_per_task"],
         }
 
     def _test_strategy(self, universe: str) -> list[str]:
@@ -375,9 +377,9 @@ class BusinessSolutionAnalyzer:
             "tests/test_data_contract.py",
             "tests/test_harness_contract.py",
         ]
-        if universe in {"ml", "hybrid"}:
+        if universe in ML_UNIVERSES:
             tests.append("tests/test_ml_contract.py")
-        if universe in {"ia", "chatbolt", "hybrid"}:
+        if universe in AI_UNIVERSES:
             tests.append("tests/test_ai_contract.py")
         if universe == "chatbolt":
             tests.append("tests/test_chatbot_contract.py")
@@ -385,7 +387,7 @@ class BusinessSolutionAnalyzer:
 
     def _eval_strategy(self, universe: str, ml_match: dict[str, Any], ai_match: dict[str, Any]) -> list[str]:
         evals = ["evals/project_cases.jsonl", "evals/quality_gates.yaml"]
-        if universe in {"ml", "hybrid"}:
+        if universe in ML_UNIVERSES:
             evals.append(f"evals/ml_cases.jsonl using {', '.join(ml_match['item'].get('metrics', []))}")
         if universe in AI_UNIVERSES:
             evals.extend(
@@ -605,7 +607,7 @@ class BusinessSolutionAnalyzer:
         artifacts = ["docs/briefings/business_solution_analysis.md", "config/business_solution_analysis.json"]
         if universe in AI_UNIVERSES:
             artifacts.append("config/ai_framework_selection.json")
-        if universe in {"ml", "hybrid"}:
+        if universe in ML_UNIVERSES:
             artifacts.extend(["config/ml_foundations_policy.json", "docs/specifications/ml_foundations.md"])
             artifacts.extend(ml_match["item"].get("required_artifacts", []))
         if universe in AI_UNIVERSES:
@@ -667,14 +669,8 @@ class BusinessSolutionAnalyzer:
         return alignment
 
     def _normalize_universe(self, value: str) -> str:
-        normalized = self._normalize(value)
-        if normalized in {"ml", "enterprise ml system"}:
-            return "ml"
-        if normalized in {"ia", "ai", "agents", "enterprise ai agentic system"}:
-            return "ia"
-        if normalized in {"chatbolt", "chat bolt", "chatbots", "enterprise chatbolt agentic system"}:
-            return "chatbolt"
-        return "hybrid"
+        # Ids and aliases come from config/universes.json; unknown text falls back to the default universe.
+        return universe_registry.resolve(value, self.root) or universe_registry.default_universe(self.root)
 
     def _keyword_matches(self, text: str, keyword: str) -> bool:
         normalized = self._normalize(keyword)

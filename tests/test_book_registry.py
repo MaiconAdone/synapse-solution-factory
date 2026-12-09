@@ -7,9 +7,10 @@ import sys
 from pathlib import Path
 
 from scripts.synapse_lib.business_solution_analyzer import BusinessSolutionAnalyzer
+from scripts.synapse_lib.universes import ids_with, universe_ids
 
 ROOT = Path(__file__).resolve().parents[1]
-UNIVERSES = {"ml", "ia", "chatbolt", "hybrid"}
+UNIVERSES = universe_ids()
 
 
 def load(relative_path):
@@ -39,9 +40,9 @@ def test_every_universe_is_grounded_in_ml_statistics_and_ai_books():
     for universe in UNIVERSES:
         domains = {domain for book in books if universe in book["universes"] for domain in book["domains"]}
         assert {"agents", "evaluation"} <= domains, universe
-        if universe in {"ml", "hybrid"}:
+        if universe in ids_with("ml"):
             assert {"ml", "statistics"} <= domains, universe
-        if universe in {"ia", "chatbolt", "hybrid"}:
+        if universe in ids_with("ai"):
             assert "ia" in domains, universe
 
 

@@ -30,7 +30,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-UNIVERSES = {"ml", "ia", "chatbolt", "hybrid"}
+from scripts.synapse_lib import universes as universe_registry
+
+UNIVERSES = universe_registry.universe_ids()
 
 
 class CicdError(ValueError):
@@ -106,9 +108,9 @@ class CicdPipeline:
     def universe(self) -> str:
         profile = self.root / "config" / "project_universe.json"
         if profile.exists():
-            universe = json.loads(profile.read_text(encoding="utf-8-sig")).get("universe", "hybrid")
-            return universe if universe in UNIVERSES else "hybrid"
-        return "hybrid"
+            universe = json.loads(profile.read_text(encoding="utf-8-sig")).get("universe", "")
+            return universe if universe in UNIVERSES else universe_registry.default_universe()
+        return universe_registry.default_universe()
 
     def eval_modes(self, universe: str | None = None) -> list[str]:
         selected = universe or self.universe()

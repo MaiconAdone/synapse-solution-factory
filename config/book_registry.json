@@ -666,6 +666,17 @@
         "scripts/synapse_lib/drift.py",
         "scripts/synapse_ci.py"
       ]
+    },
+    {
+      "id": "universe-registry",
+      "decision": "Single universe registry with ids, aliases and capability flags; Python modules, tests and the PowerShell factory resolve universes from it instead of hardcoded lists",
+      "basis": "Synapse engineering decision (single source of truth before adding new universes)",
+      "applied_in": [
+        "config/universes.json",
+        "scripts/synapse_lib/universes.py",
+        "scripts/project_factory/ProjectFactory.Common.ps1",
+        "tests/test_universes.py"
+      ]
     }
   ]
 }

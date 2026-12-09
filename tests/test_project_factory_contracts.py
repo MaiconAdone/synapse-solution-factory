@@ -411,8 +411,10 @@ def test_vscode_factory_task_enables_complete_bundle_for_every_universe():
 
     assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt"]
     assert "-ActiveAgentLimit" not in factory_task["args"]
+    registry = json.loads((root / "config" / "universes.json").read_text(encoding="utf-8-sig"))
+    assert all(item["capabilities"]["data_treatment"] is True for item in registry["universes"])
+    assert "data_treatment_enabled = [bool]$Universe.capabilities.data_treatment" in script
     for capability in (
-        "data_treatment_enabled = $true",
         "cost_aware_model_routing = $true",
         "prompts/codex_data_treatment_dialog.md",
         "config/ai_ml_enterprise_spec.json",

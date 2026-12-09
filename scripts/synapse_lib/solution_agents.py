@@ -14,7 +14,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-AI_UNIVERSES = {"ia", "chatbolt", "hybrid"}
+from scripts.synapse_lib import universes as universe_registry
+
+AI_UNIVERSES = universe_registry.ids_with("ai")
 MODEL_TIERS = {"economy", "balanced", "strong"}
 PENDING = "pending_user_confirmation"
 

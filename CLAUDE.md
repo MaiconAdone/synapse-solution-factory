@@ -181,6 +181,10 @@ Categorias:
 
 ## Universos de Projeto
 
+`config/universes.json` e a fonte unica dos universos (ids, apelidos e
+capacidades). Analisador, harness, CI/CD, agentes e fabrica leem esse arquivo;
+nunca fixe listas de universos no codigo.
+
 Ao criar projeto novo, confirme ou infira o universo:
 
 - ML: dados, features, treino, baseline, metricas, drift.

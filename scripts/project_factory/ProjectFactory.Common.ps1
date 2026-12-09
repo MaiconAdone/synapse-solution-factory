@@ -9,68 +9,41 @@
 # Resolve-ProjectUniverse is a pure function (input string -> ordered map) and
 # is covered by tests/test_project_factory_universe.py.
 
+# Universe ids, aliases and capabilities come from config/universes.json, the
+# same registry the Python analyzer, harness and CI/CD read.
+$SynapseUniverseRegistryPath = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "config\universes.json"
+
+function ConvertTo-UniverseAlias {
+    param([string]$Value)
+    $Decomposed = $Value.Trim().ToLowerInvariant().Normalize([System.Text.NormalizationForm]::FormD)
+    $Plain = -join ($Decomposed.ToCharArray() | Where-Object { [System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne [System.Globalization.UnicodeCategory]::NonSpacingMark })
+    return ($Plain -replace '[^a-z0-9]+', ' ').Trim()
+}
+
 function Resolve-ProjectUniverse {
     param([string]$Value)
-    $Normalized = ($Value.Trim().ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-    switch ($Normalized) {
-        "ml" {
+    $Registry = Get-Content -LiteralPath $SynapseUniverseRegistryPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $Wanted = ConvertTo-UniverseAlias $Value
+    foreach ($Universe in $Registry.universes) {
+        $Aliases = @($Universe.aliases | ForEach-Object { ConvertTo-UniverseAlias $_ })
+        if ($Wanted -eq $Universe.id -or $Aliases -contains $Wanted) {
             return [ordered]@{
-                universe = "ml"
-                label = "ML"
-                project_type = "enterprise-ml-system"
-                solution_focus = "ml"
-                ml_enabled = $true
-                ai_enabled = $false
-                rag_enabled = $false
-                data_treatment_enabled = $true
-                description = "Projeto focado em Machine Learning, dados, features, treino, avaliacao, monitoramento e producao."
+                universe = $Universe.id
+                label = $Universe.label
+                project_type = $Universe.project_type
+                solution_focus = $Universe.solution_focus
+                ml_enabled = [bool]$Universe.capabilities.ml
+                ai_enabled = [bool]$Universe.capabilities.ai
+                rag_enabled = [bool]$Universe.capabilities.rag
+                data_treatment_enabled = [bool]$Universe.capabilities.data_treatment
+                description = $Universe.description
             }
-        }
-        { $_ -in @("ia", "ai") } {
-            return [ordered]@{
-                universe = "ia"
-                label = "IA"
-                project_type = "enterprise-ai-agentic-system"
-                solution_focus = "agents"
-                ml_enabled = $false
-                ai_enabled = $true
-                rag_enabled = $true
-                data_treatment_enabled = $true
-                description = "Projeto focado em LLMs, agentes, RAG, tool calling, MCP, memoria, guardrails e observabilidade de IA."
-            }
-        }
-        { $_ -in @("ml-ia-hibrido", "ml-ai-hybrid", "ml-ia", "ml-ai", "hibrido", "hybrid", "b2b2c-ai-ml-agentic-saas") } {
-            return [ordered]@{
-                universe = "hybrid"
-                label = "ML + IA (Hibrido)"
-                project_type = "enterprise-hybrid-ml-ai-system"
-                solution_focus = "ai-ml-agents"
-                ml_enabled = $true
-                ai_enabled = $true
-                rag_enabled = $true
-                data_treatment_enabled = $true
-                description = "Projeto hibrido que combina ML, LLMs, agentes, RAG, automacao, observabilidade e producao."
-            }
-        }
-        { $_ -in @("chatbolt", "chat-bolt", "chat-bolt-system") } {
-            return [ordered]@{
-                universe = "chatbolt"
-                label = "Chatbolt"
-                project_type = "enterprise-chatbolt-agentic-system"
-                solution_focus = "chatbots"
-                ml_enabled = $false
-                ai_enabled = $true
-                rag_enabled = $true
-                data_treatment_enabled = $true
-                description = "Projeto focado em assistentes conversacionais, chatbots com RAG, MCP, memoria e guardrails."
-            }
-        }
-        default {
-            Write-Host "ERRO: Universo do projeto invalido: $Value" -ForegroundColor Red
-            Write-Host "Use ML, IA, ML + IA (Hibrido) ou Chatbolt." -ForegroundColor Yellow
-            exit 1
         }
     }
+    $Labels = ($Registry.universes | ForEach-Object { $_.label }) -join ", "
+    Write-Host "ERRO: Universo do projeto invalido: $Value" -ForegroundColor Red
+    Write-Host "Use um destes universos: $Labels." -ForegroundColor Yellow
+    exit 1
 }
 
 function Write-TextFile {
