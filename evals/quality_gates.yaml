@@ -35,3 +35,6 @@ knowledge_graph:
   entity_recall_min: 0.90
   path_found_rate_min: 0.90
   relation_citation_rate_min: 1.0
+data_quality:
+  detection_recall_min: 1.0
+  clean_false_alarms_max: 0

@@ -34,6 +34,9 @@ Gerado de `config/book_registry.json` por `scripts/sync_book_registry.py`; edite
 | *Speech and Language Processing* | Daniel Jurafsky and James H. Martin | voice | hybrid | `docs/specifications/voice_agentic_coding.md`, `config/voice_agent_quality_gates.json`, `evals/voice_agent_cases.jsonl` |
 | *Designing Voice User Interfaces* | Cathy Pearl | voice | hybrid | `docs/specifications/voice_agentic_coding.md`, `config/voice_agent_quality_gates.json` |
 | *Effective Conversational AI* | Freed, Jacobs and Rozsa (as recorded in voice_agentic_coding.md) | voice, ia | chatbolt, hybrid | `docs/specifications/voice_agentic_coding.md`, `evals/agentic_coding_cases.jsonl` |
+| *Exploratory Data Analysis* | John W. Tukey | statistics, data_analysis, evaluation | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/profiler.py`, `config/data_quality_policy.json` |
+| *Practical Statistics for Data Scientists* | Peter Bruce, Andrew Bruce and Peter Gedeck | statistics, data_analysis | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/profiler.py`, `docs/specifications/data_quality.md` |
+| *Python for Data Analysis* | Wes McKinney | data_analysis | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/report.py`, `scripts/synapse_data.py` |
 
 ## Implementacao Propria (Fora Dos Livros)
 
@@ -63,6 +66,7 @@ Os livros dao os principios; estes numeros, regras e mecanismos sao ajustaveis.
 | `local-cicd` | CI/CD with no cloud or containers: harness audit, tests, eval gates by universe, SHA-256 versioned build, dev/staging/prod folders with pointer, no-regression shadow check, named prod approver, smoke checks with automatic rollback, pre-push hook by default, PSI drift (0.2 drift / 0.1 warning) opening retraining requests | Synapse engineering decision (continuous delivery practice; PSI as industry drift metric) | `config/cicd_policy.json`, `scripts/synapse_lib/cicd.py`, `scripts/synapse_lib/drift.py`, `scripts/synapse_ci.py` |
 | `universe-registry` | Single universe registry with ids, aliases and capability flags; Python modules, tests and the PowerShell factory resolve universes from it instead of hardcoded lists | Synapse engineering decision (single source of truth before adding new universes) | `config/universes.json`, `scripts/synapse_lib/universes.py`, `scripts/project_factory/ProjectFactory.Common.ps1`, `tests/test_universes.py` |
 | `read-only-data-connectors` | Read-only connectors for SQL Server, PostgreSQL, Oracle and MySQL: SQL guard, read-only sessions with rollback, read-only login, env-only credentials, table allowlist, masked rows, audit without values; agents limited to catalog tools and named queries | Synapse engineering decision (least privilege and LGPD for company data) | `config/data_sources_policy.json`, `scripts/synapse_lib/connectors/connector.py`, `scripts/synapse_lib/connectors/guard.py`, `scripts/synapse_data.py` |
+| `data-quality-diagnosis` | Read-only data QA per table across seven dimensions with SQL aggregates plus a capped masked sample, a transparent penalty score (25/10/4/1), actions in the data treatment vocabulary, value-free reports and a planted-defect eval gate (recall 1.0, zero false alarms on clean data) | Synapse engineering decision (data quality dimensions practice) | `config/data_quality_policy.json`, `scripts/synapse_lib/data_quality/evaluation.py`, `evals/data_quality_cases.jsonl` |
 <!-- book-registry:end -->
 
 ## AI Engineering

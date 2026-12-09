@@ -1,0 +1,62 @@
+{
+  "schema": "synapse-data-quality-policy.v1",
+  "owner": "data-engineering",
+  "purpose": "Discover company data through the read-only connectors and diagnose quality problems per table: completeness, uniqueness, validity, consistency, timeliness, referential integrity and privacy, with a transparent score and actions aligned with the data treatment policy.",
+  "spec_path": "docs/specifications/data_quality.md",
+  "reference_implementation": {
+    "profiler": "scripts/synapse_lib/data_quality/profiler.py",
+    "report": "scripts/synapse_lib/data_quality/report.py",
+    "cli": "scripts/synapse_data.py",
+    "eval_cases": "evals/data_quality_cases.jsonl"
+  },
+  "diagnosis_only": "Profiling never changes data; corrections happen in the data treatment step (scripts/treat_dataset.py) or the curated layer.",
+  "thresholds_shared_with": "config/data_treatment_policy.json",
+  "thresholds": {
+    "null_rate_warning": 0.05,
+    "null_rate_high": 0.3,
+    "duplicate_row_rate_warning": 0.01,
+    "numeric_text_parse_rate": 0.95,
+    "date_text_parse_rate": 0.95,
+    "outlier_rate_warning": 0.05,
+    "far_out_multiplier": 3.0,
+    "freshness_max_age_days": 30,
+    "high_cardinality_ratio": 0.9,
+    "orphan_rate_warning": 0.0
+  },
+  "severity_penalty": {"critical": 25, "high": 10, "medium": 4, "low": 1},
+  "score_bands": {"good": 85, "attention": 60},
+  "dimensions": ["completeness", "uniqueness", "validity", "consistency", "timeliness", "integrity", "privacy"],
+  "checks": {
+    "table_empty": {"dimension": "completeness", "severity": "high", "action": "confirm the load process and the allowlisted table"},
+    "column_all_null": {"dimension": "completeness", "severity": "medium", "action": "high_missing_column_drop after business review"},
+    "null_rate_high": {"dimension": "completeness", "severity": "high", "action": "investigate the source; imputation only with justification"},
+    "null_rate_warning": {"dimension": "completeness", "severity": "low", "action": "numeric/categorical missing imputation in the treatment step"},
+    "key_duplicated": {"dimension": "uniqueness", "severity": "critical", "action": "fix the key upstream; never deduplicate silently"},
+    "key_null": {"dimension": "uniqueness", "severity": "critical", "action": "fix the key upstream"},
+    "duplicate_rows": {"dimension": "uniqueness", "severity": "medium", "action": "exact_duplicate_removal in the treatment step"},
+    "numeric_stored_as_text": {"dimension": "validity", "severity": "medium", "action": "cast to a numeric type in the curated layer"},
+    "date_stored_as_text": {"dimension": "validity", "severity": "medium", "action": "parse dates in the curated layer"},
+    "outliers": {"dimension": "validity", "severity": "low", "action": "iqr_outlier_flagging; never remove without explicit instruction"},
+    "far_out_values": {"dimension": "validity", "severity": "medium", "action": "outlier_classification with the business owner"},
+    "constant_column": {"dimension": "consistency", "severity": "low", "action": "constant_column_drop after review"},
+    "inconsistent_categories": {"dimension": "consistency", "severity": "medium", "action": "standardize case/whitespace of categories"},
+    "stale_data": {"dimension": "timeliness", "severity": "high", "action": "check the refresh pipeline and the refresh policy of the data contract"},
+    "future_dates": {"dimension": "timeliness", "severity": "medium", "action": "validate date generation at the source"},
+    "orphan_foreign_keys": {"dimension": "integrity", "severity": "high", "action": "fix referential integrity upstream or document the exception"},
+    "sensitive_column": {"dimension": "privacy", "severity": "low", "action": "keep masked; classify under LGPD before any use outside the project"},
+    "pii_in_free_text": {"dimension": "privacy", "severity": "high", "action": "remove or mask personal data in free-text columns before any LLM use"}
+  },
+  "sampling": {
+    "rows_from": "config/data_sources_policy.json limits.max_rows",
+    "note": "Counts, nulls and distinct values come from SQL aggregates over the whole table; distribution checks use the capped sample, reported as such."
+  },
+  "relationships": {
+    "declared_in": "config/data_sources.json -> sources[].relationships [{\"from\": \"schema.tabela.coluna\", \"to\": \"schema.tabela.coluna\"}]",
+    "inferred": "column <nome>_id pointing to an allowlisted table <nome> or <nome>s with column id"
+  },
+  "outputs": {
+    "reports_dir": "artifacts/data_quality",
+    "files": ["catalog.json", "quality_report.json", "quality_report.md", "data_contract_draft.yaml"],
+    "never_include": ["row values", "category values of sensitive columns", "credentials"]
+  }
+}

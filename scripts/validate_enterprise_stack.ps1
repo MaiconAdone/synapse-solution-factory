@@ -23,6 +23,10 @@ Require-Path "scripts\synapse_lib\connectors\connector.py"
 Require-Path "scripts\synapse_data.py"
 Require-Path "templates\data_access\data_sources.example.json"
 Require-Path "docs\specifications\data_access.md"
+Require-Path "config\data_quality_policy.json"
+Require-Path "scripts\synapse_lib\data_quality\profiler.py"
+Require-Path "evals\data_quality_cases.jsonl"
+Require-Path "docs\specifications\data_quality.md"
 Require-Path "config\context_policy.json"
 Require-Path "config\roles.json"
 Require-Path "config\agent_blueprint_contract.json"
@@ -195,6 +199,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\synapse_data.py engines | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Conectores de dados indisponiveis (scripts/synapse_data.py)")
+}
+
+python scripts\run_evals.py data_quality | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de QA de dados (evals/data_quality_cases.jsonl) nao passou")
 }
 
 python scripts\synapse_ci.py plan | Out-Null

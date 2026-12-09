@@ -20,6 +20,8 @@ artifacts/builds/
 artifacts/releases/
 artifacts/cicd/
 artifacts/traces/
+artifacts/data_quality/
+artifacts/data_access/
 artifacts/**/*.log
 artifacts/**/*.pid
 artifacts/**/*.db

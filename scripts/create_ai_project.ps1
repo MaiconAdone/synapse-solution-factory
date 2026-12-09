@@ -428,7 +428,7 @@ function Create-AssistantInheritanceArtifacts {
 - Se faltar objetivo, problema de negocio, universo, metrica de sucesso, dados/fontes ou nivel de risco, pergunte ao usuario antes de implementar. Nao invente essas informacoes.
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
-- Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas.
+- Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``.
 - Com RAG, siga ``config/rag_scalability_policy.json`` e pergunte ao usuario as decisoes de escala antes de escolher o vector database; RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json`` (grafo so com sinais de relacionamento e decisoes de ontologia confirmadas); fine-tuning so com ``config/fine_tuning_policy.json`` (baseline medido, dataset curado e aprovacao humana).
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
 "@
@@ -1658,6 +1658,13 @@ def test_company_data_is_read_only_allowlisted_and_masked(tmp_path):
     with pytest.raises(sqlite3.OperationalError):
         connector._execute("DELETE FROM clientes", {}, "bypass")
     connector.close()
+
+
+def test_data_quality_finds_planted_defects_without_false_alarms():
+    from scripts.synapse_lib.data_quality.evaluation import evaluate_case
+
+    assert evaluate_case({"id": "clean", "inject": None, "expect": []}, ROOT)["passed"]
+    assert evaluate_case({"id": "orphans", "inject": "orphan_foreign_keys", "expect": ["orphan_foreign_keys"]}, ROOT)["passed"]
 '@
     Write-TextFile (Join-Path $Destino "tests\test_data_access_contract.py") $DataAccessContractTest
 
@@ -2647,6 +2654,9 @@ function Run-ProjectValidation {
         "scripts\synapse_data.py",
         "scripts\synapse_lib\connectors\connector.py",
         "templates\data_access\data_sources.example.json",
+        "config\data_quality_policy.json",
+        "scripts\synapse_lib\data_quality\profiler.py",
+        "evals\data_quality_cases.jsonl",
         "config\cicd_policy.json",
         "scripts\synapse_ci.py",
         "scripts\synapse_lib\cicd.py",

@@ -25,10 +25,10 @@
     {"id": "build"}
   ],
   "evals_by_universe": {
-    "ml": ["ml"],
-    "ia": ["rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "chatbolt": ["rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "hybrid": ["ml", "rag", "retrieval", "graph", "agent", "fine_tuning"]
+    "ml": ["data_quality", "ml"],
+    "ia": ["data_quality", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "chatbolt": ["data_quality", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "hybrid": ["data_quality", "ml", "rag", "retrieval", "graph", "agent", "fine_tuning"]
   },
   "optional_evals": {
     "voice": "evals/voice_agent_cases.jsonl",
@@ -55,7 +55,7 @@
     "prod": ["Maicon Adone"]
   },
   "no_regression_metrics": [
-    "pass_rate", "recall_at_k", "mrr", "ndcg_at_k", "pass_hat_k", "routing_accuracy",
+    "pass_rate", "detection_recall", "recall_at_k", "mrr", "ndcg_at_k", "pass_hat_k", "routing_accuracy",
     "entity_recall", "path_found_rate", "relation_citation_rate"
   ],
   "smoke": {

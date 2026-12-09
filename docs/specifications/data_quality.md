@@ -1,0 +1,69 @@
+# Data Discovery and Data Quality Specification
+
+Applies to every universe. Source of truth: `config/data_quality_policy.json`.
+Implementation: `scripts/synapse_lib/data_quality/` over the read-only connectors
+(`docs/specifications/data_access.md`).
+
+## Principle
+
+Diagnose before building. Profiling never changes data: corrections happen in the
+data treatment step (`scripts/treat_dataset.py`, `config/data_treatment_policy.json`)
+or in the curated layer. Shared thresholds (quasi-constant ratio, IQR multiplier)
+come from the data treatment policy, so diagnosis and treatment agree.
+
+## Discovery
+
+`python scripts/synapse_data.py discover --source <id>` returns the catalog of the
+allowlisted tables: columns, types, nullability, sensitive-column flags, row counts
+and relationships - declared in `config/data_sources.json`
+(`relationships: [{"from": "schema.tabela.coluna", "to": "schema.tabela.coluna"}]`)
+or inferred from `<nome>_id` columns pointing to an allowlisted `<nome>`/`<nome>s`
+table with an `id` column.
+
+## Quality checks
+
+| Dimension | Checks |
+|-----------|--------|
+| Completeness | empty table, column all null, null rate (warning 5%, high 30%) |
+| Uniqueness | duplicated or null keys (declared `primary_keys` or `id`-like columns), duplicate rows |
+| Validity | numbers or dates stored as text, outliers beyond Tukey fences (1.5 x IQR), far-out values (3 x IQR) |
+| Consistency | constant columns, categories that differ only by case/whitespace |
+| Timeliness | most recent date older than 30 days, dates in the future |
+| Integrity | orphan foreign keys (LEFT JOIN count, read-only) |
+| Privacy | sensitive column names, e-mail/CPF/secrets inside free text |
+
+Counts, nulls and distinct values come from SQL aggregates over the whole table;
+distribution checks use the capped, masked sample (marked in the report when the
+sample is truncated). Outlier checks skip identifier columns.
+
+## Score
+
+Each table starts at 100 and loses points per issue (critical 25, high 10,
+medium 4, low 1). Bands: good >= 85, attention >= 60, critical below. Every issue
+carries its dimension, severity and the suggested action from the data treatment
+vocabulary (e.g. `exact_duplicate_removal`, `iqr_outlier_flagging`); domain
+decisions stay with people.
+
+## Outputs
+
+`python scripts/synapse_data.py quality --source <id> [--table <t>]` writes, under
+`artifacts/data_quality/<source>/<timestamp>/` (outside git):
+`catalog.json`, `quality_report.json`, `quality_report.md` and
+`data_contract_draft.yaml` (to be reviewed with the data owner). Reports contain
+statistics and issues only - never row values. The command exits with 1 when
+there are critical issues.
+
+## Eval gate
+
+`python scripts/run_evals.py data_quality` builds a clean synthetic SQLite
+database and plants one defect per case (`evals/data_quality_cases.jsonl`): every
+defect must be found and the clean database must raise nothing at medium severity
+or above. The gate runs in the local CI/CD of every universe.
+
+## Connections
+
+- Harness: component `data_quality`.
+- ADR: the `data_access` section carries the discovery and quality commands.
+- Next phases: the QA layer consumes these issues as defects and acceptance
+  criteria; the curated layer applies the treatments; the Analysis universe and
+  the solution recommendation read the data profile.

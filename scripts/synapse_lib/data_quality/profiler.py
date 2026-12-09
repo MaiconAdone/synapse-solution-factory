@@ -1,0 +1,390 @@
+"""Data discovery and data quality diagnosis over the read-only connectors.
+
+Counts, nulls and distinct values come from SQL aggregates over the whole table
+(guarded SELECTs); distribution checks (duplicates, types stored as text,
+Tukey outlier fences, freshness, category consistency, PII in free text) use the
+capped and masked sample. Nothing is ever written to the database, and reports
+carry statistics only - never row values. Thresholds shared with the data
+treatment policy come from config/data_treatment_policy.json. Standard library only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import statistics
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from scripts.synapse_lib.connectors.connector import ReadOnlyConnector
+from scripts.synapse_lib.connectors.guard import QueryRejected
+
+NUMERIC_TYPES = ("int", "decimal", "numeric", "float", "real", "double", "money", "number", "serial")
+DATE_TYPES = ("date", "time", "timestamp")
+NO_DISTINCT_TYPES = ("text", "ntext", "clob", "blob", "image", "xml", "json", "binary", "bytea", "lob")
+FRESHNESS_NAMES = re.compile(r"(^data|^dt_|_data$|_date$|_at$|^date|created|updated|atualiz|cadastro|timestamp|emissao|venda)", re.IGNORECASE)
+REDACTION_TOKENS = ("<email>", "<cpf>", "<secret>")
+BR_DATE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
+
+
+def load_policy(root: Path) -> dict[str, Any]:
+    path = root / "config" / "data_quality_policy.json"
+    if not path.exists():
+        path = Path(__file__).resolve().parents[3] / "config" / "data_quality_policy.json"
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def load_treatment_thresholds(root: Path) -> dict[str, Any]:
+    path = root / "config" / "data_treatment_policy.json"
+    if not path.exists():
+        path = Path(__file__).resolve().parents[3] / "config" / "data_treatment_policy.json"
+    return json.loads(path.read_text(encoding="utf-8-sig"))["default_thresholds"]
+
+
+@dataclass
+class Issue:
+    code: str
+    table: str
+    column: str | None
+    severity: str
+    dimension: str
+    detail: str
+    action: str
+    metric: float | None = None
+
+
+@dataclass
+class TableReport:
+    table: str
+    row_count: int
+    sample_rows: int
+    sample_truncated: bool
+    columns: dict[str, dict[str, Any]] = field(default_factory=dict)
+    issues: list[Issue] = field(default_factory=list)
+    score: float = 100.0
+    band: str = "good"
+    dimension_issues: dict[str, int] = field(default_factory=dict)
+
+
+def _kind(declared_type: str, values: list[Any]) -> str:
+    lowered = (declared_type or "").lower()
+    if any(token in lowered for token in DATE_TYPES):
+        return "date"
+    if any(token in lowered for token in NUMERIC_TYPES):
+        return "numeric"
+    present = [value for value in values if value is not None]
+    if present and all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in present):
+        return "numeric"
+    if present and all(isinstance(value, (datetime, date)) for value in present):
+        return "date"
+    return "text"
+
+
+def _parse_number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        return float(str(value).strip().replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _parse_date(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+    text = str(value).strip()
+    try:
+        if BR_DATE.match(text):
+            parsed = datetime.strptime(text, "%d/%m/%Y")
+        else:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+class DataQualityProfiler:
+    def __init__(
+        self,
+        connector: ReadOnlyConnector,
+        root: Path,
+        policy: dict[str, Any] | None = None,
+        treatment: dict[str, Any] | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        self.connector = connector
+        self.root = root
+        self.policy = policy or load_policy(root)
+        self.treatment = treatment or load_treatment_thresholds(root)
+        self.limits = self.policy["thresholds"]
+        self.now = now or datetime.now(timezone.utc)
+        self.engine = connector.engine
+
+    # --- discovery ----------------------------------------------------------------------
+    def discover(self) -> dict[str, Any]:
+        tables = []
+        for item in self.connector.list_tables():
+            name = item["table"] if item["schema"] in {"main", ""} else f"{item['schema']}.{item['table']}"
+            if not self._allowed(name):
+                name = item["table"]
+            columns = self.connector.describe_table(name)
+            tables.append({"table": name, "type": item["type"], "row_count": self._row_count(name), "columns": columns})
+        return {
+            "schema": "synapse-data-catalog.v1",
+            "source": self.connector.source["id"],
+            "engine": self.connector.source["engine"],
+            "discovered_at": self.now.isoformat(),
+            "tables": tables,
+            "relationships": self.relationships([table["table"] for table in tables], {t["table"]: t["columns"] for t in tables}),
+        }
+
+    def relationships(self, tables: list[str], columns: dict[str, list[dict[str, Any]]]) -> list[dict[str, str]]:
+        declared = [
+            {"from": item["from"], "to": item["to"], "origin": "declared"}
+            for item in self.connector.source.get("relationships", [])
+        ]
+        names = {table.split(".")[-1].lower(): table for table in tables}
+        inferred = []
+        for table in tables:
+            for column in columns.get(table, []):
+                name = column["column"]
+                if not name.lower().endswith("_id") or name.lower() == "id":
+                    continue
+                base = name[:-3].lower()
+                parent = next((names[candidate] for candidate in (base, base + "s", base + "es") if candidate in names), None)
+                if parent and parent != table and any(col["column"].lower() == "id" for col in columns.get(parent, [])):
+                    inferred.append({"from": f"{table}.{name}", "to": f"{parent}.id", "origin": "inferred"})
+        known = {(item["from"], item["to"]) for item in declared}
+        return declared + [item for item in inferred if (item["from"], item["to"]) not in known]
+
+    # --- profiling ----------------------------------------------------------------------
+    def profile_source(self, tables: list[str] | None = None) -> dict[str, Any]:
+        catalog = self.discover()
+        selected = [table for table in catalog["tables"] if not tables or table["table"] in tables]
+        reports = [self.profile_table(table["table"], table["columns"]) for table in selected]
+        by_table = {report.table: report for report in reports}
+        for relation in catalog["relationships"]:
+            child_table = relation["from"].rsplit(".", 1)[0]
+            if child_table in by_table:
+                issue = self._orphans(relation)
+                if issue:
+                    by_table[child_table].issues.append(issue)
+        for report in reports:
+            self._score(report)
+        return {
+            "schema": "synapse-data-quality-report.v1",
+            "source": catalog["source"],
+            "engine": catalog["engine"],
+            "generated_at": self.now.isoformat(),
+            "catalog": catalog,
+            "tables": [self._public(report) for report in reports],
+            "summary": {
+                "tables": len(reports),
+                "average_score": round(sum(r.score for r in reports) / len(reports), 1) if reports else None,
+                "critical_issues": sum(1 for r in reports for i in r.issues if i.severity == "critical"),
+                "high_issues": sum(1 for r in reports for i in r.issues if i.severity == "high"),
+                "tables_needing_attention": sorted(r.table for r in reports if r.band != "good"),
+            },
+        }
+
+    def profile_table(self, table: str, columns: list[dict[str, Any]] | None = None) -> TableReport:
+        columns = columns or self.connector.describe_table(table)
+        quoted = self.engine.quote_table(table)
+        row_count = self._row_count(table)
+        aggregates = self._aggregates(quoted, columns)
+        sample = self.connector.run_query(f"SELECT * FROM {quoted}") if row_count else None
+        rows = sample.rows if sample else []
+        index = {name: position for position, name in enumerate(sample.columns)} if sample else {}
+        report = TableReport(table, row_count, len(rows), bool(sample and sample.truncated))
+        if row_count == 0:
+            report.issues.append(self._issue("table_empty", table, None, "table has no rows"))
+        keys = self._keys(table, columns)
+        sample_dupes = len(rows) - len({hashlib.sha256(json.dumps(row, default=str).encode()).hexdigest() for row in rows})
+        if rows and sample_dupes / len(rows) > self.limits["duplicate_row_rate_warning"]:
+            report.issues.append(self._issue("duplicate_rows", table, None, f"{sample_dupes} duplicated rows in a sample of {len(rows)}", sample_dupes / len(rows)))
+        for position, column in enumerate(columns):
+            name = column["column"]
+            values = [row[index[name]] for row in rows] if name in index else []
+            stats = self._column(table, column, position, aggregates, row_count, values, keys, report)
+            report.columns[name] = stats
+        self._freshness(table, report, {c["column"]: [row[index[c["column"]]] for row in rows] for c in columns if c["column"] in index}, columns)
+        return report
+
+    # --- per column -------------------------------------------------------------------
+    def _column(self, table, column, position, aggregates, row_count, values, keys, report) -> dict[str, Any]:
+        name = column["column"]
+        non_null = aggregates.get(f"nn_{position}")
+        distinct = aggregates.get(f"d_{position}")
+        null_rate = (1 - non_null / row_count) if row_count and non_null is not None else None
+        kind = _kind(column.get("type", ""), values)
+        stats: dict[str, Any] = {"type": column.get("type", ""), "kind": kind, "null_rate": None if null_rate is None else round(null_rate, 4), "distinct": distinct, "sensitive": column.get("sensitive", False)}
+        if column.get("sensitive"):
+            report.issues.append(self._issue("sensitive_column", table, name, "column name indicates personal or sensitive data"))
+        if null_rate is not None and row_count:
+            if non_null == 0:
+                report.issues.append(self._issue("column_all_null", table, name, "every value is null", 1.0))
+            elif null_rate >= self.limits["null_rate_high"]:
+                report.issues.append(self._issue("null_rate_high", table, name, f"null rate {null_rate:.1%}", null_rate))
+            elif null_rate > self.limits["null_rate_warning"]:
+                report.issues.append(self._issue("null_rate_warning", table, name, f"null rate {null_rate:.1%}", null_rate))
+        if name in keys:
+            if non_null is not None and non_null < row_count:
+                report.issues.append(self._issue("key_null", table, name, f"{row_count - non_null} rows without key"))
+            if distinct is not None and non_null and distinct < non_null:
+                report.issues.append(self._issue("key_duplicated", table, name, f"{non_null - distinct} duplicated key values"))
+        if column.get("sensitive"):
+            return stats
+        present = [value for value in values if value is not None]
+        if not present:
+            return stats
+        counts: dict[str, int] = {}
+        for value in present:
+            counts[str(value)] = counts.get(str(value), 0) + 1
+        top_share = max(counts.values()) / len(present)
+        if len(present) >= 10 and top_share >= self.treatment["quasi_constant_ratio"] and name not in keys:
+            report.issues.append(self._issue("constant_column", table, name, f"top value covers {top_share:.1%} of the sample", top_share))
+        if kind == "text":
+            self._text_checks(table, name, present, counts, report, stats)
+        if kind == "numeric" or stats.get("parsed_as") == "numeric":
+            numbers = [n for n in (_parse_number(v) for v in present) if n is not None]
+            identifier = name in keys or name.lower() == "id" or name.lower().endswith("_id") or name.lower().startswith("id_")
+            if not identifier:
+                self._outliers(table, name, numbers, report, stats)
+        return stats
+
+    def _text_checks(self, table, name, present, counts, report, stats) -> None:
+        texts = [str(value) for value in present]
+        if any(token in text for text in texts for token in REDACTION_TOKENS):
+            report.issues.append(self._issue("pii_in_free_text", table, name, "free text contains e-mail/CPF/secrets (masked in this report)"))
+            return
+        numeric_rate = sum(_parse_number(text) is not None for text in texts) / len(texts)
+        date_rate = sum(_parse_date(text) is not None for text in texts) / len(texts)
+        if numeric_rate >= self.limits["numeric_text_parse_rate"]:
+            stats["parsed_as"] = "numeric"
+            report.issues.append(self._issue("numeric_stored_as_text", table, name, f"{numeric_rate:.0%} of the values are numbers stored as text", numeric_rate))
+        elif date_rate >= self.limits["date_text_parse_rate"]:
+            stats["parsed_as"] = "date"
+            report.issues.append(self._issue("date_stored_as_text", table, name, f"{date_rate:.0%} of the values are dates stored as text", date_rate))
+        elif len(counts) <= max(2, len(texts) * 0.5):
+            normalized = {re.sub(r"\s+", " ", text.strip().lower()) for text in counts}
+            if len(normalized) < len(counts):
+                report.issues.append(self._issue("inconsistent_categories", table, name, f"{len(counts) - len(normalized)} categories differ only by case/whitespace"))
+
+    def _outliers(self, table, name, numbers, report, stats) -> None:
+        if len(numbers) < 20:
+            return
+        q1, _, q3 = statistics.quantiles(numbers, n=4, method="inclusive")
+        iqr = q3 - q1
+        stats.update({"min": min(numbers), "max": max(numbers), "q1": q1, "q3": q3})
+        if iqr == 0:
+            return
+        k, far = float(self.treatment["iqr_multiplier"]), float(self.limits["far_out_multiplier"])
+        outside = [n for n in numbers if n < q1 - k * iqr or n > q3 + k * iqr]
+        far_out = [n for n in numbers if n < q1 - far * iqr or n > q3 + far * iqr]
+        rate = len(outside) / len(numbers)
+        stats["outlier_rate"] = round(rate, 4)
+        if far_out:
+            report.issues.append(self._issue("far_out_values", table, name, f"{len(far_out)} values beyond the Tukey far-out fence ({far} x IQR)", len(far_out) / len(numbers)))
+        elif rate > self.limits["outlier_rate_warning"]:
+            report.issues.append(self._issue("outliers", table, name, f"{rate:.1%} outside the Tukey fences ({k} x IQR)", rate))
+
+    def _freshness(self, table, report, values_by_column, columns) -> None:
+        latest: datetime | None = None
+        future = 0
+        for column in columns:
+            name = column["column"]
+            if column.get("sensitive") or not FRESHNESS_NAMES.search(name):
+                continue
+            kind = report.columns.get(name, {}).get("kind")
+            if kind != "date" and report.columns.get(name, {}).get("parsed_as") != "date":
+                continue
+            dates = [d for d in (_parse_date(v) for v in values_by_column.get(name, []) if v is not None) if d is not None]
+            if not dates:
+                continue
+            latest = max([latest, max(dates)] if latest else [max(dates)])
+            future += sum(1 for d in dates if d > self.now + timedelta(days=1))
+        if latest is None:
+            return
+        age = (self.now - latest).days
+        report.columns.setdefault("__freshness__", {})["latest_age_days"] = age
+        if age > self.limits["freshness_max_age_days"]:
+            report.issues.append(self._issue("stale_data", table, None, f"most recent date is {age} days old", float(age)))
+        if future:
+            report.issues.append(self._issue("future_dates", table, None, f"{future} dates in the future", float(future)))
+
+    # --- SQL helpers ------------------------------------------------------------------
+    def _row_count(self, table: str) -> int:
+        result = self.connector.run_query(f"SELECT COUNT(*) AS n FROM {self.engine.quote_table(table)}")
+        return int(result.rows[0][0]) if result.rows else 0
+
+    def _aggregates(self, quoted: str, columns: list[dict[str, Any]]) -> dict[str, int]:
+        if not columns:
+            return {}
+        parts = []
+        for position, column in enumerate(columns):
+            name = self.engine.quote(column["column"])
+            parts.append(f"COUNT({name}) AS nn_{position}")
+            if not any(token in column.get("type", "").lower() for token in NO_DISTINCT_TYPES):
+                parts.append(f"COUNT(DISTINCT {name}) AS d_{position}")
+        try:
+            result = self.connector.run_query(f"SELECT {', '.join(parts)} FROM {quoted}")
+        except QueryRejected:
+            return {}  # e.g. a column named like a SQL keyword; distribution checks still run on the sample
+        return {column.lower(): int(value) for column, value in zip(result.columns, result.rows[0])} if result.rows else {}
+
+    def _keys(self, table: str, columns: list[dict[str, Any]]) -> set[str]:
+        declared = self.connector.source.get("primary_keys", {}).get(table)
+        if declared:
+            return set(declared)
+        base = table.split(".")[-1].lower()
+        singular = base[:-1] if base.endswith("s") else base
+        return {c["column"] for c in columns if c["column"].lower() in {"id", f"{base}_id", f"{singular}_id", f"id_{singular}"}}
+
+    def _orphans(self, relation: dict[str, str]) -> Issue | None:
+        child, fk = relation["from"].rsplit(".", 1)
+        parent, pk = relation["to"].rsplit(".", 1)
+        if not (self._allowed(child) and self._allowed(parent)):
+            return None
+        quote = self.engine.quote
+        sql = (
+            f"SELECT COUNT(*) AS orphans FROM {self.engine.quote_table(child)} c "
+            f"LEFT JOIN {self.engine.quote_table(parent)} p ON c.{quote(fk)} = p.{quote(pk)} "
+            f"WHERE c.{quote(fk)} IS NOT NULL AND p.{quote(pk)} IS NULL"
+        )
+        orphans = int(self.connector.run_query(sql).rows[0][0])
+        if orphans > self.limits["orphan_rate_warning"]:
+            return self._issue("orphan_foreign_keys", child, fk, f"{orphans} rows point to missing {parent}.{pk} ({relation['origin']})", float(orphans))
+        return None
+
+    def _allowed(self, table: str) -> bool:
+        from scripts.synapse_lib.connectors.guard import table_allowed  # noqa: PLC0415
+
+        return table_allowed(table, self.connector.allowed)
+
+    # --- scoring ------------------------------------------------------------------------
+    def _issue(self, code: str, table: str, column: str | None, detail: str, metric: float | None = None) -> Issue:
+        check = self.policy["checks"][code]
+        return Issue(code, table, column, check["severity"], check["dimension"], detail, check["action"], None if metric is None else round(metric, 4))
+
+    def _score(self, report: TableReport) -> None:
+        penalties = self.policy["severity_penalty"]
+        report.score = max(0.0, 100.0 - sum(penalties[issue.severity] for issue in report.issues))
+        bands = self.policy["score_bands"]
+        report.band = "good" if report.score >= bands["good"] else "attention" if report.score >= bands["attention"] else "critical"
+        counts: dict[str, int] = {}
+        for issue in report.issues:
+            counts[issue.dimension] = counts.get(issue.dimension, 0) + 1
+        report.dimension_issues = counts
+
+    @staticmethod
+    def _public(report: TableReport) -> dict[str, Any]:
+        data = asdict(report)
+        data["issues"] = sorted(data["issues"], key=lambda item: ["critical", "high", "medium", "low"].index(item["severity"]))
+        return data

@@ -465,6 +465,66 @@
         "docs/specifications/voice_agentic_coding.md",
         "evals/agentic_coding_cases.jsonl"
       ]
+    },
+    {
+      "id": "exploratory-data-analysis",
+      "title": "Exploratory Data Analysis",
+      "authors": "John W. Tukey",
+      "domains": [
+        "statistics",
+        "data_analysis",
+        "evaluation"
+      ],
+      "universes": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid"
+      ],
+      "lessons": "look at the data before modeling; resistant summaries; fences at 1.5 and 3 interquartile ranges for outside and far-out values",
+      "applied_in": [
+        "scripts/synapse_lib/data_quality/profiler.py",
+        "config/data_quality_policy.json"
+      ]
+    },
+    {
+      "id": "practical-statistics-for-data-scientists",
+      "title": "Practical Statistics for Data Scientists",
+      "authors": "Peter Bruce, Andrew Bruce and Peter Gedeck",
+      "domains": [
+        "statistics",
+        "data_analysis"
+      ],
+      "universes": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid"
+      ],
+      "lessons": "data types and distributions, missing data, sampling and its limits, robust estimates and percentiles",
+      "applied_in": [
+        "scripts/synapse_lib/data_quality/profiler.py",
+        "docs/specifications/data_quality.md"
+      ]
+    },
+    {
+      "id": "python-for-data-analysis",
+      "title": "Python for Data Analysis",
+      "authors": "Wes McKinney",
+      "domains": [
+        "data_analysis"
+      ],
+      "universes": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid"
+      ],
+      "lessons": "data loading from databases, cleaning and preparation (missing data, duplicates, type conversion, string normalization)",
+      "applied_in": [
+        "scripts/synapse_lib/data_quality/report.py",
+        "scripts/synapse_data.py"
+      ]
     }
   ],
   "own_implementations": [
@@ -687,6 +747,16 @@
         "scripts/synapse_lib/connectors/connector.py",
         "scripts/synapse_lib/connectors/guard.py",
         "scripts/synapse_data.py"
+      ]
+    },
+    {
+      "id": "data-quality-diagnosis",
+      "decision": "Read-only data QA per table across seven dimensions with SQL aggregates plus a capped masked sample, a transparent penalty score (25/10/4/1), actions in the data treatment vocabulary, value-free reports and a planted-defect eval gate (recall 1.0, zero false alarms on clean data)",
+      "basis": "Synapse engineering decision (data quality dimensions practice)",
+      "applied_in": [
+        "config/data_quality_policy.json",
+        "scripts/synapse_lib/data_quality/evaluation.py",
+        "evals/data_quality_cases.jsonl"
       ]
     }
   ]

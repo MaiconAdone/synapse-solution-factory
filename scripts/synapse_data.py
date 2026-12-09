@@ -7,6 +7,8 @@
     python scripts/synapse_data.py sample   --source <id> --table <schema.tabela> [--limit 20]
     python scripts/synapse_data.py named    --source <id> --name <consulta> [--param inicio=2026-01-01]
     python scripts/synapse_data.py query    --source <id> --sql "SELECT ..." [--param chave=valor]
+    python scripts/synapse_data.py discover --source <id>                 # catalogo + relacionamentos
+    python scripts/synapse_data.py quality  --source <id> [--table <t>]   # QA de dados + relatorio
 
 Credentials come only from the environment variables named in config/data_sources.json.
 """
@@ -23,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.synapse_lib.connectors import ConnectorError, QueryRejected, load_policy, open_connector, validate_sources  # noqa: E402
+from scripts.synapse_lib.data_quality import DataQualityProfiler, write_outputs  # noqa: E402
+from scripts.synapse_lib.data_quality import load_policy as load_quality_policy  # noqa: E402
 
 
 def _params(items: list[str] | None) -> dict[str, str]:
@@ -44,7 +48,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("engines")
     sub.add_parser("validate")
-    for name in ("tables", "describe", "sample", "named", "query"):
+    for name in ("tables", "describe", "sample", "named", "query", "discover", "quality"):
         command = sub.add_parser(name)
         command.add_argument("--source", required=True)
         if name in {"describe", "sample"}:
@@ -57,6 +61,8 @@ def main() -> int:
             command.add_argument("--sql", required=True)
         if name in {"named", "query"}:
             command.add_argument("--param", action="append")
+        if name == "quality":
+            command.add_argument("--table", action="append", help="limit to these tables (repeatable)")
     args = parser.parse_args()
     policy = load_policy(ROOT)
 
@@ -87,6 +93,14 @@ def main() -> int:
                 _print(connector.run_named(args.name, _params(args.param)).as_dict())
             elif args.command == "query":
                 _print(connector.run_query(args.sql, _params(args.param)).as_dict())
+            elif args.command == "discover":
+                _print(DataQualityProfiler(connector, ROOT).discover())
+            elif args.command == "quality":
+                quality_policy = load_quality_policy(ROOT)
+                report = DataQualityProfiler(connector, ROOT, policy=quality_policy).profile_source(args.table)
+                target = write_outputs(report, ROOT, quality_policy["outputs"]["reports_dir"])
+                _print({"summary": report["summary"], "scores": {t["table"]: t["score"] for t in report["tables"]}, "reports": str(target.relative_to(ROOT))})
+                return 0 if report["summary"]["critical_issues"] == 0 else 1
         finally:
             connector.close()
     except (ConnectorError, QueryRejected) as error:

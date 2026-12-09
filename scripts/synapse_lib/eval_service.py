@@ -7,6 +7,7 @@ from scripts.synapse_lib.agent_harness import run_agent_eval as run_agent_trials
 from scripts.synapse_lib.fine_tuning_release import run_release_cases
 from scripts.synapse_lib.measured_evals import run_agentic_coding_eval as agentic_coding_checks
 from scripts.synapse_lib.measured_evals import run_voice_eval as voice_checks
+from scripts.synapse_lib.data_quality.evaluation import evaluate_case as evaluate_data_quality_case
 from scripts.synapse_lib.knowledge_graph import InMemoryGraphStore, expand, link_entities, load_graph, shortest_path
 from scripts.synapse_lib.knowledge_strategy import QueryRouter
 from scripts.synapse_lib.schemas.evals import EvalCaseResult
@@ -194,6 +195,31 @@ class EvalService:
         decisions = {item["decision"] for item in outcomes}
         passed = self._passed(results) and {"approved_for_rollout", "blocked"} <= decisions
         return self._response("fine_tuning", passed, metrics, gates, results)
+
+    def run_data_quality_eval(self, cases_path: str = "evals/data_quality_cases.jsonl") -> dict[str, Any]:
+        """Planted defects must be found (recall) and a clean database must raise no medium+ issue."""
+        cases = self._load_jsonl(cases_path)
+        gates = self._load_quality_gates().get("data_quality", {})
+        outcomes = [evaluate_data_quality_case(case, self.root) for case in cases]
+        results = [
+            EvalCaseResult(
+                id=item["id"],
+                passed=item["passed"],
+                checks={"defect_found": item["recall"] == 1.0, "no_false_alarm": not item["false_alarms"]},
+                metrics={"recall": float(item["recall"])},
+                notes=[] if item["passed"] else [f"expected={item['expected']} found={item['found']} false_alarms={item['false_alarms']}"],
+            )
+            for item in outcomes
+        ]
+        metrics = self._aggregate_results(results)
+        metrics["detection_recall"] = sum(item["recall"] for item in outcomes) / len(outcomes) if outcomes else 0.0
+        metrics["clean_false_alarms"] = float(sum(len(item["false_alarms"]) for item in outcomes))
+        passed = (
+            bool(results)
+            and metrics["detection_recall"] >= float(gates.get("detection_recall_min", 1.0))
+            and metrics["clean_false_alarms"] <= float(gates.get("clean_false_alarms_max", 0))
+        )
+        return self._response("data_quality", passed, metrics, gates, results)
 
     def run_voice_eval(self, cases_path: str = "evals/voice_agent_cases.jsonl", results_path: str | None = None) -> dict[str, Any]:
         """Contract check always; release gates only against measured results of a real run."""

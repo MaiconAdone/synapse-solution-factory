@@ -1,0 +1,16 @@
+{"id": "dq-000", "inject": null, "expect": [], "tags": ["data_quality", "clean"]}
+{"id": "dq-001", "inject": "key_duplicated", "expect": ["key_duplicated"], "tags": ["data_quality", "key_duplicated"]}
+{"id": "dq-002", "inject": "key_null", "expect": ["key_null"], "tags": ["data_quality", "key_null"]}
+{"id": "dq-003", "inject": "null_rate_high", "expect": ["null_rate_high"], "tags": ["data_quality", "null_rate_high"]}
+{"id": "dq-004", "inject": "column_all_null", "expect": ["column_all_null"], "tags": ["data_quality", "column_all_null"]}
+{"id": "dq-005", "inject": "duplicate_rows", "expect": ["duplicate_rows"], "tags": ["data_quality", "duplicate_rows"]}
+{"id": "dq-006", "inject": "numeric_stored_as_text", "expect": ["numeric_stored_as_text"], "tags": ["data_quality", "numeric_stored_as_text"]}
+{"id": "dq-007", "inject": "date_stored_as_text", "expect": ["date_stored_as_text"], "tags": ["data_quality", "date_stored_as_text"]}
+{"id": "dq-008", "inject": "far_out_values", "expect": ["far_out_values"], "tags": ["data_quality", "far_out_values"]}
+{"id": "dq-009", "inject": "constant_column", "expect": ["constant_column"], "tags": ["data_quality", "constant_column"]}
+{"id": "dq-010", "inject": "inconsistent_categories", "expect": ["inconsistent_categories"], "tags": ["data_quality", "inconsistent_categories"]}
+{"id": "dq-011", "inject": "stale_data", "expect": ["stale_data"], "tags": ["data_quality", "stale_data"]}
+{"id": "dq-012", "inject": "future_dates", "expect": ["future_dates"], "tags": ["data_quality", "future_dates"]}
+{"id": "dq-013", "inject": "orphan_foreign_keys", "expect": ["orphan_foreign_keys"], "tags": ["data_quality", "orphan_foreign_keys"]}
+{"id": "dq-014", "inject": "pii_in_free_text", "expect": ["pii_in_free_text"], "tags": ["data_quality", "pii_in_free_text"]}
+{"id": "dq-015", "inject": "table_empty", "expect": ["table_empty"], "tags": ["data_quality", "table_empty"]}

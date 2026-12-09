@@ -1,0 +1,143 @@
+"""Data discovery and data quality diagnosis: checks, score, reports without values, eval gate, CLI and wiring."""
+
+import json
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from scripts.synapse_lib.business_solution_analyzer import BusinessSolutionAnalyzer
+from scripts.synapse_lib.connectors import ReadOnlyConnector, load_policy
+from scripts.synapse_lib.data_quality import DataQualityProfiler, render_contract, render_markdown, write_outputs
+from scripts.synapse_lib.data_quality.evaluation import build_database
+from scripts.synapse_lib.eval_service import EvalService
+from scripts.synapse_lib.harness_service import HarnessAuditor
+
+ROOT = Path(__file__).resolve().parents[1]
+ACCESS = load_policy(ROOT)
+NOW = datetime(2026, 6, 30, tzinfo=timezone.utc)
+
+
+def database(tmp_path, defect=None, **source_extra):
+    (tmp_path / "data").mkdir(parents=True, exist_ok=True)
+    build_database(tmp_path / "data" / "q.db", defect)
+    source = {"id": "q", "engine": "sqlite", "path": "data/q.db", "allowed_tables": ["clientes", "pedidos"], **source_extra}
+    return ReadOnlyConnector(source, ACCESS, tmp_path)
+
+
+def issues(report, code=None):
+    found = [issue for table in report["tables"] for issue in table["issues"]]
+    return [issue for issue in found if code is None or issue["code"] == code]
+
+
+def test_clean_data_scores_good_and_catalog_infers_relationships(tmp_path):
+    connector = database(tmp_path)
+    report = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    connector.close()
+    assert {t["table"]: t["band"] for t in report["tables"]} == {"clientes": "good", "pedidos": "good"}
+    assert report["catalog"]["relationships"] == [{"from": "pedidos.cliente_id", "to": "clientes.id", "origin": "inferred"}]
+    assert report["summary"]["critical_issues"] == 0 and report["summary"]["tables_needing_attention"] == []
+
+
+def test_defects_lower_the_score_with_dimension_and_action(tmp_path):
+    connector = database(tmp_path, "key_duplicated")
+    report = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    connector.close()
+    (issue,) = issues(report, "key_duplicated")
+    assert issue["severity"] == "critical" and issue["dimension"] == "uniqueness" and "upstream" in issue["action"]
+    pedidos = next(t for t in report["tables"] if t["table"] == "pedidos")
+    # critical key issue (-25) plus the low constant "observacao" column of the synthetic data (-1)
+    assert pedidos["score"] == 74.0 and pedidos["band"] == "attention"
+
+
+def test_declared_keys_and_relationships_override_inference(tmp_path):
+    connector = database(
+        tmp_path, "orphan_foreign_keys",
+        primary_keys={"pedidos": ["id"]},
+        relationships=[{"from": "pedidos.cliente_id", "to": "clientes.id"}],
+    )
+    report = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    connector.close()
+    assert [r["origin"] for r in report["catalog"]["relationships"]] == ["declared"]
+    assert "(declared)" in issues(report, "orphan_foreign_keys")[0]["detail"]
+
+
+def test_shared_thresholds_come_from_the_treatment_policy(tmp_path):
+    connector = database(tmp_path, "far_out_values")
+    profiler = DataQualityProfiler(connector, ROOT, now=NOW, treatment={"iqr_multiplier": 1.5, "quasi_constant_ratio": 0.99})
+    assert issues(profiler.profile_source(), "far_out_values")
+    connector.close()
+    treatment = json.loads((ROOT / "config/data_treatment_policy.json").read_text(encoding="utf-8-sig"))["default_thresholds"]
+    assert DataQualityProfiler(database(tmp_path / "b"), ROOT).treatment == treatment
+
+
+def test_reports_carry_statistics_but_never_row_values(tmp_path):
+    connector = database(tmp_path, "pii_in_free_text")
+    report = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    connector.close()
+    target = write_outputs(report, tmp_path, "artifacts/data_quality")
+    written = "".join(path.read_text(encoding="utf-8") for path in target.iterdir())
+    assert {path.name for path in target.iterdir()} == {"catalog.json", "quality_report.json", "quality_report.md", "data_contract_draft.yaml"}
+    assert "maria@empresa.com" not in written and "Cliente 1" not in written and "entregar no horario" not in written
+    assert issues(report, "pii_in_free_text")[0]["severity"] == "high"
+    assert "| pedidos |" in render_markdown(report)
+    contract = render_contract(report)
+    assert "owner: <confirmar com o usuario>" in contract and "- name: cliente_id" in contract
+
+
+def test_keyword_named_columns_do_not_break_profiling(tmp_path):
+    (tmp_path / "data").mkdir()
+    connection = sqlite3.connect(tmp_path / "data/k.db")
+    connection.execute('CREATE TABLE eventos (id INTEGER, "set" TEXT)')
+    connection.executemany("INSERT INTO eventos VALUES (?, ?)", [(i, "a") for i in range(30)])
+    connection.commit()
+    connection.close()
+    source = {"id": "k", "engine": "sqlite", "path": "data/k.db", "allowed_tables": ["eventos"]}
+    connector = ReadOnlyConnector(source, ACCESS, tmp_path)
+    report = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    connector.close()
+    assert report["tables"][0]["row_count"] == 30
+
+
+def test_eval_gate_recall_and_no_false_alarms():
+    result = EvalService(root=ROOT).run_data_quality_eval()
+    assert result["passed"], result["results"]
+    assert result["metrics"]["detection_recall"] == 1.0 and result["metrics"]["clean_false_alarms"] == 0.0
+    assert result["cases_total"] >= 16
+
+
+def test_cli_quality_writes_reports_and_flags_critical(tmp_path):
+    project = tmp_path / "proj"
+    (project / "config").mkdir(parents=True)
+    connector = database(project, "key_duplicated")
+    connector.close()
+    (project / "config/data_sources.json").write_text(json.dumps({"sources": [connector.source]}), encoding="utf-8")
+    code = (
+        "import sys, runpy; sys.argv = ['synapse_data.py', 'quality', '--source', 'q'];"
+        f"import scripts.synapse_data as cli; cli.ROOT = __import__('pathlib').Path(r'{project}');"
+        "raise SystemExit(cli.main())"
+    )
+    completed = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120, check=False)
+    assert completed.returncode == 1, completed.stdout + completed.stderr  # critical issue present
+    output = json.loads(completed.stdout)
+    assert output["summary"]["critical_issues"] == 1 and (project / output["reports"] / "quality_report.md").exists()
+
+
+def test_data_quality_is_wired_into_harness_cicd_and_adr():
+    for universe in ("ml", "ia", "chatbolt", "hybrid"):
+        audit = HarnessAuditor(root=ROOT).audit(universe)
+        assert "data_quality" in {c["id"] for c in audit["components"]} and audit["harness_ready"]
+    cicd = json.loads((ROOT / "config/cicd_policy.json").read_text(encoding="utf-8-sig"))
+    assert all(modes[0] == "data_quality" for modes in cicd["evals_by_universe"].values())
+    analysis = BusinessSolutionAnalyzer(root=ROOT).analyze(project_goal="x", business_problem="dados no sql server e postgres", requested_universe="ML")
+    assert analysis["data_access"]["engines_mentioned"] == ["postgresql", "sqlserver"]
+    assert analysis["data_access"]["quality_command"].endswith("quality --source <id>")
+
+
+def test_profiler_is_stdlib_only():
+    code = "import sys; [sys.modules.__setitem__(m, None) for m in ('numpy', 'pandas', 'pydantic')]; sys.path.insert(0, '.'); import scripts.synapse_lib.data_quality; print('ok')"
+    completed = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
+    assert completed.returncode == 0, completed.stderr

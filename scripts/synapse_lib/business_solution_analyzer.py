@@ -596,7 +596,10 @@ class BusinessSolutionAnalyzer:
                 "credential_environment_variable_names",
                 "read_replica_or_warehouse_available",
             ],
-            "rule": "Read-only only: ask the user for sources, allowlisted tables and credential variable names; never store credentials.",
+            "quality_policy_path": "config/data_quality_policy.json",
+            "discovery_command": "python scripts/synapse_data.py discover --source <id>",
+            "quality_command": "python scripts/synapse_data.py quality --source <id>",
+            "rule": "Read-only only: ask the user for sources, allowlisted tables and credential variable names; never store credentials. Diagnose data quality before choosing the solution.",
         }
 
     def _cicd(self, universe: str) -> dict[str, Any]:

@@ -23,7 +23,8 @@
     "improvement_loop": "scripts/synapse_lib/improvement_loop.py",
     "cicd": "scripts/synapse_lib/cicd.py",
     "drift_monitor": "scripts/synapse_lib/drift.py",
-    "data_access": "scripts/synapse_lib/connectors/connector.py"
+    "data_access": "scripts/synapse_lib/connectors/connector.py",
+    "data_quality": "scripts/synapse_lib/data_quality/profiler.py"
   },
   "harness_layers": {
     "coding_agent_harness": "How Claude Code and Codex operate this repository: instruction maps, permissions, hooks, validation commands and shared memory.",
@@ -222,6 +223,21 @@
         "config/data_sources_policy.json",
         "scripts/synapse_lib/connectors/connector.py",
         "scripts/synapse_data.py"
+      ],
+      "applies_to": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid"
+      ]
+    },
+    {
+      "id": "data_quality",
+      "goal": "Company data is diagnosed before use: completeness, uniqueness, validity, consistency, timeliness, integrity and privacy per table, with a score, actions aligned to data treatment and a planted-defect eval.",
+      "evidence_all": [
+        "config/data_quality_policy.json",
+        "scripts/synapse_lib/data_quality/profiler.py",
+        "evals/data_quality_cases.jsonl"
       ],
       "applies_to": [
         "ml",

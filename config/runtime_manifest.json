@@ -96,7 +96,10 @@
     "sources_file": "config/data_sources.json",
     "connectors": "scripts/synapse_lib/connectors/connector.py",
     "cli": "scripts/synapse_data.py",
-    "engines": ["sqlserver", "postgresql", "oracle", "mysql"]
+    "engines": ["sqlserver", "postgresql", "oracle", "mysql"],
+    "quality_policy_file": "config/data_quality_policy.json",
+    "quality_profiler": "scripts/synapse_lib/data_quality/profiler.py",
+    "quality_eval_command": "python scripts/run_evals.py data_quality"
   },
   "cicd": {
     "enabled": true,
@@ -279,6 +282,9 @@
       "config/tool_registry.json",
       "config/cicd_policy.json",
       "config/data_sources_policy.json",
+      "config/data_quality_policy.json",
+      "docs/specifications/data_quality.md",
+      "evals/data_quality_cases.jsonl",
       "docs/specifications/data_access.md",
       "docs/specifications/cicd_local.md",
       "docs/specifications/scalable_rag_vector_db.md",

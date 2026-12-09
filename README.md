@@ -512,6 +512,19 @@ python .\scripts\synapse_data.py sample --source erp_sqlserver --table dbo.venda
 python .\scripts\synapse_data.py named --source erp_sqlserver --name vendas_por_mes --param inicio=2026-01-01
 ```
 
+**QA de dados** (`config/data_quality_policy.json`,
+`docs/specifications/data_quality.md`): `discover` monta o catalogo e os
+relacionamentos; `quality` diagnostica cada tabela em 7 dimensoes (completude,
+unicidade, validade, consistencia, atualidade, integridade, privacidade), da uma
+nota de 0 a 100 e gera relatorio e rascunho de contrato de dados, sem valores de
+linha. Outliers pelas cercas de Tukey; limites compartilhados com o tratamento de
+dados. Gate no CI/CD: `python scripts/run_evals.py data_quality`.
+
+```powershell
+python .\scripts\synapse_data.py discover --source erp_sqlserver
+python .\scripts\synapse_data.py quality --source erp_sqlserver
+```
+
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,
 `db_describe_table`, `db_sample_rows`, `db_run_named_query`) pelo gateway MCP.
 
@@ -753,7 +766,7 @@ tests/                  testes do Synapse
 | Dataset de fine-tuning | `python .\scripts\prepare_fine_tuning_dataset.py --input ...` |
 | Auditar harness | `python .\scripts\audit_harness.py` |
 | CI/CD local | `python .\scripts\synapse_ci.py pipeline\|promote\|rollback\|drift\|status` |
-| Bancos da empresa (leitura) | `python .\scripts\synapse_data.py engines\|validate\|tables\|describe\|sample\|named\|query` |
+| Bancos da empresa (leitura) | `python .\scripts\synapse_data.py engines\|validate\|tables\|describe\|sample\|named\|query\|discover\|quality` |
 | Agentes da solucao | `python .\scripts\scaffold_solution_agents.py --validate-only` |
 | Transformacao empresarial | `python .\scripts\run_business_transformation.py --brief ...` |
 | Tratar dados | `python .\scripts\treat_dataset.py --input .\data\raw\arquivo.csv` |
