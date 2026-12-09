@@ -1,0 +1,158 @@
+{
+  "schema": "synapse-qa-plan.v1",
+  "status": "draft_pending_user_confirmation",
+  "generated_at": "2026-12-09T23:08:10.168695+00:00",
+  "project": "synapse-solution-factory",
+  "universe": "hybrid",
+  "risk_level": "low",
+  "uat_required_for_prod": false,
+  "scope": {
+    "goal": "Fabrica de estruturas de engenharia para criar projetos ML, IA, Chatbolt e Hibridos por dialogo",
+    "business_problem": "Padronizar a criacao de projetos ML e IA (dados, treino, RAG, agentes, evals, governanca e testes) via scripts locais acionados por VS Code Chat, Codex e Claude Code",
+    "solution_stack": [
+      "data_treatment",
+      "tests",
+      "evals",
+      "governance",
+      "mlops",
+      "rag",
+      "agents",
+      "guardrails",
+      "token_cost_control",
+      "local_llm_routing"
+    ]
+  },
+  "risks": [
+    {
+      "section": "rag_scalability",
+      "decision": "expected_corpus_chunks_in_12_months"
+    },
+    {
+      "section": "rag_scalability",
+      "decision": "peak_queries_per_second"
+    },
+    {
+      "section": "rag_scalability",
+      "decision": "p95_retrieval_latency_budget_ms"
+    },
+    {
+      "section": "rag_scalability",
+      "decision": "multi_tenant_isolation_required"
+    },
+    {
+      "section": "rag_scalability",
+      "decision": "data_sensitivity"
+    },
+    {
+      "section": "rag_scalability",
+      "decision": "hosting_constraint_self_hosted_or_managed"
+    },
+    {
+      "section": "rag_scalability",
+      "decision": "existing_database_platform"
+    }
+  ],
+  "test_types": [
+    "ml_eval",
+    "ml_qa (leakage, segments, robustness, calibration, fairness, reproducibility)",
+    "drift",
+    "retrieval",
+    "rag_faithfulness",
+    "agent_pass_hat_k",
+    "guardrails",
+    "fine_tuning_release",
+    "knowledge_graph",
+    "data_contract",
+    "data_quality",
+    "read_only_contract"
+  ],
+  "qc_gates": {
+    "evals": [
+      "data_quality",
+      "ml",
+      "ml_qa",
+      "rag",
+      "retrieval",
+      "graph",
+      "agent",
+      "fine_tuning"
+    ],
+    "smoke": [
+      "ml",
+      "agent"
+    ],
+    "release_checks_for_prod": [
+      "uat_accepted_when_required",
+      "no_open_critical_defects"
+    ]
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC-001",
+      "title": "Metrica de sucesso do negocio",
+      "given": "a versao candidata promovida para staging",
+      "when": "os gates de avaliacao do universo rodam no CI/CD local",
+      "then": "Projetos gerados passam diagnose_project e testes proprios em todos os universos",
+      "source": "briefing.success_metric_or_acceptance_criteria",
+      "verified_by": [
+        "eval:ml",
+        "eval:ml_qa",
+        "eval:rag",
+        "eval:retrieval",
+        "eval:graph",
+        "eval:agent",
+        "eval:fine_tuning"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "AC-002",
+      "title": "Dados confiaveis antes do uso",
+      "given": "as fontes de dados declaradas do projeto",
+      "when": "o QA de dados diagnostica as tabelas usadas",
+      "then": "nenhuma tabela usada tem problema critico e os altos estao tratados ou aceitos",
+      "source": "config/data_quality_policy.json",
+      "verified_by": [
+        "eval:data_quality"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "AC-003",
+      "title": "Modelo sem vazamento e estavel por segmento",
+      "given": "o conjunto de teste separado do treino",
+      "when": "o QA de ML roda",
+      "then": "sem vazamento treino/teste, diferenca por segmento dentro do limite, calibrado e reproduzivel",
+      "source": "config/qa_policy.json ml_qa",
+      "verified_by": [
+        "eval:ml_qa"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "AC-004",
+      "title": "Agentes governados e respostas seguras",
+      "given": "os casos de ferramentas e os guardrails do projeto",
+      "when": "os agentes executam em tentativas repetidas",
+      "then": "ferramenta certa, aprovacoes respeitadas (pass^k) e nenhuma resposta com dado pessoal ou sem fonte",
+      "source": "config/harness_engineering_policy.json",
+      "verified_by": [
+        "eval:agent",
+        "eval:rag"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "AC-005",
+      "title": "Liberacao para producao",
+      "given": "a versao em staging",
+      "when": "for promovida para producao",
+      "then": "sem defeitos criticos abertos",
+      "source": "config/qa_policy.json release_checks_for_prod",
+      "verified_by": [
+        "manual:revisao da liberacao pelo responsavel"
+      ],
+      "status": "draft"
+    }
+  ]
+}

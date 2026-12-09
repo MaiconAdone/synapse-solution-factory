@@ -1,0 +1,138 @@
+{
+  "schema": "synapse-qa-policy.v1",
+  "owner": "qa-lead",
+  "purpose": "Quality assurance layer aligned with the existing structure: QA (process) adds plan, acceptance criteria, traceability, defects and UAT; QC (product gates) reuses the existing eval, smoke, no-regression and release gates; Testing adds ML QA, code quality and latency checks.",
+  "spec_path": "docs/specifications/qa.md",
+  "reference_implementation": {
+    "plan": "scripts/synapse_lib/qa/plan.py",
+    "workspace": "scripts/synapse_lib/qa/workspace.py",
+    "ml_qa": "scripts/synapse_lib/qa/ml_qa.py",
+    "perf": "scripts/synapse_lib/qa/perf.py",
+    "cli": "scripts/synapse_qa.py",
+    "ml_qa_cases": "evals/ml_qa_cases.jsonl"
+  },
+  "layers": {
+    "qa": {
+      "question": "does the process prevent defects?",
+      "artifacts": ["qa/qa_plan.json", "qa/qa_plan.md", "qa/defects.jsonl", "qa/uat.jsonl"],
+      "generated_reports": "artifacts/qa (traceability.md, qa_report.md)",
+      "owner_role": "qa-lead"
+    },
+    "qc": {
+      "question": "does the product meet the criteria?",
+      "reuses": [
+        "config/cicd_policy.json evals_by_universe (eval gates per universe)",
+        "config/cicd_policy.json smoke and no_regression_metrics",
+        "fine-tuning release gates (IA universes)",
+        "config/data_quality_policy.json (data QA gate)",
+        "evals/quality_gates.yaml"
+      ],
+      "owner_role": "qc-engineer"
+    },
+    "testing": {
+      "question": "what was executed and with which evidence?",
+      "reuses": ["tests/", "scripts/run_evals.py"],
+      "adds": ["ml_qa eval", "lint (ruff)", "types (mypy on typed modules)", "coverage gate", "latency p95 check"],
+      "owner_role": "testing-qa"
+    }
+  },
+  "test_types_by_capability": {
+    "data_treatment": ["data_contract", "data_quality"],
+    "ml": ["ml_eval", "ml_qa (leakage, segments, robustness, calibration, fairness, reproducibility)", "drift"],
+    "ai": ["retrieval", "rag_faithfulness", "agent_pass_hat_k", "guardrails", "fine_tuning_release"],
+    "rag": ["retrieval", "knowledge_graph"],
+    "data_access": ["read_only_contract"]
+  },
+  "acceptance_criteria": {
+    "format": "Dado / Quando / Entao (Given / When / Then)",
+    "required_fields": ["id", "title", "given", "when", "then", "source", "verified_by", "status"],
+    "verified_by_reference": {
+      "eval:<mode>": "latest local CI run gate for that eval mode",
+      "test:<path>[::name]": "test file (and function) exists and the latest CI tests stage passed",
+      "data_quality:<source>": "latest data quality report of the source has no critical issue",
+      "uat": "UAT accepted for the version",
+      "manual:<descricao>": "manual check recorded by a named person"
+    },
+    "statuses": ["draft", "confirmed", "retired"],
+    "confirmation": "criteria are drafted from the ADR and confirmed by the user in chat (python scripts/synapse_qa.py plan --approve --approver <nome>)"
+  },
+  "defects": {
+    "path": "qa/defects.jsonl",
+    "severities": ["critical", "high", "medium", "low"],
+    "origins": ["test", "eval", "data_quality", "drift", "guardrail", "production", "uat", "review"],
+    "lifecycle": {
+      "open": ["in_progress", "wont_fix"],
+      "in_progress": ["fixed", "open"],
+      "fixed": ["verified", "open"],
+      "verified": ["closed"],
+      "wont_fix": ["open"],
+      "closed": ["open"]
+    },
+    "rules": [
+      "fixed -> verified requires a regression_case reference (test or eval case) that now passes",
+      "wont_fix requires a named approver and a reason",
+      "events are append-only; the current state is the last event per defect"
+    ],
+    "sync_sources": [
+      "critical/high issues of the latest data quality reports",
+      "pending reviews of the improvement loop",
+      "retraining requests opened by drift"
+    ]
+  },
+  "uat": {
+    "path": "qa/uat.jsonl",
+    "required_for_prod_when_risk": ["medio", "medium", "alto", "high", "critico", "critical", "unknown"],
+    "risk_aliases": {"baixo": "low", "low": "low", "medio": "medium", "medium": "medium", "alto": "high", "high": "high", "critico": "critical", "critical": "critical"},
+    "rule": "UAT is recorded per version by a named approver; when required, prod promotion is blocked until it is accepted."
+  },
+  "release_checks_for_prod": ["uat_accepted_when_required", "no_open_critical_defects"],
+  "code_quality": {
+    "lint": {"tool": "ruff", "config": "ruff.toml", "rules": "pycodestyle errors and pyflakes (E, F) without line length", "blocking": true},
+    "types": {
+      "tool": "mypy",
+      "blocking": true,
+      "typed_modules": [
+        "scripts/synapse_lib/connectors",
+        "scripts/synapse_lib/data_quality",
+        "scripts/synapse_lib/qa",
+        "scripts/synapse_lib/universes.py"
+      ],
+      "rule": "new modules are type-checked; older modules are reported only when added to typed_modules"
+    },
+    "coverage": {
+      "tool": "pytest-cov",
+      "target": "scripts/synapse_lib",
+      "project_target": "src",
+      "report": "artifacts/cicd/coverage.json",
+      "minimum": 70,
+      "ratchet_tolerance_points": 1.0,
+      "baseline_path": "artifacts/cicd/coverage_baseline.json",
+      "rule": "coverage must stay >= max(minimum, best recorded - tolerance); the best value is updated when a run improves it"
+    }
+  },
+  "ml_qa": {
+    "thresholds": {
+      "split_leakage_max": 0.0,
+      "target_correlation_max": 0.98,
+      "segment_min_size": 20,
+      "segment_gap_max": 0.1,
+      "calibration_bins": 10,
+      "calibration_ece_max": 0.1,
+      "demographic_parity_gap_max": 0.2,
+      "equal_opportunity_gap_max": 0.2,
+      "robustness_noise": 0.01,
+      "robustness_flip_rate_max": 0.1
+    },
+    "eval_cases": "evals/ml_qa_cases.jsonl",
+    "eval_command": "python scripts/run_evals.py ml_qa"
+  },
+  "performance": {
+    "rule": "local latency check now; real load tests later, when an environment exists",
+    "samples": 50,
+    "p95_ms_max": {"fastapi_health": 200, "llm_gateway_overhead": 50}
+  },
+  "score": {
+    "weights": {"criteria_coverage": 0.4, "qc_gates": 0.3, "defects": 0.2, "uat": 0.1},
+    "defect_penalty": {"critical": 50, "high": 20, "medium": 5, "low": 1}
+  }
+}

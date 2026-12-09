@@ -1,0 +1,7 @@
+# Lint gate of the local CI/CD (config/qa_policy.json -> code_quality.lint).
+# Pycodestyle errors and pyflakes; line length is not enforced.
+extend-exclude = [".venv", "artifacts", "node_modules", "output", "data"]
+
+[lint]
+select = ["E", "F"]
+ignore = ["E501"]

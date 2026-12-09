@@ -1,0 +1,8 @@
+{"id": "mlqa-000", "inject": null, "expect": [], "tags": ["ml_qa", "clean"]}
+{"id": "mlqa-001", "inject": "split_leakage", "expect": ["split_leakage"], "tags": ["ml_qa", "split_leakage"]}
+{"id": "mlqa-002", "inject": "target_leakage", "expect": ["target_leakage"], "tags": ["ml_qa", "target_leakage"]}
+{"id": "mlqa-003", "inject": "segment_gap", "expect": ["segment_gap"], "tags": ["ml_qa", "segment_gap"]}
+{"id": "mlqa-004", "inject": "miscalibration", "expect": ["miscalibration"], "tags": ["ml_qa", "miscalibration"]}
+{"id": "mlqa-005", "inject": "fairness_gap", "expect": ["fairness_gap"], "tags": ["ml_qa", "fairness_gap"]}
+{"id": "mlqa-006", "inject": "not_robust", "expect": ["not_robust"], "tags": ["ml_qa", "not_robust"]}
+{"id": "mlqa-007", "inject": "not_reproducible", "expect": ["not_reproducible"], "tags": ["ml_qa", "not_reproducible"]}

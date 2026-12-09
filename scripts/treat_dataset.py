@@ -524,7 +524,6 @@ def build_report(
     winsorize_outliers: bool,
     policy: dict[str, Any],
 ) -> str:
-    groups_before = infer_column_groups(df_before)
     groups_after = infer_column_groups(df_after)
     lines = [
         "# Relatorio de Tratamento Estatistico de Dados",

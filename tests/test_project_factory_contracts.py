@@ -57,11 +57,11 @@ def _missing_project_references(project):
                     continue
                 missing.setdefault(target, []).append(relative)
     return missing
-from scripts.synapse_lib.peer_messaging_service import PeerMessagingError, PeerMessagingService
-from scripts.synapse_lib.config import Settings
-from scripts.treat_dataset import treat_dataset
-from scripts.context_filter import filter_context, is_ignored_path, load_context_policy
-from scripts.market_radar import collect_signals, write_outputs
+from scripts.synapse_lib.peer_messaging_service import PeerMessagingError, PeerMessagingService  # noqa: E402
+from scripts.synapse_lib.config import Settings  # noqa: E402
+from scripts.treat_dataset import treat_dataset  # noqa: E402
+from scripts.context_filter import filter_context, is_ignored_path, load_context_policy  # noqa: E402
+from scripts.market_radar import collect_signals, write_outputs  # noqa: E402
 
 
 def _read_factory_sources(root: Path) -> str:

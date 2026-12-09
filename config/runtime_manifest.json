@@ -101,6 +101,15 @@
     "quality_profiler": "scripts/synapse_lib/data_quality/profiler.py",
     "quality_eval_command": "python scripts/run_evals.py data_quality"
   },
+  "qa": {
+    "enabled": true,
+    "policy_file": "config/qa_policy.json",
+    "workspace": "scripts/synapse_lib/qa/workspace.py",
+    "cli": "scripts/synapse_qa.py",
+    "plan": "qa/qa_plan.json",
+    "lint_config": "ruff.toml",
+    "ml_qa_eval_command": "python scripts/run_evals.py ml_qa"
+  },
   "cicd": {
     "enabled": true,
     "policy_file": "config/cicd_policy.json",
@@ -283,6 +292,8 @@
       "config/cicd_policy.json",
       "config/data_sources_policy.json",
       "config/data_quality_policy.json",
+      "config/qa_policy.json",
+      "docs/specifications/qa.md",
       "docs/specifications/data_quality.md",
       "evals/data_quality_cases.jsonl",
       "docs/specifications/data_access.md",

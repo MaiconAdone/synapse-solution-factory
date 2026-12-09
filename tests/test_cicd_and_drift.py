@@ -14,6 +14,7 @@ from scripts.synapse_lib.cicd import CicdError, CicdPipeline, CommandResult, ins
 from scripts.synapse_lib.drift import DriftError, DriftMonitor, categorical_psi, numeric_psi
 from scripts.synapse_lib.harness_service import HarnessAuditor
 from scripts.synapse_lib.improvement_loop import ImprovementLoop
+from scripts.synapse_lib.qa import QaWorkspace
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = json.loads((ROOT / "config/cicd_policy.json").read_text(encoding="utf-8-sig"))
@@ -63,7 +64,7 @@ def pipeline(root, **kwargs):
 def test_ci_runs_stages_in_order_and_builds_a_hashed_bundle(tmp_path):
     root = project(tmp_path)
     run = pipeline(root).run_ci()
-    assert run["passed"] and [step["id"] for step in run["steps"]] == ["validate", "tests", "evals", "build"]
+    assert run["passed"] and [step["id"] for step in run["steps"]] == ["validate", "lint", "types", "tests", "coverage", "evals", "build"]
     manifest = json.loads((root / "artifacts/builds" / run["version"] / "build_manifest.json").read_text(encoding="utf-8"))
     assert manifest["ci_passed"] and "config/cicd_policy.json" in manifest["files"]
     assert set(manifest["gates"]) == set(POLICY["evals_by_universe"]["ia"])
@@ -74,7 +75,7 @@ def test_ci_runs_stages_in_order_and_builds_a_hashed_bundle(tmp_path):
 def test_failures_stop_the_pipeline_and_skip_later_stages(tmp_path):
     root = project(tmp_path)
     tests_failed = pipeline(root, fail={"tests"}).run_ci()
-    assert not tests_failed["passed"] and [s["status"] for s in tests_failed["steps"]] == ["passed", "failed", "skipped", "skipped"]
+    assert not tests_failed["passed"] and [s["status"] for s in tests_failed["steps"]] == ["passed", "passed", "skipped", "failed", "skipped", "skipped", "skipped"]
     eval_failed = pipeline(root, fail={"graph"}).run_ci()
     evals = next(step for step in eval_failed["steps"] if step["id"] == "evals")
     assert evals["status"] == "failed" and evals["detail"]["failed"] == ["graph"] and eval_failed["version"] is None
@@ -92,8 +93,22 @@ def test_build_io_error_is_a_failed_step_not_a_crash(tmp_path, monkeypatch):
     assert not run["passed"] and build["status"] == "failed" and "path too long" in build["detail"]["error"]
 
 
+def test_fresh_project_gets_the_artifacts_folder_before_tests_run(tmp_path):
+    root = project(tmp_path)
+    seen = []
+
+    class Recorder(FakeExecutor):
+        def run(self, command, cwd):
+            if "pytest" in " ".join(command):
+                seen.append((root / "artifacts/cicd").is_dir())
+            return super().run(command, cwd)
+
+    CicdPipeline(root, executor=Recorder(), python="python").run_ci(build=False)
+    assert seen == [True]  # pytest --basetemp artifacts/cicd/pytest-tmp needs the parent folder
+
+
 def test_eval_suites_follow_the_universe(tmp_path):
-    assert pipeline(project(tmp_path / "a", "ml")).eval_modes() == ["data_quality", "ml"]
+    assert pipeline(project(tmp_path / "a", "ml")).eval_modes() == ["data_quality", "ml", "ml_qa"]
     hybrid = project(tmp_path / "b", "hybrid")
     (hybrid / "evals/voice_agent_cases.jsonl").write_text("{}\n", encoding="utf-8")
     assert pipeline(hybrid).eval_modes() == [*POLICY["evals_by_universe"]["hybrid"], "voice"]
@@ -110,6 +125,10 @@ def test_promotion_path_prod_approver_and_status(tmp_path):
     assert cicd.promote(version, "staging")["status"] == "promoted"
     assert cicd.promote(version, "prod")["checks"]["named_approver"] is False
     assert cicd.promote(version, "prod", approver="Outra Pessoa")["status"] == "blocked"
+    # no ADR in this fixture -> risk unknown -> UAT required before prod (config/qa_policy.json)
+    blocked = cicd.promote(version, "prod", approver="Maicon Adone")
+    assert blocked["status"] == "blocked" and blocked["checks"]["uat_accepted"] is False
+    QaWorkspace(root).record_uat(version, "Maicon Adone", "accepted")
     promoted = cicd.promote(version, "prod", approver="Maicon Adone")
     assert promoted["status"] == "promoted" and promoted["smoke"]["checks"]["manifest_integrity"]
     assert cicd.status()["environments"]["prod"]["version"] == version
@@ -127,6 +146,7 @@ def test_promote_without_version_takes_the_previous_stage(tmp_path):
     with pytest.raises(CicdError, match="omit --version"):
         cicd.promote("VERSAO_DO_PASSO_2", "staging")
     assert cicd.promote(None, "staging")["version"] == version
+    QaWorkspace(root).record_uat(version, "Maicon Adone", "accepted")
     prod = cicd.promote(None, "prod", approver="Maicon Adone")
     assert prod["status"] == "promoted" and prod["version"] == version
 
@@ -207,7 +227,8 @@ def test_drift_opens_retraining_request_and_review_case(tmp_path):
     monitor = DriftMonitor(root=tmp_path, policy=POLICY["drift"], capture=loop.capture)
     rng = random.Random(3)
     (tmp_path / "data").mkdir()
-    rows = lambda mu, cat: "\n".join(f"{rng.gauss(mu, 1):.4f},{cat},{rng.random():.3f}" for _ in range(200))
+    def rows(mu, cat):
+        return "\n".join(f"{rng.gauss(mu, 1):.4f},{cat},{rng.random():.3f}" for _ in range(200))
     (tmp_path / "data/ref.csv").write_text("x,canal,pred\n" + rows(0, "loja"), encoding="utf-8")
     (tmp_path / "data/cur.csv").write_text("x,canal,pred\n" + rows(3, "app"), encoding="utf-8")
     report = monitor.check("data/ref.csv", "data/cur.csv", prediction_column="pred", model_id="demanda-v1")
@@ -230,7 +251,7 @@ def test_harness_analyzer_and_workflows_are_connected():
     assert "cicd" in {c["id"] for c in ia["components"]} and "drift_monitoring" not in {c["id"] for c in ia["components"]}
     assert {"cicd", "drift_monitoring"} <= {c["id"] for c in ml["components"]} and ml["harness_ready"] and ia["harness_ready"]
     analysis = BusinessSolutionAnalyzer(root=ROOT).analyze(project_goal="previsao", business_problem="prever demanda", requested_universe="ML")
-    assert analysis["cicd"]["eval_gates"] == ["data_quality", "ml"] and analysis["cicd"]["drift_active"] is True
+    assert analysis["cicd"]["eval_gates"] == ["data_quality", "ml", "ml_qa"] and analysis["cicd"]["drift_active"] is True
     assert analysis["cicd"]["prod_approvers"] == ["Maicon Adone"]
     assert "## CI/CD Local" in BusinessSolutionAnalyzer(root=ROOT).to_markdown(analysis)
     for name in ("ml-release", "rag-build"):

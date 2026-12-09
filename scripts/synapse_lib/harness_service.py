@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from math import comb
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from scripts.synapse_lib import universes as universe_registry
 
@@ -36,7 +36,7 @@ def _check_trials(trials: int, successes: int, k: int) -> None:
         raise ValueError("require 0 <= successes <= trials and 1 <= k <= trials")
 
 
-def summarize_trials(case_outcomes: dict[str, Iterable[bool]], k: int) -> dict[str, Any]:
+def summarize_trials(case_outcomes: Mapping[str, Iterable[bool]], k: int) -> dict[str, Any]:
     """Average pass@k and pass^k over cases, each with n >= k recorded trials."""
     per_case = {}
     for case_id, outcomes in case_outcomes.items():

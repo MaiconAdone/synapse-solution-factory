@@ -316,6 +316,18 @@ Antes de chamar LLM:
   nota por tabela; relatorio sem valores em `artifacts/data_quality/`). Gate:
   `python scripts/run_evals.py data_quality`.
 
+## QA (Quality Assurance)
+
+- `config/qa_policy.json` e `docs/specifications/qa.md`: QA (plano, criterios
+  de aceite Dado/Quando/Entao, rastreabilidade, defeitos, UAT), QC (os gates ja
+  existentes, sem duplicar) e Testing (pytest, evals, QA de ML, lint, tipos,
+  cobertura, latencia). CLI: `python scripts/synapse_qa.py`.
+- O plano nasce do ADR e e rascunho ate o usuario confirmar no chat
+  (`plan --approve --approver <nome>`). Prod exige zero defeito critico aberto
+  e UAT aceito quando o risco for medio, alto, critico ou desconhecido.
+- Gates novos no CI/CD: `lint` (ruff), `types` (mypy nos modulos novos),
+  `coverage` (minimo 70%, catraca de 1 ponto) e `ml_qa` (ML/Hibrido).
+
 ## CI/CD Local e Drift
 
 - `config/cicd_policy.json` e `docs/specifications/cicd_local.md`: CI/CD sem

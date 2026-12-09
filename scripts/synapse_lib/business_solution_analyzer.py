@@ -106,6 +106,7 @@ class BusinessSolutionAnalyzer:
             "harness_engineering": self._harness_engineering(effective),
             "cicd": self._cicd(effective),
             "data_access": self._data_access(text),
+            "qa": self._qa(effective, risk_level),
             "solution_agents": self._solution_agents(effective, stack),
             "business_transformation": self._business_transformation(text),
             "architecture_decision": self._architecture_decision(effective, stack),
@@ -228,6 +229,12 @@ class BusinessSolutionAnalyzer:
                 f"- Mode: {analysis.get('data_access', {}).get('mode', 'n/a')}",
                 f"- Engines mentioned: {', '.join(analysis.get('data_access', {}).get('engines_mentioned', [])) or 'none'}",
                 f"- Pending user decisions: {', '.join(analysis.get('data_access', {}).get('pending_user_decisions', [])) or 'none'}",
+                "",
+                "## QA",
+                "",
+                f"- Risk: {analysis.get('qa', {}).get('risk_level', 'n/a')}",
+                f"- UAT required for prod: {analysis.get('qa', {}).get('uat_required_for_prod', 'n/a')}",
+                f"- Plan: {analysis.get('qa', {}).get('plan', 'n/a')}",
                 "",
                 "## CI/CD Local",
                 "",
@@ -574,6 +581,30 @@ class BusinessSolutionAnalyzer:
             "audit_command": "python scripts/audit_harness.py",
             "improvement_loop": "scripts/synapse_lib/improvement_loop.py",
             **runtime,
+        }
+
+    def _qa(self, universe: str, risk_level: str | None) -> dict[str, Any]:
+        policy = self._load_optional_json("config/qa_policy.json")
+        if not policy:
+            return {"active": False, "reason": "config/qa_policy.json not found"}
+        from scripts.synapse_lib.qa.plan import normalize_risk, uat_required  # noqa: PLC0415
+
+        risk = normalize_risk(risk_level, policy)
+        return {
+            "active": True,
+            "policy_path": "config/qa_policy.json",
+            "spec_path": "docs/specifications/qa.md",
+            "risk_level": risk,
+            "uat_required_for_prod": uat_required(risk, policy),
+            "plan": "qa/qa_plan.md",
+            "commands": {
+                "plan": "python scripts/synapse_qa.py plan",
+                "approve": "python scripts/synapse_qa.py plan --approve --approver <nome>",
+                "trace": "python scripts/synapse_qa.py trace",
+                "uat": "python scripts/synapse_qa.py uat --version <v> --approver <nome> --decision accepted",
+                "report": "python scripts/synapse_qa.py report",
+            },
+            "rule": "Confirm the drafted acceptance criteria with the user in chat; prod needs no open critical defects and UAT when the risk requires it.",
         }
 
     def _data_access(self, text: str) -> dict[str, Any]:

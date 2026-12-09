@@ -142,7 +142,10 @@ class DataQualityProfiler:
             "engine": self.connector.source["engine"],
             "discovered_at": self.now.isoformat(),
             "tables": tables,
-            "relationships": self.relationships([table["table"] for table in tables], {t["table"]: t["columns"] for t in tables}),
+            "relationships": self.relationships(
+                [str(table["table"]) for table in tables],
+                {str(table["table"]): list(table["columns"]) for table in tables},  # type: ignore[call-overload]
+            ),
         }
 
     def relationships(self, tables: list[str], columns: dict[str, list[dict[str, Any]]]) -> list[dict[str, str]]:

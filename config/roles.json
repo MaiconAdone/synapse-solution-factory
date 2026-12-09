@@ -65,6 +65,14 @@
     {
       "id": "documentation",
       "responsibility": "Specs, runbooks and final reports."
+    },
+    {
+      "id": "qa-lead",
+      "responsibility": "QA plan, acceptance criteria, traceability and the UAT flow (config/qa_policy.json)."
+    },
+    {
+      "id": "qc-engineer",
+      "responsibility": "Quality gates, release checks and defect triage."
     }
   ],
   "execution_rule": "Single assistant first. Split work across more sessions only when the task spans domains that justify it; the user decides.",

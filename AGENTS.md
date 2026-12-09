@@ -66,6 +66,8 @@
 - Bancos da empresa: somente leitura por `config/data_sources_policy.json`
   (`python scripts/synapse_data.py`); credenciais so por variavel de ambiente;
   diagnostique os dados antes (`synapse_data.py quality`, `config/data_quality_policy.json`).
+- QA segue `config/qa_policy.json` (`python scripts/synapse_qa.py`): plano e
+  criterios confirmados no chat, defeitos, UAT antes de prod, lint/tipos/cobertura.
 - CI/CD local sem nuvem/Docker segue `config/cicd_policy.json`
   (`python scripts/synapse_ci.py pipeline`; prod so com `--approver`; drift
   ML/Hibrido com `python scripts/synapse_ci.py drift`).

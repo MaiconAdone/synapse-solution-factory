@@ -428,6 +428,7 @@ function Create-AssistantInheritanceArtifacts {
 - Se faltar objetivo, problema de negocio, universo, metrica de sucesso, dados/fontes ou nivel de risco, pergunte ao usuario antes de implementar. Nao invente essas informacoes.
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
+- QA (``config/qa_policy.json``): plano e criterios de aceite em ``qa/qa_plan.md`` (confirme no chat: ``python scripts/synapse_qa.py plan --approve --approver <nome>``), defeitos e UAT por ``python scripts/synapse_qa.py``; prod exige zero defeito critico e UAT quando o risco pedir.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``.
 - Com RAG, siga ``config/rag_scalability_policy.json`` e pergunte ao usuario as decisoes de escala antes de escolher o vector database; RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json`` (grafo so com sinais de relacionamento e decisoes de ontologia confirmadas); fine-tuning so com ``config/fine_tuning_policy.json`` (baseline medido, dataset curado e aprovacao humana).
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
@@ -461,6 +462,7 @@ Este e um projeto de solucao criado pelo Synapse no universo ``$($ProjectUnivers
 - Se faltar contexto essencial, pergunte ao usuario no chat antes de implementar.
 - Todo agente segue ``config/harness_engineering_policy.json``; audite com ``python scripts/audit_harness.py``.
 - CI/CD local (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline``; prod so com ``--approver``; rollback e drift pelo mesmo CLI; hook pre-push instalado.
+- QA: plano em ``qa/qa_plan.md`` (``python scripts/synapse_qa.py``), defeitos, UAT e rastreabilidade; lint (ruff), tipos (mypy) e cobertura no CI.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``, ``python scripts/synapse_data.py``); credenciais so por variavel de ambiente; nunca escreva no banco.
 - Com RAG, siga ``config/rag_scalability_policy.json`` (decisoes de escala perguntadas ao usuario, busca hibrida, indices versionados); RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json``; fine-tuning so com ``config/fine_tuning_policy.json`` e aprovacao humana.
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
@@ -506,7 +508,6 @@ Limite padrao: 1200 caracteres por mensagem e 360 por resumo.
     Write-TextFile -Path (Join-Path $Destino ".vscode\settings.json") -Content $Settings
 
     $PeerMcpScript = @'
-import json
 import os
 import secrets
 import sqlite3
@@ -1607,7 +1608,8 @@ def test_local_cicd_plan_matches_universe_and_eval_suites():
     plan = CicdPipeline(ROOT).plan()
     universe = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["universe"]
     assert plan["universe"] == universe
-    assert plan["stages"] == ["validate", "tests", "evals", "build"]
+    policy = json.loads((ROOT / "config/cicd_policy.json").read_text(encoding="utf-8-sig"))
+    assert plan["stages"] == [stage["id"] for stage in policy["stages"]]
     assert plan["environments"] == ["dev", "staging", "prod"] and plan["prod_approvers"]
     for mode in plan["evals"]:
         assert mode in (ROOT / "scripts/run_evals.py").read_text(encoding="utf-8")
@@ -1667,6 +1669,45 @@ def test_data_quality_finds_planted_defects_without_false_alarms():
     assert evaluate_case({"id": "orphans", "inject": "orphan_foreign_keys", "expect": ["orphan_foreign_keys"]}, ROOT)["passed"]
 '@
     Write-TextFile (Join-Path $Destino "tests\test_data_access_contract.py") $DataAccessContractTest
+
+    $QaContractTest = @'
+from pathlib import Path
+import json
+import shutil
+import sys
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def test_qa_plan_comes_from_this_project_adr():
+    from scripts.synapse_lib.qa import QaWorkspace
+
+    analysis = json.loads((ROOT / "config/business_solution_analysis.json").read_text(encoding="utf-8-sig"))
+    plan = QaWorkspace(ROOT).plan() or QaWorkspace(ROOT).generate_plan()
+    assert plan["universe"] == analysis["effective_universe"]
+    assert plan["acceptance_criteria"] and all(item["verified_by"] for item in plan["acceptance_criteria"])
+
+
+def test_defects_lifecycle_and_release_checks(tmp_path):
+    from scripts.synapse_lib.qa import QaError, QaWorkspace
+
+    (tmp_path / "config").mkdir()
+    shutil.copy(ROOT / "config/business_solution_analysis.json", tmp_path / "config/business_solution_analysis.json")
+    workspace = QaWorkspace(tmp_path)
+    defect = workspace.add_defect("falha critica", "critical", "test")
+    assert workspace.release_checks("v1")["no_open_critical_defects"] is False
+    workspace.move_defect(defect["id"], "in_progress", "qa")
+    workspace.move_defect(defect["id"], "fixed", "qa")
+    with pytest.raises(QaError):
+        workspace.move_defect(defect["id"], "verified", "qa")
+    workspace.move_defect(defect["id"], "verified", "qa", regression_case="tests/test_x.py::test_regressao")
+    assert workspace.release_checks("v1")["no_open_critical_defects"] is True
+'@
+    Write-TextFile (Join-Path $Destino "tests\test_qa_contract.py") $QaContractTest
 
     $BusinessTransformationTest = @'
 from pathlib import Path
@@ -1904,6 +1945,7 @@ def test_chatbot_eval_cases_cover_safety_and_context():
             "tests/test_harness_contract.py",
             "tests/test_cicd_contract.py",
             "tests/test_data_access_contract.py",
+            "tests/test_qa_contract.py",
             "tests/test_business_transformation_contract.py",
             $(if ($ProjectUniverse.ml_enabled) { "tests/test_ml_contract.py" }),
             $(if ($ProjectUniverse.ai_enabled) { "tests/test_ai_contract.py" }),
@@ -2655,6 +2697,11 @@ function Run-ProjectValidation {
         "scripts\synapse_lib\connectors\connector.py",
         "templates\data_access\data_sources.example.json",
         "config\data_quality_policy.json",
+        "config\qa_policy.json",
+        "scripts\synapse_qa.py",
+        "scripts\synapse_lib\qa\workspace.py",
+        "ruff.toml",
+        "tests\test_qa_contract.py",
         "scripts\synapse_lib\data_quality\profiler.py",
         "evals\data_quality_cases.jsonl",
         "config\cicd_policy.json",
@@ -2835,6 +2882,18 @@ function Configure-SolutionVsCodeTasks {
       "problemMatcher": []
     },
     {
+      "label": "Synapse QA: relatorio (rastreabilidade, defeitos, UAT)",
+      "detail": "Gera artifacts/qa/qa_report.md e traceability.md a partir do ultimo CI, dos relatorios de QA de dados e do UAT.",
+      "type": "shell",
+      "command": "python",
+      "args": [
+        "scripts/synapse_qa.py",
+        "report"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
       "label": "Synapse CI/CD: pipeline local (CI + dev + staging)",
       "detail": "Auditoria do harness, testes, evals do universo, build versionado e promocao dev/staging com smoke e rollback automatico.",
       "type": "shell",
@@ -2882,6 +2941,25 @@ function Initialize-ProjectCicd {
     }
     catch {
         Write-Host "Aviso: falha ao instalar o hook pre-push. $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
+function Initialize-ProjectQa {
+    foreach ($Inherited in @("qa\qa_plan.json", "qa\qa_plan.md", "qa\defects.jsonl", "qa\uat.jsonl")) {
+        $Path = Join-Path $Destino $Inherited
+        if (Test-Path $Path) { Remove-Item -LiteralPath $Path -Force }
+    }
+    $PythonCommand = Get-Command python -ErrorAction SilentlyContinue
+    if (!$PythonCommand) {
+        Write-Host "Aviso: python nao encontrado; gere o plano de QA depois com 'python scripts/synapse_qa.py plan'." -ForegroundColor Yellow
+        return
+    }
+    $Output = & $PythonCommand.Source (Join-Path $Destino "scripts\synapse_qa.py") plan 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "Plano de QA do projeto gerado (qa/qa_plan.md): confirme os criterios de aceite no chat." -ForegroundColor Green
+    }
+    else {
+        Write-Host "Aviso: plano de QA nao gerado: $Output" -ForegroundColor Yellow
     }
 }
 
@@ -2975,6 +3053,7 @@ try {
     Configure-SolutionVsCodeTasks
     Run-ProjectValidation
     Initialize-ProjectCicd
+    Initialize-ProjectQa
     Activate-GeneratedProject
     Normalize-GeneratedProjectFilesystem
 }

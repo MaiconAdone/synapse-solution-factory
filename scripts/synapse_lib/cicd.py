@@ -133,6 +133,8 @@ class CicdPipeline:
     def run_ci(self, trigger: str = "manual", build: bool = True) -> dict[str, Any]:
         universe = self.universe()
         run = {"run_id": uuid.uuid4().hex[:12], "kind": "ci", "trigger": trigger, "universe": universe, "started_at": _now()}
+        # Fresh projects have no artifacts/ yet; pytest --basetemp and the coverage report need the folder.
+        (self.root / Path(self.policy["history"]["runs"]).parent).mkdir(parents=True, exist_ok=True)
         steps: list[StepResult] = []
         gates: dict[str, Any] = {}
         for stage in self.policy["stages"]:
@@ -141,6 +143,8 @@ class CicdPipeline:
                 continue
             if stage["id"] == "evals":
                 result, gates = self._run_evals(universe)
+            elif stage["id"] == "coverage":
+                result = self._coverage_step()
             elif stage["id"] == "build":
                 if not build:
                     steps.append(StepResult("build", "skipped", detail={"reason": "--no-build"}))
@@ -159,14 +163,56 @@ class CicdPipeline:
         self._record(run)
         return run
 
+    def _qa_policy(self) -> dict[str, Any]:
+        path = self.root / "config" / "qa_policy.json"
+        if not path.exists():
+            path = Path(__file__).resolve().parents[2] / "config" / "qa_policy.json"
+        return json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
+
+    def coverage_target(self) -> str | None:
+        """Synapse measures its library; generated projects measure their own src/ once it exists."""
+        rules = self._qa_policy().get("code_quality", {}).get("coverage", {})
+        target = rules.get("target") if (self.root / "scripts" / "create_ai_project.ps1").exists() else rules.get("project_target")
+        if not target:
+            return None
+        folder = self.root / target
+        return target if folder.is_dir() and any(folder.rglob("*.py")) else None
+
     def _command_step(self, stage: dict[str, Any], universe: str) -> StepResult:
-        command = [part.replace("{python}", self.python).replace("{universe}", universe) for part in stage["command"]]
+        typed = [
+            module for module in self._qa_policy().get("code_quality", {}).get("types", {}).get("typed_modules", [])
+            if (self.root / module).exists()
+        ]
+        if "{typed_modules}" in stage["command"] and not typed:
+            return StepResult(stage["id"], "skipped", detail={"reason": "no typed modules in this project"})
+        command: list[str] = []
+        for part in stage["command"]:
+            if part == "{typed_modules}":
+                command += typed
+            else:
+                command.append(part.replace("{python}", self.python).replace("{universe}", universe))
+        target = self.coverage_target()
+        if target and stage.get("coverage_args"):
+            command[-1:-1] = [arg.replace("{coverage_target}", target) for arg in stage["coverage_args"]]
         started = self.clock()
         result = self.executor.run(command, self.root)
         detail = {"command": " ".join(command), "returncode": result.returncode}
         if result.returncode != 0:
             detail["output_tail"] = (result.stdout + result.stderr)[-1500:]
         return StepResult(stage["id"], "passed" if result.returncode == 0 else "failed", self._elapsed(started), detail)
+
+    def _coverage_step(self) -> StepResult:
+        if not self.coverage_target():
+            return StepResult("coverage", "skipped", detail={"reason": "no source folder to measure yet"})
+        from scripts.synapse_lib.qa.workspace import QaWorkspace  # noqa: PLC0415
+
+        rules = self._qa_policy()["code_quality"]["coverage"]
+        report = self.root / rules["report"]
+        if not report.exists():
+            return StepResult("coverage", "failed", detail={"error": f"{rules['report']} missing (is pytest-cov installed?)"})
+        percent = float(json.loads(report.read_text(encoding="utf-8"))["totals"]["percent_covered"])
+        gate = QaWorkspace(self.root).coverage_gate(percent)
+        return StepResult("coverage", "passed" if gate["passed"] else "failed", detail=gate)
 
     def _run_evals(self, universe: str, cwd: Path | None = None, modes: list[str] | None = None) -> tuple[StepResult, dict[str, Any]]:
         started = self.clock()
@@ -263,6 +309,10 @@ class CicdPipeline:
             checks["no_regression"], record["regressions"] = self._no_regression(manifest, self.current(env))
         if "named_approver" in rules["requires"]:
             checks["named_approver"] = bool(approver) and approver in self.policy["approvers"].get(env, [])
+        if "qa_release_checks" in rules["requires"]:
+            from scripts.synapse_lib.qa.workspace import QaWorkspace  # noqa: PLC0415
+
+            checks.update(QaWorkspace(self.root).release_checks(version))
         record["checks"] = checks
         if not all(checks.values()):
             record.update({"status": "blocked", "finished_at": _now()})

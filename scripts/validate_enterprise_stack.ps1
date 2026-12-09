@@ -27,6 +27,12 @@ Require-Path "config\data_quality_policy.json"
 Require-Path "scripts\synapse_lib\data_quality\profiler.py"
 Require-Path "evals\data_quality_cases.jsonl"
 Require-Path "docs\specifications\data_quality.md"
+Require-Path "config\qa_policy.json"
+Require-Path "scripts\synapse_lib\qa\workspace.py"
+Require-Path "scripts\synapse_qa.py"
+Require-Path "evals\ml_qa_cases.jsonl"
+Require-Path "docs\specifications\qa.md"
+Require-Path "ruff.toml"
 Require-Path "config\context_policy.json"
 Require-Path "config\roles.json"
 Require-Path "config\agent_blueprint_contract.json"
@@ -204,6 +210,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py data_quality | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de QA de dados (evals/data_quality_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py ml_qa | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de QA de ML (evals/ml_qa_cases.jsonl) nao passou")
 }
 
 python scripts\synapse_ci.py plan | Out-Null

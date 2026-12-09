@@ -22,6 +22,7 @@ artifacts/cicd/
 artifacts/traces/
 artifacts/data_quality/
 artifacts/data_access/
+artifacts/qa/
 artifacts/**/*.log
 artifacts/**/*.pid
 artifacts/**/*.db

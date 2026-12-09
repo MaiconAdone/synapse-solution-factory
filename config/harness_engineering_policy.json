@@ -24,7 +24,8 @@
     "cicd": "scripts/synapse_lib/cicd.py",
     "drift_monitor": "scripts/synapse_lib/drift.py",
     "data_access": "scripts/synapse_lib/connectors/connector.py",
-    "data_quality": "scripts/synapse_lib/data_quality/profiler.py"
+    "data_quality": "scripts/synapse_lib/data_quality/profiler.py",
+    "qa": "scripts/synapse_lib/qa/workspace.py"
   },
   "harness_layers": {
     "coding_agent_harness": "How Claude Code and Codex operate this repository: instruction maps, permissions, hooks, validation commands and shared memory.",
@@ -238,6 +239,22 @@
         "config/data_quality_policy.json",
         "scripts/synapse_lib/data_quality/profiler.py",
         "evals/data_quality_cases.jsonl"
+      ],
+      "applies_to": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid"
+      ]
+    },
+    {
+      "id": "qa",
+      "goal": "Quality assurance on top of the existing gates: QA plan and acceptance criteria from the ADR, traceability to evidence, defects with lifecycle, UAT before prod, ML QA, lint, types and coverage.",
+      "evidence_all": [
+        "config/qa_policy.json",
+        "scripts/synapse_lib/qa/workspace.py",
+        "scripts/synapse_qa.py",
+        "ruff.toml"
       ],
       "applies_to": [
         "ml",

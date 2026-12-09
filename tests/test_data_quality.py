@@ -7,7 +7,6 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pytest
 
 from scripts.synapse_lib.business_solution_analyzer import BusinessSolutionAnalyzer
 from scripts.synapse_lib.connectors import ReadOnlyConnector, load_policy

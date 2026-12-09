@@ -42,6 +42,7 @@
         "ml_systems/data_contract.yaml",
         "ml_systems/monitoring_plan.yaml",
         "scripts/synapse_lib/drift.py",
+        "scripts/synapse_lib/qa/ml_qa.py",
         "ml_systems/model_card_template.md",
         "playbooks/ml_systems.md"
       ]
@@ -757,6 +758,18 @@
         "config/data_quality_policy.json",
         "scripts/synapse_lib/data_quality/evaluation.py",
         "evals/data_quality_cases.jsonl"
+      ]
+    },
+    {
+      "id": "qa-layer",
+      "decision": "QA/QC/Testing on the existing gates: plan and Given/When/Then criteria drafted from the ADR and confirmed by a person, traceability to CI evidence, append-only defects with lifecycle, UAT by risk before prod, ML QA eval with planted defects, ruff/mypy/coverage ratchet gates and local latency p95",
+      "basis": "Synapse engineering decision (quality assurance practice)",
+      "applied_in": [
+        "config/qa_policy.json",
+        "scripts/synapse_lib/qa/workspace.py",
+        "scripts/synapse_lib/qa/plan.py",
+        "scripts/synapse_qa.py",
+        "ruff.toml"
       ]
     }
   ]

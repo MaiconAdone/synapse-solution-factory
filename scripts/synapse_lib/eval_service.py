@@ -8,6 +8,7 @@ from scripts.synapse_lib.fine_tuning_release import run_release_cases
 from scripts.synapse_lib.measured_evals import run_agentic_coding_eval as agentic_coding_checks
 from scripts.synapse_lib.measured_evals import run_voice_eval as voice_checks
 from scripts.synapse_lib.data_quality.evaluation import evaluate_case as evaluate_data_quality_case
+from scripts.synapse_lib.qa.ml_qa import run_ml_qa, synthetic_case
 from scripts.synapse_lib.knowledge_graph import InMemoryGraphStore, expand, link_entities, load_graph, shortest_path
 from scripts.synapse_lib.knowledge_strategy import QueryRouter
 from scripts.synapse_lib.schemas.evals import EvalCaseResult
@@ -220,6 +221,33 @@ class EvalService:
             and metrics["clean_false_alarms"] <= float(gates.get("clean_false_alarms_max", 0))
         )
         return self._response("data_quality", passed, metrics, gates, results)
+
+    def run_ml_qa_eval(self, cases_path: str = "evals/ml_qa_cases.jsonl") -> dict[str, Any]:
+        """Planted ML defects (leakage, segment gap, calibration, fairness, robustness, reproducibility) must be found."""
+        policy_path = self._resolve_project_path("config/qa_policy.json")
+        if not policy_path.exists():
+            raise EvalServiceError("config/qa_policy.json is required for ML QA evals")
+        thresholds = json.loads(policy_path.read_text(encoding="utf-8-sig"))["ml_qa"]["thresholds"]
+        cases = self._load_jsonl(cases_path)
+        results = []
+        recall = []
+        false_alarms = 0
+        for case in cases:
+            found = {issue["code"] for issue in run_ml_qa(synthetic_case(case.get("inject")), thresholds)["issues"]}
+            expected = set(case.get("expect", []))
+            clean_alarm = case.get("inject") is None and bool(found)
+            false_alarms += int(clean_alarm)
+            recall.append(len(expected & found) / len(expected) if expected else 1.0)
+            results.append(EvalCaseResult(
+                id=str(case["id"]), passed=expected <= found and not clean_alarm,
+                checks={"defect_found": expected <= found, "no_false_alarm": not clean_alarm},
+                notes=[] if expected <= found and not clean_alarm else [f"expected={sorted(expected)} found={sorted(found)}"],
+            ))
+        metrics = self._aggregate_results(results)
+        metrics["detection_recall"] = sum(recall) / len(recall) if recall else 0.0
+        metrics["clean_false_alarms"] = float(false_alarms)
+        passed = bool(results) and metrics["detection_recall"] == 1.0 and false_alarms == 0
+        return self._response("ml_qa", passed, metrics, {"detection_recall_min": 1.0, "clean_false_alarms_max": 0}, results)
 
     def run_voice_eval(self, cases_path: str = "evals/voice_agent_cases.jsonl", results_path: str | None = None) -> dict[str, Any]:
         """Contract check always; release gates only against measured results of a real run."""

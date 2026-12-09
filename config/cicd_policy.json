@@ -20,15 +20,19 @@
   },
   "stages": [
     {"id": "validate", "command": ["{python}", "scripts/audit_harness.py", "--universe", "{universe}"]},
-    {"id": "tests", "command": ["{python}", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp", "artifacts/cicd/pytest-tmp", "tests"]},
+    {"id": "lint", "command": ["{python}", "-m", "ruff", "check", "."]},
+    {"id": "types", "command": ["{python}", "-m", "mypy", "--explicit-package-bases", "--ignore-missing-imports", "--follow-imports=silent", "{typed_modules}"]},
+    {"id": "tests", "command": ["{python}", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp", "artifacts/cicd/pytest-tmp", "tests"],
+     "coverage_args": ["--cov={coverage_target}", "--cov-report=json:artifacts/cicd/coverage.json"]},
+    {"id": "coverage"},
     {"id": "evals"},
     {"id": "build"}
   ],
   "evals_by_universe": {
-    "ml": ["data_quality", "ml"],
+    "ml": ["data_quality", "ml", "ml_qa"],
     "ia": ["data_quality", "rag", "retrieval", "graph", "agent", "fine_tuning"],
     "chatbolt": ["data_quality", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "hybrid": ["data_quality", "ml", "rag", "retrieval", "graph", "agent", "fine_tuning"]
+    "hybrid": ["data_quality", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"]
   },
   "optional_evals": {
     "voice": "evals/voice_agent_cases.jsonl",
@@ -49,7 +53,7 @@
   "promotion": {
     "dev": {"from": "build", "requires": ["ci_passed"]},
     "staging": {"from": "dev", "requires": ["ci_passed", "no_regression"]},
-    "prod": {"from": "staging", "requires": ["ci_passed", "no_regression", "named_approver"]}
+    "prod": {"from": "staging", "requires": ["ci_passed", "no_regression", "named_approver", "qa_release_checks"]}
   },
   "approvers": {
     "prod": ["Maicon Adone"]

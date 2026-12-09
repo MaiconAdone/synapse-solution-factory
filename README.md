@@ -29,6 +29,7 @@ governado para um de quatro universos: **ML**, **IA**, **Chatbolt** ou
    - [Gateway de LLM, guardrails e loop de melhoria](#57-gateway-de-llm-guardrails-e-loop-de-melhoria)
    - [CI/CD local e drift](#58-cicd-local-e-drift)
    - [Acesso a bancos da empresa (somente leitura)](#59-acesso-a-bancos-da-empresa-somente-leitura)
+   - [QA, QC e Testing](#510-qa-qc-e-testing)
 6. [Governanca de agentes e custo](#6-governanca-de-agentes-e-custo)
 7. [IA agentica para transformacao empresarial](#7-ia-agentica-para-transformacao-empresarial)
 8. [Tratamento estatistico de dados](#8-tratamento-estatistico-de-dados)
@@ -528,6 +529,32 @@ python .\scripts\synapse_data.py quality --source erp_sqlserver
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,
 `db_describe_table`, `db_sample_rows`, `db_run_named_query`) pelo gateway MCP.
 
+### 5.10 QA, QC e Testing
+
+- Politica: `config/qa_policy.json`
+- Especificacao: `docs/specifications/qa.md`
+
+| Camada | Pergunta | No Synapse |
+|--------|----------|------------|
+| QA | o processo previne defeitos? | plano de QA do ADR, criterios de aceite, rastreabilidade, defeitos, UAT |
+| QC | o produto atende aos criterios? | os gates existentes (evals, smoke, sem regressao, release de fine-tuning, QA de dados) |
+| Testing | o que rodou e com qual evidencia? | pytest, evals, QA de ML, lint, tipos, cobertura, latencia |
+
+O plano de QA nasce do ADR com criterios Dado/Quando/Entao e a evidencia que
+verifica cada um; fica em rascunho ate voce confirmar. Defeitos tem ciclo de
+vida (verificado exige caso de regressao) e o `sync` abre defeitos a partir do
+QA de dados, do loop de melhoria e do drift. Prod exige zero defeito critico e
+UAT quando o risco pedir. O QA de ML cobre vazamento, segmentos, calibracao,
+justica, robustez e reprodutibilidade.
+
+```powershell
+python .\scripts\synapse_qa.py plan
+python .\scripts\synapse_qa.py plan --approve --approver "Maicon Adone"
+python .\scripts\synapse_qa.py trace
+python .\scripts\synapse_qa.py uat --version <versao> --approver "Maicon Adone" --decision accepted
+python .\scripts\synapse_qa.py report
+```
+
 ## 6. Governanca de agentes e custo
 
 - **Um unico assistente por tarefa** (Claude Code ou Codex). Nao ha swarm,
@@ -766,6 +793,7 @@ tests/                  testes do Synapse
 | Dataset de fine-tuning | `python .\scripts\prepare_fine_tuning_dataset.py --input ...` |
 | Auditar harness | `python .\scripts\audit_harness.py` |
 | CI/CD local | `python .\scripts\synapse_ci.py pipeline\|promote\|rollback\|drift\|status` |
+| QA | `python .\scripts\synapse_qa.py plan\|defect\|sync\|uat\|trace\|report\|perf` |
 | Bancos da empresa (leitura) | `python .\scripts\synapse_data.py engines\|validate\|tables\|describe\|sample\|named\|query\|discover\|quality` |
 | Agentes da solucao | `python .\scripts\scaffold_solution_agents.py --validate-only` |
 | Transformacao empresarial | `python .\scripts\run_business_transformation.py --brief ...` |
