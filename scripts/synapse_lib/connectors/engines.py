@@ -48,6 +48,13 @@ class Engine:
     columns_sql: str
     has_schemas: bool = True
     random_order: str = "RANDOM()"
+    # Random sample without sorting the table (linear scan). Percent in (0, 100].
+    sampled_select: Callable[[str, float], str] | None = None
+
+    def sample_query(self, table: str, percent: float) -> str:
+        if self.sampled_select is None:
+            return f"SELECT * FROM {table} ORDER BY {self.random_order}"
+        return self.sampled_select(table, max(0.0001, min(100.0, percent)))
 
     def quote_table(self, table: str) -> str:
         parts = table.split(".") if self.has_schemas else [table.split(".")[-1]]
@@ -141,6 +148,7 @@ ENGINES: dict[str, Engine] = {
         "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES",
         INFO_SCHEMA_COLUMNS.replace("column_name", "COLUMN_NAME").replace("information_schema.columns", "INFORMATION_SCHEMA.COLUMNS"),
         random_order="NEWID()",
+        sampled_select=lambda table, pct: f"SELECT * FROM {table} TABLESAMPLE ({pct:.4f} PERCENT)",
     ),
     "postgresql": Engine(
         "postgresql", "format", lambda name: f'"{name}"', _connect_postgresql,
@@ -149,6 +157,7 @@ ENGINES: dict[str, Engine] = {
         "SELECT table_schema, table_name, table_type FROM information_schema.tables "
         "WHERE table_schema NOT IN ('pg_catalog', 'information_schema')",
         INFO_SCHEMA_COLUMNS,
+        sampled_select=lambda table, pct: f"SELECT * FROM {table} TABLESAMPLE BERNOULLI ({pct:.4f})",
     ),
     "oracle": Engine(
         "oracle", "named", lambda name: f'"{name}"', _connect_oracle, (), ("SET TRANSACTION READ ONLY",),
@@ -156,6 +165,7 @@ ENGINES: dict[str, Engine] = {
         "SELECT OWNER, TABLE_NAME, 'TABLE' FROM ALL_TABLES UNION ALL SELECT OWNER, VIEW_NAME, 'VIEW' FROM ALL_VIEWS",
         "SELECT COLUMN_NAME, DATA_TYPE, NULLABLE FROM ALL_TAB_COLUMNS WHERE OWNER = :schema AND TABLE_NAME = :table ORDER BY COLUMN_ID",
         random_order="DBMS_RANDOM.VALUE",
+        sampled_select=lambda table, pct: f"SELECT * FROM {table} SAMPLE ({pct:.4f})",
     ),
     "mysql": Engine(
         "mysql", "format", lambda name: f"`{name}`", _connect_mysql,
@@ -165,6 +175,7 @@ ENGINES: dict[str, Engine] = {
         "WHERE table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')",
         INFO_SCHEMA_COLUMNS,
         random_order="RAND()",
+        sampled_select=lambda table, pct: f"SELECT * FROM {table} WHERE RAND() < {pct / 100:.6f}",
     ),
     "firebird": Engine(
         "firebird", "qmark", lambda name: f'"{name}"', _connect_firebird, (), (),
@@ -177,6 +188,7 @@ ENGINES: dict[str, Engine] = {
         "WHERE rf.RDB$RELATION_NAME = :table ORDER BY rf.RDB$FIELD_POSITION",
         has_schemas=False,
         random_order="RAND()",
+        sampled_select=lambda table, pct: f"SELECT * FROM {table} WHERE RAND() < {pct / 100:.6f}",
     ),
     "sqlite": Engine(
         "sqlite", "qmark", lambda name: f'"{name}"', _connect_sqlite, (), (),

@@ -142,7 +142,7 @@
   "sampling": {
     "rows_from": "config/data_sources_policy.json limits.max_rows",
     "random_when_truncated": true,
-    "note": "Counts, nulls and distinct values come from SQL aggregates over the whole table; distribution checks use the capped sample. When the table is larger than the cap the sample is random (engine random order), not the first rows."
+    "note": "Counts, nulls and distinct values come from SQL aggregates over the whole table; distribution checks use the capped sample. When the table is larger than the cap the sample is random without sorting the table (engine TABLESAMPLE/SAMPLE or a RAND() filter), not the first rows."
   },
   "relationships": {
     "declared_in": "config/data_sources.json -> sources[].relationships [{\"from\": \"schema.tabela.coluna\", \"to\": \"schema.tabela.coluna\"}]",
@@ -169,6 +169,7 @@
   },
   "source_options": {
     "optional_columns": "columns whose nulls are expected by the process ('COLUMN' or 'table.COLUMN'): null_rate_high becomes null_rate_optional (low)",
-    "historical_tables": "tables that are historical snapshots: stale_data is not raised, the age is still reported"
+    "historical_tables": "tables that are historical snapshots: stale_data is not raised, the age is still reported",
+    "pii_scan_exclude": "columns confirmed by the owner as false positives of pii_in_free_text (e.g. order or policy numbers that look like CPF); values remain masked"
   }
 }

@@ -34,8 +34,10 @@ table with an `id` column.
 
 Counts, nulls and distinct values come from SQL aggregates over the whole table;
 distribution checks use the capped, masked sample. When the table is larger than
-the cap the sample is random (engine random order: `RANDOM()`, `RAND()`, `NEWID()`,
-`DBMS_RANDOM.VALUE`), never the first rows; the method is in `__sample__`.
+the cap the sample is random and never sorts the table (`TABLESAMPLE BERNOULLI`
+on PostgreSQL, `TABLESAMPLE PERCENT` on SQL Server, `SAMPLE` on Oracle,
+`WHERE RAND() < p` on MySQL and Firebird; random order only on SQLite), never the
+first rows; the method is in `__sample__`.
 Outlier checks skip identifier columns.
 
 Per-source options (`config/data_sources.json`):
@@ -44,6 +46,9 @@ Per-source options (`config/data_sources.json`):
   `null_rate_high` becomes `null_rate_optional` (low).
 - `historical_tables`: historical snapshots; `stale_data` is not raised and the
   age is still reported with `historical: true`.
+- `pii_scan_exclude`: columns the owner confirmed as false positives of
+  `pii_in_free_text` (e.g. order or policy numbers shaped like a CPF); the values
+  stay masked, only the issue is not raised.
 
 ## Score
 

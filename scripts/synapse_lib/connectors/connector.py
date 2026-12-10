@@ -59,7 +59,7 @@ def validate_sources(document: dict[str, Any], policy: dict[str, Any]) -> list[s
         extra = source.get("sensitive_columns", [])
         if not isinstance(extra, list) or not all(isinstance(item, str) and item for item in extra):
             problems.append(f"{name}: sensitive_columns must be a list of column names or name fragments")
-        for option in ("optional_columns", "historical_tables"):
+        for option in ("optional_columns", "historical_tables", "pii_scan_exclude"):
             listed = source.get(option, [])
             if not isinstance(listed, list) or not all(isinstance(item, str) and item for item in listed):
                 problems.append(f"{name}: {option} must be a list of names")

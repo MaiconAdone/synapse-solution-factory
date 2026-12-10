@@ -87,7 +87,7 @@ python scripts/synapse_data.py query    --source <id> --sql "SELECT ..."
 - `sensitive_columns`: extra column names or fragments masked for this source,
   on top of the policy patterns (e.g. person names, vehicle plates, student ids).
   `=NAME` matches the whole column name only (`=SEGURADO` does not mask `SEGURADORA`).
-- `optional_columns` and `historical_tables`: data QA calibration, see
+- `optional_columns`, `historical_tables` and `pii_scan_exclude`: data QA calibration, see
   `docs/specifications/data_quality.md`.
 - `trust_server_certificate` (SQL Server): accept a self-signed certificate on
   local or test instances only; the connection stays encrypted. Default false.

@@ -129,6 +129,7 @@ class DataQualityProfiler:
         source = getattr(connector, "source", {}) or {}
         self.optional_columns = {item.lower() for item in source.get("optional_columns", [])}
         self.historical_tables = {item.lower() for item in source.get("historical_tables", [])}
+        self.pii_scan_exclude = {item.lower() for item in source.get("pii_scan_exclude", [])}
 
     # --- discovery ----------------------------------------------------------------------
     def discover(self) -> dict[str, Any]:
@@ -207,8 +208,9 @@ class DataQualityProfiler:
         aggregates = self._aggregates(quoted, columns)
         cap = int(getattr(self.connector, "limits", {}).get("max_rows", 0) or 0)
         randomize = bool(self.policy.get("sampling", {}).get("random_when_truncated")) and cap and row_count > cap
-        order = f" ORDER BY {self.engine.random_order}" if randomize else ""
-        sample = self.connector.run_query(f"SELECT * FROM {quoted}{order}") if row_count else None
+        # 1.5x the cap so the random filter still fills the sample; the connector truncates at the cap
+        sql = self.engine.sample_query(quoted, 150.0 * cap / row_count) if randomize else f"SELECT * FROM {quoted}"
+        sample = self.connector.run_query(sql) if row_count else None
         rows = sample.rows if sample else []
         index = {name: position for position, name in enumerate(sample.columns)} if sample else {}
         report = TableReport(table, row_count, len(rows), bool(sample and sample.truncated))
@@ -281,7 +283,11 @@ class DataQualityProfiler:
 
     def _text_checks(self, table, name, present, counts, report, stats) -> None:
         texts = [str(value) for value in present]
+        excluded = name.lower() in self.pii_scan_exclude or f"{table}.{name}".lower() in self.pii_scan_exclude
         if any(token in text for text in texts for token in REDACTION_TOKENS):
+            if excluded:  # confirmed false positive (e.g. an 11-digit order number); values stay masked
+                stats["pii_scan_excluded"] = True
+                return
             report.issues.append(self._issue("pii_in_free_text", table, name, "free text contains e-mail/CPF/secrets (masked in this report)"))
             return
         numeric_rate = sum(_parse_number(text) is not None for text in texts) / len(texts)

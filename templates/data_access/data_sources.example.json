@@ -16,6 +16,7 @@
       "sensitive_columns": ["nome_cliente"],
       "optional_columns": [],
       "historical_tables": [],
+      "pii_scan_exclude": [],
       "named_queries": {
         "vendas_por_mes": "SELECT YEAR(data_venda) AS ano, MONTH(data_venda) AS mes, SUM(valor) AS total FROM dbo.vendas WHERE data_venda >= :inicio GROUP BY YEAR(data_venda), MONTH(data_venda)"
       }

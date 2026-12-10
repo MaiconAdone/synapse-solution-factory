@@ -166,8 +166,19 @@ def test_sample_is_random_when_table_exceeds_the_cap(tmp_path):
     connector.run_query = lambda sql, *a, **k: (seen.append(sql), original(sql, *a, **k))[1]
     report = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
     connector.close()
-    assert any("ORDER BY RANDOM()" in sql for sql in seen)
+    assert any("ORDER BY RANDOM()" in sql for sql in seen)  # sqlite has no TABLESAMPLE: random order fallback
     assert {t["columns"]["__sample__"]["method"] for t in report["tables"]} == {"random"}
+
+
+def test_engines_sample_without_sorting_large_tables():
+    from scripts.synapse_lib.connectors.engines import get_engine
+
+    queries = {name: get_engine(name).sample_query("t", 0.35) for name in ("postgresql", "sqlserver", "oracle", "mysql", "firebird")}
+    assert queries["postgresql"] == "SELECT * FROM t TABLESAMPLE BERNOULLI (0.3500)"
+    assert queries["sqlserver"] == "SELECT * FROM t TABLESAMPLE (0.3500 PERCENT)"
+    assert queries["oracle"] == "SELECT * FROM t SAMPLE (0.3500)"
+    assert queries["mysql"] == queries["firebird"] == "SELECT * FROM t WHERE RAND() < 0.003500"
+    assert not any("ORDER BY" in sql for sql in queries.values())
 
 
 def test_optional_columns_downgrade_null_rate(tmp_path):
@@ -186,6 +197,15 @@ def test_historical_tables_are_not_flagged_stale(tmp_path):
     assert not issues(historical, "stale_data")
     table = next(t for t in historical["tables"] if t["table"] == issue["table"])
     assert table["columns"]["__freshness__"]["historical"] is True
+
+
+def test_pii_scan_exclude_drops_only_confirmed_false_positives(tmp_path):
+    found = DataQualityProfiler(database(tmp_path / "a", "pii_in_free_text"), ROOT, now=NOW).profile_source()
+    (issue,) = issues(found, "pii_in_free_text")
+    excluded = DataQualityProfiler(database(tmp_path / "b", "pii_in_free_text", pii_scan_exclude=[issue["column"]]), ROOT, now=NOW).profile_source()
+    assert not issues(excluded, "pii_in_free_text")
+    table = next(t for t in excluded["tables"] if t["table"] == issue["table"])
+    assert table["columns"][issue["column"]]["pii_scan_excluded"] is True
 
 
 def test_exact_sensitive_names_and_option_validation():
