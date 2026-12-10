@@ -541,6 +541,18 @@ python .\scripts\synapse_data.py curate --dataset vendas
 python .\scripts\synapse_data.py lineage --dataset vendas
 ```
 
+**Recomendacao pelos dados** (`config/solution_recommendation_policy.json`): o
+perfil do QA de dados (prontidao, volume, historico, rotulos e texto livre) indica a
+solucao mais simples que os dados sustentam, de analise a hibrido, sempre confirmada
+no chat. **Operacao continua** (`config/operations_policy.json`): o QA de dados roda a
+cada carga, no CI/CD e agendado, compara com a execucao anterior e gera alertas.
+
+```powershell
+python .\scripts\synapse_data.py recommend --source erp_sqlserver --problem "prever inadimplencia"
+python .\scripts\synapse_ops.py run
+python .\scripts\synapse_ops.py schedule
+```
+
 **Analise e Visualizacao** (universo `analytics`, `config/analytics_policy.json`,
 `docs/specifications/analytics.md`): KPIs sobre a camada curada, cada um
 reconciliado com SQL; graficos validados por regras de visualizacao (Wilke e

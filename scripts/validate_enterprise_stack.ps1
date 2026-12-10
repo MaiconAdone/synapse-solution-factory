@@ -43,6 +43,16 @@ Require-Path "scripts\synapse_analytics.py"
 Require-Path "templates\analytics\kpis.example.json"
 Require-Path "evals\analytics_cases.jsonl"
 Require-Path "docs\specifications\analytics.md"
+Require-Path "config\solution_recommendation_policy.json"
+Require-Path "scripts\synapse_lib\recommendation\advisor.py"
+Require-Path "evals\recommendation_cases.jsonl"
+Require-Path "docs\specifications\solution_recommendation.md"
+Require-Path "config\operations_policy.json"
+Require-Path "scripts\synapse_lib\operations\monitor.py"
+Require-Path "scripts\synapse_ops.py"
+Require-Path "templates\operations\operations.example.json"
+Require-Path "evals\operations_cases.jsonl"
+Require-Path "docs\specifications\operations.md"
 Require-Path "datasets\README.md"
 Require-Path "config\context_policy.json"
 Require-Path "config\roles.json"
@@ -231,6 +241,16 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py data_layers | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de camadas de dados (evals/data_layers_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py recommendation | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de recomendacao por dados (evals/recommendation_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py operations | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de operacao continua (evals/operations_cases.jsonl) nao passou")
 }
 
 python scripts\run_evals.py analytics | Out-Null

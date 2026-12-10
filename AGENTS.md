@@ -67,6 +67,9 @@
   (`python scripts/synapse_data.py`); credenciais so por variavel de ambiente;
   diagnostique os dados antes (`synapse_data.py quality`, `config/data_quality_policy.json`)
   e organize em `datasets/` bruto -> limpo -> pronto (`config/data_layers_policy.json`).
+- Depois do QA de dados, recomende pela evidencia (`python scripts/synapse_data.py recommend --source <id>`,
+  `config/solution_recommendation_policy.json`) e confirme o universo no chat; mantenha os dados
+  monitorados com `python scripts/synapse_ops.py run` (`config/operations_policy.json`).
 - Analise e visualizacao (`config/analytics_policy.json`, `python scripts/synapse_analytics.py`):
   KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI;
   confirme definicao e meta dos KPIs no chat.

@@ -428,6 +428,8 @@ function Create-AssistantInheritanceArtifacts {
 - Se faltar objetivo, problema de negocio, universo, metrica de sucesso, dados/fontes ou nivel de risco, pergunte ao usuario antes de implementar. Nao invente essas informacoes.
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
+- Recomendacao pelos dados (``config/solution_recommendation_policy.json``): depois do QA de dados, ``python scripts/synapse_data.py recommend --source <id> --problem "..."`` propoe a solucao mais simples que os dados sustentam (analise -> ML -> chatbot/IA -> hibrido); confirme o universo no chat.
+- Operacao continua (``config/operations_policy.json``): ``python scripts/synapse_ops.py run`` a cada carga, no CI/CD e agendado (``schedule`` so mostra o comando); alertas graves viram casos no loop de melhoria.
 - Analise e visualizacao (``config/analytics_policy.json``): KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI por ``python scripts/synapse_analytics.py``; titulos com a mensagem, barras a partir de zero.
 - QA (``config/qa_policy.json``): plano e criterios de aceite em ``qa/qa_plan.md`` (confirme no chat: ``python scripts/synapse_qa.py plan --approve --approver <nome>``), defeitos e UAT por ``python scripts/synapse_qa.py``; prod exige zero defeito critico e UAT quando o risco pedir.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``; organize em camadas bruto/limpo/pronto em ``datasets/`` (``extract``, ``clean``, ``curate``).
@@ -463,6 +465,7 @@ Este e um projeto de solucao criado pelo Synapse no universo ``$($ProjectUnivers
 - Se faltar contexto essencial, pergunte ao usuario no chat antes de implementar.
 - Todo agente segue ``config/harness_engineering_policy.json``; audite com ``python scripts/audit_harness.py``.
 - CI/CD local (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline``; prod so com ``--approver``; rollback e drift pelo mesmo CLI; hook pre-push instalado.
+- Recomendacao: ``python scripts/synapse_data.py recommend --source <id>``; operacao: ``python scripts/synapse_ops.py run|status|alerts|schedule``.
 - Analise: ``python scripts/synapse_analytics.py`` (KPIs reconciliados, dashboard HTML local, kit Power BI).
 - QA: plano em ``qa/qa_plan.md`` (``python scripts/synapse_qa.py``), defeitos, UAT e rastreabilidade; lint (ruff), tipos (mypy) e cobertura no CI.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``, ``python scripts/synapse_data.py``); credenciais so por variavel de ambiente; nunca escreva no banco.
@@ -2746,6 +2749,14 @@ function Run-ProjectValidation {
         "tests\test_qa_contract.py",
         "scripts\synapse_lib\data_quality\profiler.py",
         "evals\data_quality_cases.jsonl",
+        "config\solution_recommendation_policy.json",
+        "scripts\synapse_lib\recommendation\advisor.py",
+        "evals\recommendation_cases.jsonl",
+        "config\operations_policy.json",
+        "scripts\synapse_ops.py",
+        "scripts\synapse_lib\operations\monitor.py",
+        "templates\operations\operations.example.json",
+        "evals\operations_cases.jsonl",
         "config\cicd_policy.json",
         "scripts\synapse_ci.py",
         "scripts\synapse_lib\cicd.py",
@@ -2961,6 +2972,18 @@ function Configure-SolutionVsCodeTasks {
       "command": "python",
       "args": [
         "scripts/audit_harness.py"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Synapse Operacao: monitor de dados (QA + alertas)",
+      "detail": "Roda o QA de dados das fontes somente leitura, compara com a execucao anterior e registra alertas em artifacts/operations.",
+      "type": "shell",
+      "command": "python",
+      "args": [
+        "scripts/synapse_ops.py",
+        "run"
       ],
       "group": "test",
       "problemMatcher": []

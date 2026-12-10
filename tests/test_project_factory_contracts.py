@@ -28,7 +28,7 @@ UNIVERSAL_PROJECT_FILES = {
 }
 RUNTIME_CREATED_PATHS = {
     "memory/approved_agent_blueprints.jsonl", "memory/approved_architecture_patterns.jsonl",
-    "evals/teacher_review_cases.jsonl", "memory/synapse_learning_memory.jsonl", "docs/radar/YYYY-MM-DD.md", "config/data_sources.json",
+    "evals/teacher_review_cases.jsonl", "memory/synapse_learning_memory.jsonl", "docs/radar/YYYY-MM-DD.md", "config/data_sources.json", "config/operations.json",
 }
 
 

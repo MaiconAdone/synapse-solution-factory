@@ -1,0 +1,50 @@
+{
+  "schema": "synapse-solution-recommendation-policy.v1",
+  "owner": "solution-architect",
+  "purpose": "Recommend the simplest solution the real data supports (analysis -> ML -> chatbot/AI -> hybrid) from the data quality profile: readiness, volume, history, labels and free text. The recommendation is advisory: the user confirms the universe in chat.",
+  "spec_path": "docs/specifications/solution_recommendation.md",
+  "reference_implementation": {
+    "signals": "scripts/synapse_lib/recommendation/signals.py",
+    "advisor": "scripts/synapse_lib/recommendation/advisor.py",
+    "evaluation": "scripts/synapse_lib/recommendation/evaluation.py",
+    "cli": "python scripts/synapse_data.py recommend --source <id> [--problem \"...\"]",
+    "eval_cases": "evals/recommendation_cases.jsonl"
+  },
+  "input": "latest artifacts/data_quality/<source>/<run>/quality_report.json (no row values, only column statistics)",
+  "ladder": [
+    {"universe": "analytics", "needs": "rows and at least one measure or category", "rule": "descriptive and diagnostic questions, KPIs and dashboards"},
+    {"universe": "ml", "needs": "a label candidate with enough rows per class, or enough dated history for forecasting", "rule": "prediction, classification, forecasting"},
+    {"universe": "chatbolt", "needs": "free-text knowledge or conversation records", "rule": "answering questions over trusted text, with handoff"},
+    {"universe": "ia", "needs": "free-text knowledge plus tasks to automate", "rule": "RAG and governed agents"},
+    {"universe": "hybrid", "needs": "ML signals and AI signals at the same time, and a problem that asks for both", "rule": "prediction plus language tasks"}
+  ],
+  "thresholds": {
+    "readiness_min": 0.6,
+    "blocking_severities": ["critical"],
+    "degrading_severities": ["critical", "high"],
+    "min_rows_analytics": 30,
+    "min_rows_ml": 1000,
+    "min_rows_per_class": 50,
+    "label_max_classes": 20,
+    "label_max_top_share": 0.95,
+    "min_history_days_forecast": 365,
+    "min_periods_forecast": 12,
+    "free_text_min_avg_length": 60,
+    "min_text_rows": 50
+  },
+  "label_name_hints": ["status", "resultado", "result", "target", "alvo", "classe", "class", "label", "churn", "cancel", "fraude", "fraud", "inadimpl", "default", "aprovad", "aprov", "recuperad", "convert", "evento", "situacao", "motivo", "finaliza"],
+  "id_name_hints": ["id", "codigo", "cod_", "cod-", "uuid", "chave", "key", "numero", "nr_", "pedido", "contrato"],
+  "problem_hints": {
+    "analytics": ["dashboard", "painel", "kpi", "indicador", "relatorio", "analise", "acompanhar", "visualizar", "entender", "comparar"],
+    "ml": ["prever", "previsao", "predizer", "classificar", "risco", "score", "probabilidade", "churn", "fraude", "inadimplencia", "demanda", "forecast", "recomendar"],
+    "chatbolt": ["chatbot", "atendimento", "duvidas", "perguntas", "conversa", "faq", "suporte"],
+    "ia": ["agente", "automatizar", "rag", "documentos", "resumir", "extrair", "redigir", "assistente"]
+  },
+  "status_values": {
+    "ready": "the data supports the recommended universe",
+    "needs_data_work": "the universe is right but data readiness is below the minimum or there are blocking issues; fix data first",
+    "insufficient_data": "not enough rows or signals for the requested kind of solution"
+  },
+  "pending_user_decisions": ["confirm_universe", "confirm_target_column", "confirm_business_problem"],
+  "rule": "Never pick a heavier universe than the data and the problem need; never choose the universe alone: the user confirms it in chat."
+}

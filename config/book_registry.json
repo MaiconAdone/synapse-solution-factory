@@ -834,6 +834,26 @@
         "scripts/synapse_lib/data_layers/evaluation.py",
         "datasets/README.md"
       ]
+    },
+    {
+      "id": "data-driven-solution-recommendation",
+      "decision": "The solution universe is recommended from the data quality profile (readiness, volume, history, label candidates, free text) climbing the ladder analytics -> ML -> chatbot/AI -> hybrid only as far as the data and the problem require; advisory, confirmed in chat",
+      "basis": "Synapse engineering decision (simplest solution first; data readiness before modeling)",
+      "applied_in": [
+        "config/solution_recommendation_policy.json",
+        "scripts/synapse_lib/recommendation/advisor.py",
+        "scripts/synapse_lib/recommendation/evaluation.py"
+      ]
+    },
+    {
+      "id": "continuous-data-operations",
+      "decision": "Data QA runs on every load, in CI/CD and on a schedule; each run is compared with the previous statistics snapshot (no row values), regressions raise alerts, serious alerts become quarantined improvement-loop cases and drift pairs are checked; schedules are printed, never created",
+      "basis": "Synapse engineering decision (data observability and SRE practice)",
+      "applied_in": [
+        "config/operations_policy.json",
+        "scripts/synapse_lib/operations/monitor.py",
+        "scripts/synapse_ops.py"
+      ]
     }
   ]
 }

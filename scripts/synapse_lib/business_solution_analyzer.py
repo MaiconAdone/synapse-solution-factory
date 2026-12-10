@@ -41,6 +41,7 @@ class BusinessSolutionAnalyzer:
         success_metric_or_acceptance_criteria: str | None = None,
         available_data_or_knowledge_sources: str | None = None,
         risk_level: str | None = None,
+        data_quality_report: str | None = None,
     ) -> dict[str, Any]:
         text = self._normalize(
             " ".join(
@@ -71,17 +72,23 @@ class BusinessSolutionAnalyzer:
             technology_layer = self._strip_ai_templates(technology_layer)
 
         has_business_problem = bool((business_problem or "").strip())
+        data_driven = self._data_driven_recommendation(data_quality_report, " ".join([project_goal or "", business_problem or ""]), effective)
+        confirmation = (
+            ""
+            if recommended == effective
+            else f"Analyzer suggests '{recommended}' but the project is built as '{effective}'; confirm the universe with the user in chat."
+        )
+        if data_driven.get("universe_confirmation"):
+            confirmation = " ".join(item for item in (confirmation, data_driven["universe_confirmation"]) if item)
         return {
             "schema": "synapse-business-solution-analysis.v1",
             "status": "analyzed" if has_business_problem else "pending_business_problem",
             "requested_universe": requested,
             "recommended_universe": recommended,
             "effective_universe": effective,
-            "universe_confirmation": (
-                ""
-                if recommended == effective
-                else f"Analyzer suggests '{recommended}' but the project is built as '{effective}'; confirm the universe with the user in chat."
-            ),
+            "universe_confirmation": confirmation,
+            "data_driven_recommendation": data_driven,
+            "operations": self._operations(),
             "dialog_context": {
                 "project_goal": project_goal or "",
                 "business_problem": business_problem or "",
@@ -232,6 +239,11 @@ class BusinessSolutionAnalyzer:
                 f"- Mode: {analysis.get('data_access', {}).get('mode', 'n/a')}",
                 f"- Engines mentioned: {', '.join(analysis.get('data_access', {}).get('engines_mentioned', [])) or 'none'}",
                 f"- Pending user decisions: {', '.join(analysis.get('data_access', {}).get('pending_user_decisions', [])) or 'none'}",
+                "",
+                "## Data-driven recommendation",
+                "",
+                f"- Recommended universe: {analysis.get('data_driven_recommendation', {}).get('recommended_universe', 'n/a (no data profile)')}",
+                f"- Status: {analysis.get('data_driven_recommendation', {}).get('status', 'n/a')}",
                 "",
                 "## Analytics",
                 "",
@@ -601,6 +613,41 @@ class BusinessSolutionAnalyzer:
             "improvement_loop": "scripts/synapse_lib/improvement_loop.py",
             **runtime,
         }
+
+    def _operations(self) -> dict[str, Any]:
+        policy = self._load_optional_json("config/operations_policy.json")
+        if not policy:
+            return {"active": False, "reason": "config/operations_policy.json not found"}
+        return {
+            "active": True,
+            "policy_path": "config/operations_policy.json",
+            "spec_path": "docs/specifications/operations.md",
+            "triggers": sorted(policy["triggers"]),
+            "commands": ["python scripts/synapse_ops.py init", "python scripts/synapse_ops.py run", "python scripts/synapse_ops.py schedule"],
+            "pending_user_decisions": ["monitored_sources", "schedule_frequency", "drift_pairs", "alert_owner"],
+            "rule": policy["rule"],
+        }
+
+    def _data_driven_recommendation(self, report_path: str | None, problem: str, universe: str) -> dict[str, Any]:
+        policy = self._load_optional_json("config/solution_recommendation_policy.json")
+        if not policy:
+            return {"active": False, "reason": "config/solution_recommendation_policy.json not found"}
+        if not report_path:
+            return {
+                "active": False,
+                "reason": "no data profile yet; after read-only access, run data QA and recommend",
+                "commands": ["python scripts/synapse_data.py quality --source <id>", "python scripts/synapse_data.py recommend --source <id> --problem \"...\""],
+                "policy_path": "config/solution_recommendation_policy.json",
+            }
+        from scripts.synapse_lib.recommendation import recommend, report_signals  # noqa: PLC0415
+
+        path = (self.root / report_path).resolve()
+        report = json.loads(path.read_text(encoding="utf-8"))
+        result = recommend(report_signals(report, policy), policy, problem.strip() or None, universe)
+        result["active"] = True
+        result["data_quality_report"] = report_path
+        result["policy_path"] = "config/solution_recommendation_policy.json"
+        return result
 
     def _analytics(self, universe: str, text: str) -> dict[str, Any]:
         policy = self._load_optional_json("config/analytics_policy.json")

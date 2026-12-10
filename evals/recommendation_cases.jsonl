@@ -1,0 +1,9 @@
+{"id": "rec-001", "tables": ["vendas"], "problem": "painel de KPIs de vendas por regiao", "expect": "analytics", "status": "ready"}
+{"id": "rec-002", "tables": ["vendas"], "problem": null, "expect": "analytics", "status": "ready"}
+{"id": "rec-003", "tables": ["clientes"], "problem": "prever churn dos clientes", "expect": "ml", "status": "ready"}
+{"id": "rec-004", "tables": ["vendas"], "problem": "prever churn dos clientes", "expect": "analytics", "status": "insufficient_data"}
+{"id": "rec-005", "tables": ["tickets"], "problem": "chatbot para responder duvidas do atendimento", "expect": "chatbolt", "status": "ready"}
+{"id": "rec-006", "tables": ["clientes", "tickets"], "problem": "prever churn e chatbot de atendimento", "expect": "hybrid", "status": "ready"}
+{"id": "rec-007", "tables": ["historico"], "problem": "previsao de demanda de vendas", "expect": "ml", "status": "ready"}
+{"id": "rec-008", "tables": ["sujo"], "problem": "dashboard do cadastro", "expect": "analytics", "status": "needs_data_work"}
+{"id": "rec-009", "tables": ["clientes"], "problem": "dashboard de clientes", "expect": "analytics", "status": "ready", "opportunity": "ml"}

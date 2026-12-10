@@ -236,6 +236,21 @@ def test_server_engines_connect_read_only_with_env_credentials(fake_drivers, tmp
         ENGINES["postgresql"].connect({**base, "engine": "postgresql"}, {"U": "x"}, tmp_path, 30)
 
 
+def test_source_sensitive_columns_are_masked_and_validated(tmp_path):
+    source = {"id": "s", "engine": "sqlite", "allowed_tables": ["a.t"], "sensitive_columns": ["placa"]}
+    connector = ReadOnlyConnector(source, POLICY, tmp_path, connect=lambda *args: FakeConnection([]))
+    assert connector._mask(["PLACA", "cpf_cliente", "valor"], ["ABC1D23", "123", 10]) == ["<masked>", "<masked>", 10]
+    assert any("sensitive_columns" in p for p in validate_sources({"sources": [{**source, "sensitive_columns": "placa"}]}, POLICY))
+
+
+def test_sqlserver_trusts_self_signed_certificate_only_when_asked(fake_drivers, tmp_path):
+    base = {"engine": "sqlserver", "host": "localhost", "database": "sant"}
+    ENGINES["sqlserver"].connect(base, {}, tmp_path, 30)
+    assert "TrustServerCertificate" not in fake_drivers["sqlserver"]["args"][0]
+    ENGINES["sqlserver"].connect({**base, "trust_server_certificate": True}, {}, tmp_path, 30)
+    assert "TrustServerCertificate=yes" in fake_drivers["sqlserver"]["args"][0] and "Encrypt=yes" in fake_drivers["sqlserver"]["args"][0]
+
+
 def test_firebird_connects_with_read_only_transactions(monkeypatch, tmp_path):
     calls = {}
 
@@ -291,7 +306,10 @@ def test_cli_engines_and_validate():
     engines = subprocess.run([sys.executable, "scripts/synapse_data.py", "engines"], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
     assert engines.returncode == 0 and set(json.loads(engines.stdout)) == {"sqlserver", "postgresql", "oracle", "mysql", "firebird", "sqlite"}
     validate = subprocess.run([sys.executable, "scripts/synapse_data.py", "validate"], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
-    assert validate.returncode == 1 and "data_sources.example.json" in validate.stdout
+    if (ROOT / "config/data_sources.json").exists():  # local sources (kept out of Git) must be valid
+        assert validate.returncode == 0 and json.loads(validate.stdout)["ok"] is True
+    else:
+        assert validate.returncode == 1 and "data_sources.example.json" in validate.stdout
 
 
 def test_connectors_are_stdlib_only():

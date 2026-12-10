@@ -1,0 +1,10 @@
+{"id": "ops-001", "check": "baseline_has_no_alerts", "tags": ["operations"]}
+{"id": "ops-002", "check": "unchanged_run_has_no_alerts", "tags": ["operations"]}
+{"id": "ops-003", "check": "null_spike_alerts", "tags": ["operations"]}
+{"id": "ops-004", "check": "serious_alerts_open_improvement_cases", "tags": ["operations"]}
+{"id": "ops-005", "check": "row_drop_alerts", "tags": ["operations"]}
+{"id": "ops-006", "check": "missing_table_is_critical", "tags": ["operations"]}
+{"id": "ops-007", "check": "unreachable_source_is_critical", "tags": ["operations"]}
+{"id": "ops-008", "check": "drift_pairs_raise_alerts", "tags": ["operations"]}
+{"id": "ops-009", "check": "history_has_no_row_values", "tags": ["operations"]}
+{"id": "ops-010", "check": "schedule_is_printed_not_created", "tags": ["operations"]}

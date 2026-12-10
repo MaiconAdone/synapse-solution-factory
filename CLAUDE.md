@@ -320,6 +320,22 @@ Antes de chamar LLM:
   justificada) -> `datasets/curated` (tratamento pelo `scripts/treat_dataset.py`),
   versao por hash, linhagem e `verify`. CLI: `synapse_data.py extract|clean|curate|lineage|verify|datasets`.
 
+## Recomendacao pelos Dados e Operacao Continua
+
+- Recomendacao (`config/solution_recommendation_policy.json`,
+  `docs/specifications/solution_recommendation.md`): depois do QA de dados,
+  `python scripts/synapse_data.py recommend --source <id> --problem "..."` le o
+  perfil (prontidao, volume, historico, rotulos, texto livre) e propoe a solucao
+  mais simples que os dados sustentam: analise -> ML -> chatbot/IA -> hibrido.
+  O analisador aceita `--data-quality-report` e grava `data_driven_recommendation`
+  no ADR. A recomendacao e consultiva: confirme o universo no chat.
+- Operacao continua (`config/operations_policy.json`, `docs/specifications/operations.md`):
+  `python scripts/synapse_ops.py run` roda o QA das fontes (a cada `extract`, no
+  CI/CD e agendado), compara com a execucao anterior e gera alertas; alertas
+  graves viram casos em quarentena no loop de melhoria e os pares de drift sao
+  checados. `schedule` so mostra o comando do agendador; quem cria a tarefa e o
+  usuario. Gates: `python scripts/run_evals.py recommendation|operations`.
+
 ## Analise e Visualizacao (universo `analytics`)
 
 - `config/analytics_policy.json` e `docs/specifications/analytics.md`: KPIs

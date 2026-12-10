@@ -105,6 +105,18 @@
     "datasets_root": "datasets",
     "layers_eval_command": "python scripts/run_evals.py data_layers"
   },
+  "solution_recommendation": {
+    "policy_file": "config/solution_recommendation_policy.json",
+    "advisor": "scripts/synapse_lib/recommendation/advisor.py",
+    "cli": "python scripts/synapse_data.py recommend --source <id>",
+    "eval_command": "python scripts/run_evals.py recommendation"
+  },
+  "operations": {
+    "policy_file": "config/operations_policy.json",
+    "monitor": "scripts/synapse_lib/operations/monitor.py",
+    "cli": "scripts/synapse_ops.py",
+    "eval_command": "python scripts/run_evals.py operations"
+  },
   "analytics": {
     "policy_file": "config/analytics_policy.json",
     "service": "scripts/synapse_lib/analytics/service.py",
@@ -309,6 +321,10 @@
       "evals/data_layers_cases.jsonl",
       "config/analytics_policy.json",
       "docs/specifications/analytics.md",
+      "config/solution_recommendation_policy.json",
+      "docs/specifications/solution_recommendation.md",
+      "config/operations_policy.json",
+      "docs/specifications/operations.md",
       "docs/specifications/qa.md",
       "docs/specifications/data_quality.md",
       "evals/data_quality_cases.jsonl",

@@ -81,3 +81,10 @@ python scripts/synapse_data.py query    --source <id> --sql "SELECT ..."
 - Harness: component `data_access` (all universes).
 - Next phases: data profiling and data QA, curated data layers, the Analysis
   universe and data-driven solution recommendation build on these connectors.
+
+## Source options
+
+- `sensitive_columns`: extra column names or fragments masked for this source,
+  on top of the policy patterns (e.g. person names, vehicle plates, student ids).
+- `trust_server_certificate` (SQL Server): accept a self-signed certificate on
+  local or test instances only; the connection stays encrypted. Default false.

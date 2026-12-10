@@ -56,6 +56,9 @@ def validate_sources(document: dict[str, Any], policy: dict[str, Any]) -> list[s
             problems.append(f"{name}: credentials must come from environment variables, remove keys {leaked}")
         if source.get("engine") not in policy["engines"]:
             problems.append(f"{name}: unsupported engine {source.get('engine')}")
+        extra = source.get("sensitive_columns", [])
+        if not isinstance(extra, list) or not all(isinstance(item, str) and item for item in extra):
+            problems.append(f"{name}: sensitive_columns must be a list of column names or name fragments")
         if not source.get("allowed_tables"):
             problems.append(f"{name}: allowed_tables is required (read-only allowlist)")
         for query_name, sql in source.get("named_queries", {}).items():
@@ -92,7 +95,8 @@ class ReadOnlyConnector:
         self.guard = QueryGuard(self.policy["query_rules"])
         self.allowed = list(self.source.get("allowed_tables", []))
         self.limits = self.policy["limits"]
-        patterns = self.policy["masking"]["sensitive_column_patterns"]
+        # policy patterns plus the source's own personal-data columns (names, plates, ids...)
+        patterns = [*self.policy["masking"]["sensitive_column_patterns"], *self.source.get("sensitive_columns", [])]
         self._sensitive = re.compile("|".join(re.escape(pattern) for pattern in patterns), re.IGNORECASE)
         self._connection: Any = None
 

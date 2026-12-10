@@ -21,6 +21,7 @@ def main() -> int:
     parser.add_argument("--success-metric", default="")
     parser.add_argument("--available-sources", default="")
     parser.add_argument("--risk-level", default="")
+    parser.add_argument("--data-quality-report", default="", help="quality_report.json (relative to the Synapse root) for the data-driven recommendation")
     parser.add_argument(
         "--print-recommendation",
         action="store_true",
@@ -37,6 +38,7 @@ def main() -> int:
         success_metric_or_acceptance_criteria=args.success_metric,
         available_data_or_knowledge_sources=args.available_sources,
         risk_level=args.risk_level,
+        data_quality_report=args.data_quality_report or None,
     )
     analysis["project"] = args.project_name
     analysis["source"] = "scripts/analyze_business_solution.py"

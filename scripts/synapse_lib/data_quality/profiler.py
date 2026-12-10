@@ -251,10 +251,18 @@ class DataQualityProfiler:
         for value in present:
             counts[str(value)] = counts.get(str(value), 0) + 1
         top_share = max(counts.values()) / len(present)
+        # signals for the data-driven recommendation (config/solution_recommendation_policy.json)
+        stats["sample_distinct"] = len(counts)
+        stats["top_share"] = round(top_share, 4)
         if len(present) >= 10 and top_share >= self.treatment["quasi_constant_ratio"] and name not in keys:
             report.issues.append(self._issue("constant_column", table, name, f"top value covers {top_share:.1%} of the sample", top_share))
         if kind == "text":
+            stats["avg_length"] = round(sum(len(str(value)) for value in present) / len(present), 1)
             self._text_checks(table, name, present, counts, report, stats)
+        if kind == "date" or stats.get("parsed_as") == "date":
+            dates = [d for d in (_parse_date(value) for value in present) if d is not None]
+            if dates:
+                stats["date_min"], stats["date_max"] = min(dates).date().isoformat(), max(dates).date().isoformat()
         if kind == "numeric" or stats.get("parsed_as") == "numeric":
             numbers = [n for n in (_parse_number(v) for v in present) if n is not None]
             identifier = name in keys or name.lower() == "id" or name.lower().endswith("_id") or name.lower().startswith("id_")

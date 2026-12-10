@@ -9,6 +9,7 @@
     python scripts/synapse_data.py query    --source <id> --sql "SELECT ..." [--param chave=valor]
     python scripts/synapse_data.py discover --source <id>                 # catalogo + relacionamentos
     python scripts/synapse_data.py quality  --source <id> [--table <t>]   # QA de dados + relatorio
+    python scripts/synapse_data.py recommend --source <id> [--problem "..."]   # solucao mais simples que os dados sustentam
     python scripts/synapse_data.py extract  --source <id> --table <t> --dataset <nome>   # camada bruta
     python scripts/synapse_data.py clean    --dataset <nome>                # camada limpa
     python scripts/synapse_data.py curate   --dataset <nome> [--winsorize]  # camada pronta (treat_dataset)
@@ -89,10 +90,26 @@ def main() -> int:
         if name in {"lineage", "verify"}:
             command.add_argument("--layer", default="curated", choices=("raw", "clean", "curated"))
     sub.add_parser("datasets")
+    advice = sub.add_parser("recommend", help="simplest solution the data supports (config/solution_recommendation_policy.json)")
+    advice.add_argument("--source", required=True)
+    advice.add_argument("--problem", help="business problem in the user's words")
+    advice.add_argument("--universe", help="universe requested by the user, to compare")
     args = parser.parse_args()
     policy = load_policy(ROOT)
 
     try:
+        if args.command == "recommend":
+            from scripts.synapse_lib.recommendation import latest_report, load_policy as load_recommendation_policy, recommend, report_signals  # noqa: PLC0415
+
+            rec_policy = load_recommendation_policy(ROOT)
+            report_path = latest_report(ROOT, args.source)
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            signals = report_signals(report, rec_policy)
+            result = recommend(signals, rec_policy, args.problem, args.universe)
+            result["data_quality_report"] = report_path.relative_to(ROOT).as_posix()
+            result["signals"] = signals
+            _print(result)
+            return 0
         store = DatasetStore(ROOT)
         if args.command in {"clean", "curate", "datasets", "lineage", "verify"}:
             if args.command == "clean":
@@ -136,6 +153,12 @@ def main() -> int:
                 _print(connector.run_query(args.sql, _params(args.param)).as_dict())
             elif args.command == "extract":
                 _print(extract(connector, store, args.dataset, table=args.table, query_name=args.name, params=_params(args.param)))
+                operations = ROOT / "config" / "operations.json"
+                if operations.exists() and json.loads(operations.read_text(encoding="utf-8-sig")).get("on_load", True):
+                    # Fase 7: data QA runs on every load (config/operations_policy.json -> triggers.on_load)
+                    import subprocess  # noqa: PLC0415
+
+                    subprocess.run([sys.executable, str(ROOT / "scripts" / "synapse_ops.py"), "run", "--source", args.source, "--trigger", "on_load"], check=False)
             elif args.command == "discover":
                 _print(DataQualityProfiler(connector, ROOT).discover())
             elif args.command == "quality":
@@ -146,7 +169,7 @@ def main() -> int:
                 return 0 if report["summary"]["critical_issues"] == 0 else 1
         finally:
             connector.close()
-    except (ConnectorError, QueryRejected, DataLayerError) as error:
+    except (ConnectorError, QueryRejected, DataLayerError, ValueError) as error:
         _print({"ok": False, "error": str(error)})
         return 2
     return 0

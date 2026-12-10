@@ -11,6 +11,8 @@ from scripts.synapse_lib.data_quality.evaluation import evaluate_case as evaluat
 from scripts.synapse_lib.qa.ml_qa import run_ml_qa, synthetic_case
 from scripts.synapse_lib.data_layers.evaluation import run_scenario as run_data_layers_scenario
 from scripts.synapse_lib.analytics.evaluation import run_scenario as run_analytics_scenario
+from scripts.synapse_lib.recommendation.evaluation import run_scenario as run_recommendation_scenario
+from scripts.synapse_lib.operations.evaluation import run_scenario as run_operations_scenario
 from scripts.synapse_lib.knowledge_graph import InMemoryGraphStore, expand, link_entities, load_graph, shortest_path
 from scripts.synapse_lib.knowledge_strategy import QueryRouter
 from scripts.synapse_lib.schemas.evals import EvalCaseResult
@@ -261,6 +263,24 @@ class EvalService:
         ]
         metrics = self._aggregate_results(results)
         return self._response("data_layers", self._passed(results), metrics, {"required_pass_rate": 1.0}, results)
+
+    def run_operations_eval(self, cases_path: str = "evals/operations_cases.jsonl") -> dict[str, Any]:
+        """Monitor over a changing synthetic source: alerts, improvement-loop cases, value-free history, printed schedule."""
+        cases = self._load_jsonl(cases_path)
+        outcome = run_operations_scenario(self.root)
+        results = [
+            EvalCaseResult(id=str(case["id"]), passed=bool(outcome.get(case["check"])), checks={case["check"]: bool(outcome.get(case["check"]))})
+            for case in cases
+        ]
+        return self._response("operations", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
+
+    def run_recommendation_eval(self, cases_path: str = "evals/recommendation_cases.jsonl") -> dict[str, Any]:
+        """Synthetic sources through the real profiler; the advisor must pick the simplest supported universe."""
+        results = []
+        for case in self._load_jsonl(cases_path):
+            outcome = run_recommendation_scenario(case, self.root)
+            results.append(EvalCaseResult(id=str(case["id"]), passed=outcome["passed"], checks={"universe_and_status": outcome["passed"]}))
+        return self._response("recommendation", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
 
     def run_analytics_eval(self, cases_path: str = "evals/analytics_cases.jsonl") -> dict[str, Any]:
         """Templates on synthetic curated data: KPI reconciliation, chart consistency, design rules, dashboard and Power BI kit."""

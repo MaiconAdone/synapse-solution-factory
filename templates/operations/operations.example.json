@@ -1,0 +1,10 @@
+{
+  "schema": "synapse-operations.v1",
+  "instructions": "Copie para config/operations.json (python scripts/synapse_ops.py init). Fontes vem de config/data_sources.json; o monitor so le. Agendamento: python scripts/synapse_ops.py schedule mostra o comando, voce cria a tarefa.",
+  "sources": [],
+  "on_load": true,
+  "drift_pairs": [
+    {"name": "exemplo_drift", "reference": "dataset:<dataset_curado>", "current": "<arquivo_atual.csv>", "features": null, "enabled": false}
+  ],
+  "schedule": {"frequency": "DAILY", "time": "06:00"}
+}

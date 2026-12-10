@@ -65,6 +65,9 @@ def _connect_sqlserver(source: dict[str, Any], environ: dict[str, str], root: Pa
         "ApplicationIntent=ReadOnly",
         f"Encrypt={source.get('encrypt', 'yes')}",
     ]
+    if source.get("trust_server_certificate") is True:
+        # Only for local/test instances with a self-signed certificate; traffic stays encrypted.
+        parts.append("TrustServerCertificate=yes")
     parts += [f"UID={user}", f"PWD={password}"] if user else ["Trusted_Connection=yes"]
     connection = pyodbc.connect(";".join(parts), autocommit=False, timeout=timeout)
     connection.timeout = timeout

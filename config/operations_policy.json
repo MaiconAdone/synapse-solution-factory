@@ -1,0 +1,53 @@
+{
+  "schema": "synapse-operations-policy.v1",
+  "owner": "data-engineering",
+  "purpose": "Continuous operation of the data the solution depends on: data QA runs on every load, in CI/CD and on a schedule; each run is compared with the previous one, regressions raise alerts, serious alerts open quarantined cases in the improvement loop and drift pairs are checked. Read-only: monitoring never changes source data.",
+  "spec_path": "docs/specifications/operations.md",
+  "reference_implementation": {
+    "monitor": "scripts/synapse_lib/operations/monitor.py",
+    "schedule": "scripts/synapse_lib/operations/schedule.py",
+    "evaluation": "scripts/synapse_lib/operations/evaluation.py",
+    "cli": "scripts/synapse_ops.py",
+    "eval_cases": "evals/operations_cases.jsonl"
+  },
+  "project_file": "config/operations.json",
+  "project_template": "templates/operations/operations.example.json",
+  "triggers": {
+    "on_load": "python scripts/synapse_data.py extract ... runs the monitor for that source after the extraction (disable with \"on_load\": false in config/operations.json)",
+    "ci": "the data_quality gate stays in CI/CD; the operations gate (python scripts/run_evals.py operations) proves the monitor itself",
+    "scheduled": "python scripts/synapse_ops.py schedule prints the Windows Task Scheduler / cron command; the user creates the task"
+  },
+  "alert_rules": {
+    "new_issue_severities": ["critical", "high"],
+    "row_count_drop_ratio": 0.2,
+    "row_count_growth_ratio": 3.0,
+    "null_rate_increase": 0.1,
+    "readiness_drop": 0.1,
+    "first_run_alerts_only": ["critical"]
+  },
+  "alert_severity": {
+    "new_critical_issue": "critical",
+    "new_high_issue": "high",
+    "row_count_drop": "high",
+    "row_count_growth": "medium",
+    "null_rate_increase": "medium",
+    "readiness_drop": "high",
+    "table_missing": "critical",
+    "drift": "high",
+    "source_unreachable": "critical"
+  },
+  "improvement_loop": {
+    "capture_severities": ["critical", "high"],
+    "agent_id": "data-operations-monitor",
+    "rule": "serious alerts become quarantined review cases; a human turns them into eval cases or discards them"
+  },
+  "outputs": {
+    "dir": "artifacts/operations",
+    "history": "artifacts/operations/history.jsonl",
+    "alerts": "artifacts/operations/alerts.jsonl",
+    "status": "artifacts/operations/status.json"
+  },
+  "schedule_defaults": {"frequency": "DAILY", "time": "06:00", "task_prefix": "Synapse QA de dados"},
+  "exit_codes": {"ok": 0, "alerts_below_critical": 0, "critical_alert": 1},
+  "rule": "Monitoring is read-only and never fixes data by itself; alerts and retraining requests wait for a human."
+}

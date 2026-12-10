@@ -28,7 +28,9 @@
     "data_quality": "scripts/synapse_lib/data_quality/profiler.py",
     "qa": "scripts/synapse_lib/qa/workspace.py",
     "data_layers": "scripts/synapse_lib/data_layers/store.py",
-    "analytics": "scripts/synapse_lib/analytics/service.py"
+    "analytics": "scripts/synapse_lib/analytics/service.py",
+    "solution_recommendation": "scripts/synapse_lib/recommendation/advisor.py",
+    "data_operations": "scripts/synapse_lib/operations/monitor.py"
   },
   "harness_layers": {
     "coding_agent_harness": "How Claude Code and Codex operate this repository: instruction maps, permissions, hooks, validation commands and shared memory.",
@@ -300,6 +302,39 @@
         "evals/analytics_cases.jsonl"
       ],
       "applies_to": [
+        "analytics"
+      ]
+    },
+    {
+      "id": "solution_recommendation",
+      "goal": "The data quality profile drives the solution choice: readiness, volume, history, labels and free text decide the simplest universe the data supports, always confirmed by the user in chat.",
+      "evidence_all": [
+        "config/solution_recommendation_policy.json",
+        "scripts/synapse_lib/recommendation/advisor.py",
+        "evals/recommendation_cases.jsonl"
+      ],
+      "applies_to": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid",
+        "analytics"
+      ]
+    },
+    {
+      "id": "data_operations",
+      "goal": "Data QA runs on every load, in CI/CD and on a schedule; regressions raise alerts, serious alerts open improvement-loop cases and drift pairs are checked, read-only.",
+      "evidence_all": [
+        "config/operations_policy.json",
+        "scripts/synapse_lib/operations/monitor.py",
+        "scripts/synapse_ops.py",
+        "evals/operations_cases.jsonl"
+      ],
+      "applies_to": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid",
         "analytics"
       ]
     },

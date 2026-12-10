@@ -15,7 +15,7 @@ from scripts.synapse_lib.eval_service import EvalService  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Synapse evals locally without the web stack.")
-    parser.add_argument("mode", choices=("ml", "ai", "rag", "retrieval", "graph", "agent", "fine_tuning", "voice", "agentic_coding", "data_quality", "ml_qa", "data_layers", "analytics"))
+    parser.add_argument("mode", choices=("ml", "ai", "rag", "retrieval", "graph", "agent", "fine_tuning", "voice", "agentic_coding", "data_quality", "ml_qa", "data_layers", "analytics", "recommendation", "operations"))
     parser.add_argument("--cases-path")
     parser.add_argument("--model-id")
     parser.add_argument("--results", help="voice/agentic_coding: JSON with measured results of a real run")
@@ -40,6 +40,14 @@ def main() -> int:
         result = service.run_agent_eval(
             cases_path=args.cases_path or "evals/tool_workflow_cases.jsonl",
             runner=runner,
+        )
+    elif args.mode == "operations":
+        result = service.run_operations_eval(
+            cases_path=args.cases_path or "evals/operations_cases.jsonl",
+        )
+    elif args.mode == "recommendation":
+        result = service.run_recommendation_eval(
+            cases_path=args.cases_path or "evals/recommendation_cases.jsonl",
         )
     elif args.mode == "analytics":
         result = service.run_analytics_eval(
