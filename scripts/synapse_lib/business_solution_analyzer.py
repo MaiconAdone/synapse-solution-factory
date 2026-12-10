@@ -654,7 +654,7 @@ class BusinessSolutionAnalyzer:
         policy = self._load_optional_json("config/data_sources_policy.json")
         if not policy:
             return {"active": False, "reason": "config/data_sources_policy.json not found"}
-        signals = {"sql server": "sqlserver", "sqlserver": "sqlserver", "postgresql": "postgresql", "postgres": "postgresql", "oracle": "oracle", "mysql": "mysql"}
+        signals = {"sql server": "sqlserver", "sqlserver": "sqlserver", "postgresql": "postgresql", "postgres": "postgresql", "oracle": "oracle", "mysql": "mysql", "firebird": "firebird", "interbase": "firebird"}
         engines = sorted({engine for keyword, engine in signals.items() if self._keyword_matches(text, keyword)})
         return {
             "active": True,

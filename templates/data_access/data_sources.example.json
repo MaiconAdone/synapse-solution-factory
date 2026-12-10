@@ -45,6 +45,17 @@
       "user_env": "SITE_DB_USER",
       "password_env": "SITE_DB_PASSWORD",
       "allowed_tables": ["loja.pedidos"]
+    },
+    {
+      "id": "legado_firebird",
+      "engine": "firebird",
+      "host": "<servidor>",
+      "port": 3050,
+      "database": "<caminho ou alias do banco .fdb>",
+      "charset": "UTF8",
+      "user_env": "LEGADO_DB_USER",
+      "password_env": "LEGADO_DB_PASSWORD",
+      "allowed_tables": ["CLIENTES"]
     }
   ]
 }

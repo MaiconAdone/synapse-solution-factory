@@ -10,7 +10,8 @@ solutions (analysis, ML, chatbots, agents). Access is **read-only**: there is no
 write operation anywhere in the connectors.
 
 Supported engines: SQL Server (`pyodbc`), PostgreSQL (`psycopg`), Oracle
-(`oracledb`) and MySQL (`PyMySQL`). SQLite (standard library) serves local files
+(`oracledb`), MySQL (`PyMySQL`) and Firebird (`firebird-driver`, read-only
+transactions by TPB; tables have no schema, so allowlist plain names). SQLite (standard library) serves local files
 and tests. Drivers are installed only in the projects that use them
 (`python scripts/synapse_data.py engines` shows the install command).
 

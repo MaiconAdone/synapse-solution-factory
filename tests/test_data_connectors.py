@@ -93,7 +93,7 @@ def test_postgres_casts_are_not_parameters():
 def test_template_sources_are_valid_and_credentials_cannot_be_inline():
     template = json.loads((ROOT / "templates/data_access/data_sources.example.json").read_text(encoding="utf-8-sig"))
     assert validate_sources(template, POLICY) == []
-    assert {source["engine"] for source in template["sources"]} == {"sqlserver", "postgresql", "oracle", "mysql"}
+    assert {source["engine"] for source in template["sources"]} == {"sqlserver", "postgresql", "oracle", "mysql", "firebird"}
     leaked = {"sources": [{"id": "x", "engine": "mysql", "password": "123", "allowed_tables": ["a"]}]}
     assert any("environment variables" in problem for problem in validate_sources(leaked, POLICY))
     bad_query = {"sources": [{"id": "y", "engine": "postgresql", "allowed_tables": ["a"], "named_queries": {"q": "DELETE FROM a"}}]}
@@ -236,6 +236,32 @@ def test_server_engines_connect_read_only_with_env_credentials(fake_drivers, tmp
         ENGINES["postgresql"].connect({**base, "engine": "postgresql"}, {"U": "x"}, tmp_path, 30)
 
 
+def test_firebird_connects_with_read_only_transactions(monkeypatch, tmp_path):
+    calls = {}
+
+    class Connection:
+        default_tpb = None
+        main_transaction = types.SimpleNamespace(default_tpb=None)
+
+    def connect(database, **kwargs):
+        calls.update(database=database, **kwargs)
+        return Connection()
+
+    driver = types.ModuleType("firebird.driver")
+    driver.connect = connect
+    driver.tpb = lambda isolation, access_mode: ("tpb", isolation, access_mode)
+    driver.Isolation = types.SimpleNamespace(READ_COMMITTED_RECORD_VERSION="rc")
+    driver.TraAccessMode = types.SimpleNamespace(READ="read")
+    monkeypatch.setitem(sys.modules, "firebird", types.ModuleType("firebird"))
+    monkeypatch.setitem(sys.modules, "firebird.driver", driver)
+    source = {"engine": "firebird", "host": "localhost", "database": "D:/bases/sat.fdb", "user_env": "U", "password_env": "P"}
+    connection = ENGINES["firebird"].connect(source, {"U": "leitor", "P": "segredo"}, tmp_path, 30)
+    assert calls["database"] == "localhost/3050:D:/bases/sat.fdb" and calls["user"] == "leitor"
+    assert connection.default_tpb == ("tpb", "rc", "read") == connection.main_transaction.default_tpb
+    assert ENGINES["firebird"].quote_table("main.CLIENTES") == '"CLIENTES"'
+    assert ENGINES["firebird"].sample_sql('"CLIENTES"', 5) == 'SELECT FIRST 5 * FROM "CLIENTES"'
+
+
 def test_missing_driver_explains_how_to_install(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "oracledb", None)
     with pytest.raises(ConnectorError, match="pip install oracledb"):
@@ -263,7 +289,7 @@ def test_agent_tools_are_registered_read_only_and_dry_run_never_connects():
 
 def test_cli_engines_and_validate():
     engines = subprocess.run([sys.executable, "scripts/synapse_data.py", "engines"], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
-    assert engines.returncode == 0 and set(json.loads(engines.stdout)) == {"sqlserver", "postgresql", "oracle", "mysql", "sqlite"}
+    assert engines.returncode == 0 and set(json.loads(engines.stdout)) == {"sqlserver", "postgresql", "oracle", "mysql", "firebird", "sqlite"}
     validate = subprocess.run([sys.executable, "scripts/synapse_data.py", "validate"], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
     assert validate.returncode == 1 and "data_sources.example.json" in validate.stdout
 

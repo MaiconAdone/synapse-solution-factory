@@ -96,7 +96,7 @@
     "sources_file": "config/data_sources.json",
     "connectors": "scripts/synapse_lib/connectors/connector.py",
     "cli": "scripts/synapse_data.py",
-    "engines": ["sqlserver", "postgresql", "oracle", "mysql"],
+    "engines": ["sqlserver", "postgresql", "oracle", "mysql", "firebird"],
     "quality_policy_file": "config/data_quality_policy.json",
     "quality_profiler": "scripts/synapse_lib/data_quality/profiler.py",
     "quality_eval_command": "python scripts/run_evals.py data_quality",

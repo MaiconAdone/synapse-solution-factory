@@ -48,6 +48,13 @@ def _print(payload) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
 
 
+def _installed(module: str) -> bool:
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ModuleNotFoundError:
+        return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse read-only data access.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -103,7 +110,7 @@ def main() -> int:
             return 0
         if args.command == "engines":
             _print({
-                name: {"driver": spec["driver_module"], "installed": importlib.util.find_spec(spec["driver_module"]) is not None, "install": spec["pip"]}
+                name: {"driver": spec["driver_module"], "installed": _installed(spec["driver_module"]), "install": spec["pip"]}
                 for name, spec in policy["engines"].items()
             })
             return 0

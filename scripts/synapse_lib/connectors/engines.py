@@ -46,9 +46,11 @@ class Engine:
     sample_sql: Callable[[str, int], str]
     tables_sql: str
     columns_sql: str
+    has_schemas: bool = True
 
     def quote_table(self, table: str) -> str:
-        return ".".join(self.quote(part) for part in table.split("."))
+        parts = table.split(".") if self.has_schemas else [table.split(".")[-1]]
+        return ".".join(self.quote(part) for part in parts)
 
 
 # --- connections ----------------------------------------------------------------------
@@ -97,6 +99,19 @@ def _connect_mysql(source: dict[str, Any], environ: dict[str, str], root: Path, 
     )
 
 
+def _connect_firebird(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
+    driver = _import("firebird.driver", "firebird-driver")
+    user, password = _credentials(source, environ)
+    database = f"{source['host']}/{source.get('port', 3050)}:{source['database']}"
+    connection = driver.connect(database, user=user, password=password, charset=source.get("charset", "UTF8"))
+    # Every transaction is opened read-only by the server (TPB access mode READ).
+    read_only = driver.tpb(driver.Isolation.READ_COMMITTED_RECORD_VERSION, access_mode=driver.TraAccessMode.READ)
+    connection.default_tpb = read_only
+    if getattr(connection, "main_transaction", None) is not None:
+        connection.main_transaction.default_tpb = read_only
+    return connection
+
+
 def _connect_sqlite(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
     import sqlite3  # noqa: PLC0415
 
@@ -143,6 +158,17 @@ ENGINES: dict[str, Engine] = {
         "SELECT table_schema, table_name, table_type FROM information_schema.tables "
         "WHERE table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')",
         INFO_SCHEMA_COLUMNS,
+    ),
+    "firebird": Engine(
+        "firebird", "qmark", lambda name: f'"{name}"', _connect_firebird, (), (),
+        lambda table, n: f"SELECT FIRST {int(n)} * FROM {table}",
+        "SELECT 'main', TRIM(RDB$RELATION_NAME), CASE WHEN RDB$VIEW_BLR IS NULL THEN 'TABLE' ELSE 'VIEW' END "
+        "FROM RDB$RELATIONS WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0",
+        "SELECT TRIM(rf.RDB$FIELD_NAME), TRIM(t.RDB$TYPE_NAME), CASE WHEN rf.RDB$NULL_FLAG = 1 THEN 'NO' ELSE 'YES' END "
+        "FROM RDB$RELATION_FIELDS rf JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE "
+        "LEFT JOIN RDB$TYPES t ON t.RDB$FIELD_NAME = 'RDB$FIELD_TYPE' AND t.RDB$TYPE = f.RDB$FIELD_TYPE "
+        "WHERE rf.RDB$RELATION_NAME = :table ORDER BY rf.RDB$FIELD_POSITION",
+        has_schemas=False,
     ),
     "sqlite": Engine(
         "sqlite", "qmark", lambda name: f'"{name}"', _connect_sqlite, (), (),
