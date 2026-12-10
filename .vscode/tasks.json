@@ -14,7 +14,8 @@
         "ML",
         "IA",
         "ML + IA (Hibrido)",
-        "Chatbolt"
+        "Chatbolt",
+        "Analise e Visualizacao"
       ],
       "default": "ML + IA (Hibrido)"
     },

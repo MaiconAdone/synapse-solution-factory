@@ -10,11 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.synapse_lib.harness_service import HarnessAuditor  # noqa: E402
+from scripts.synapse_lib.universes import universe_ids  # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit harness engineering readiness for this project.")
-    parser.add_argument("--universe", choices=("ml", "ia", "chatbolt", "hybrid"))
+    parser.add_argument("--universe", choices=sorted(universe_ids(ROOT)))
     args = parser.parse_args()
 
     report = HarnessAuditor(root=ROOT).audit(args.universe)

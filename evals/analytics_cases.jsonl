@@ -1,0 +1,11 @@
+{"id": "an-001", "check": "kpis_reconcile_with_sql", "tags": ["analytics"]}
+{"id": "an-002", "check": "kpis_match_independent_arithmetic", "tags": ["analytics"]}
+{"id": "an-003", "check": "filters_are_applied", "tags": ["analytics"]}
+{"id": "an-004", "check": "chart_matches_kpi", "tags": ["analytics"]}
+{"id": "an-005", "check": "line_chart_keeps_natural_order", "tags": ["analytics"]}
+{"id": "an-006", "check": "templates_follow_design_rules", "tags": ["analytics"]}
+{"id": "an-007", "check": "bad_charts_are_flagged", "tags": ["analytics"]}
+{"id": "an-008", "check": "dashboard_is_self_contained", "tags": ["analytics"]}
+{"id": "an-009", "check": "powerbi_kit_is_complete", "tags": ["analytics"]}
+{"id": "an-010", "check": "stale_data_is_flagged", "tags": ["analytics"]}
+{"id": "an-011", "check": "brazilian_formats", "tags": ["analytics"]}

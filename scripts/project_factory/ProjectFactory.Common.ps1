@@ -36,6 +36,7 @@ function Resolve-ProjectUniverse {
                 ai_enabled = [bool]$Universe.capabilities.ai
                 rag_enabled = [bool]$Universe.capabilities.rag
                 data_treatment_enabled = [bool]$Universe.capabilities.data_treatment
+                analytics_enabled = [bool]$Universe.capabilities.analytics
                 description = $Universe.description
             }
         }

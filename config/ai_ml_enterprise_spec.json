@@ -50,7 +50,9 @@
     "Effective Conversational AI - Freed, Jacobs and Rozsa (as recorded in voice_agentic_coding.md)",
     "Exploratory Data Analysis - John W. Tukey",
     "Practical Statistics for Data Scientists - Peter Bruce, Andrew Bruce and Peter Gedeck",
-    "Python for Data Analysis - Wes McKinney"
+    "Python for Data Analysis - Wes McKinney",
+    "Fundamentals of Data Visualization - Claus O. Wilke",
+    "Storytelling with Data - Cole Nussbaumer Knaflic"
   ],
   "ai_architecture": {
     "capabilities": [

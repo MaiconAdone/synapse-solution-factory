@@ -368,7 +368,7 @@ def test_codex_data_treatment_dialog_is_available_in_vscode_tasks():
     )
     project_type_input = next(item for item in tasks["inputs"] if item["id"] == "projectType")
     assert project_type_input["type"] == "pickString"
-    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt"]
+    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt", "Analise e Visualizacao"]
     assert "tratamento de dados" in factory_task["detail"]
     assert "Codex: Tratar dados" in labels
     assert "AI Factory: Anexar foto ou arquivo ao projeto" in labels
@@ -409,7 +409,7 @@ def test_vscode_factory_task_enables_complete_bundle_for_every_universe():
     project_type_input = next(item for item in tasks["inputs"] if item["id"] == "projectType")
     script = _read_factory_sources(root)
 
-    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt"]
+    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt", "Analise e Visualizacao"]
     assert "-ActiveAgentLimit" not in factory_task["args"]
     registry = json.loads((root / "config" / "universes.json").read_text(encoding="utf-8-sig"))
     assert all(item["capabilities"]["data_treatment"] is True for item in registry["universes"])
@@ -933,6 +933,11 @@ def test_diagnose_project_script_validates_generated_ia_project(tmp_path):
             "generated_chatbolt_project",
             {"ml": False, "ai": True, "rag": True, "data_treatment": True},
         ),
+        (
+            "Analise e Visualizacao",
+            "generated_analytics_project",
+            {"ml": False, "ai": False, "rag": False, "data_treatment": True},
+        ),
     ],
 )
 
@@ -1036,7 +1041,7 @@ def test_generated_solution_project_matches_selected_universe(
     assert "Canais autorizados para conteudo solicitado pelo usuario" in generated_agents
     assert "Canais autorizados para conteudo solicitado pelo usuario" in generated_claude
     analysis = json.loads((project / "config" / "business_solution_analysis.json").read_text(encoding="utf-8-sig"))
-    assert analysis["requested_universe"] in {"ml", "ia", "chatbolt", "hybrid"}
+    assert analysis["requested_universe"] in {"ml", "ia", "chatbolt", "hybrid", "analytics"}
     assert analysis["architecture_decision"]
     assert "tests/test_project_contract.py" in analysis["test_strategy"]
     settings = json.loads((project / ".vscode" / "settings.json").read_text(encoding="utf-8-sig"))

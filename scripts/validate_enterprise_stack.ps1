@@ -37,6 +37,12 @@ Require-Path "config\data_layers_policy.json"
 Require-Path "scripts\synapse_lib\data_layers\store.py"
 Require-Path "evals\data_layers_cases.jsonl"
 Require-Path "docs\specifications\data_layers.md"
+Require-Path "config\analytics_policy.json"
+Require-Path "scripts\synapse_lib\analytics\service.py"
+Require-Path "scripts\synapse_analytics.py"
+Require-Path "templates\analytics\kpis.example.json"
+Require-Path "evals\analytics_cases.jsonl"
+Require-Path "docs\specifications\analytics.md"
 Require-Path "datasets\README.md"
 Require-Path "config\context_policy.json"
 Require-Path "config\roles.json"
@@ -225,6 +231,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py data_layers | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de camadas de dados (evals/data_layers_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py analytics | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de analise e visualizacao (evals/analytics_cases.jsonl) nao passou")
 }
 
 python scripts\synapse_ci.py plan | Out-Null

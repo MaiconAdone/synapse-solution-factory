@@ -1,0 +1,110 @@
+"""Local HTML dashboard: self-contained (inline CSS and SVG, no scripts, no CDN),
+light/dark aware, accessible (each chart has an aria-label summary) and following
+the design rules: takeaway titles, bars from zero, sorted bars, one accent color,
+direct value labels. Every number shows the curated dataset version behind it.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from html import escape
+from typing import Any
+
+from scripts.synapse_lib.analytics.kpis import format_value
+
+
+def _bar_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str], horizontal: bool) -> str:
+    if not series:
+        return "<p class='empty'>Sem dados</p>"
+    peak = max(value for _, value in series) or 1.0
+    width, row_h, label_w = 520, 36, 110
+    if horizontal:
+        height = row_h * len(series) + 10
+        parts = []
+        for index, (label, value) in enumerate(series):
+            y = 5 + index * row_h
+            bar = (width - label_w - 120) * value / peak
+            color = style["accent"] if index == 0 else style["neutral"]
+            parts.append(
+                f"<text x='{label_w - 8}' y='{y + 22}' text-anchor='end' class='axis'>{escape(label)}</text>"
+                f"<rect x='{label_w}' y='{y + 4}' width='{bar:.1f}' height='{row_h - 10}' fill='{color}' rx='2'/>"
+                f"<text x='{label_w + bar + 6:.1f}' y='{y + 22}' class='value'>{escape(format_value(value, unit))}</text>"
+            )
+        return f"<svg viewBox='0 0 {width} {height}' width='100%'>{''.join(parts)}</svg>"
+    height, base, col_w = 280, 236, max(12, (width - 40) // max(1, len(series)) - 10)
+    parts = []
+    for index, (label, value) in enumerate(series):
+        x = 20 + index * (col_w + 10)
+        h = (base - 30) * value / peak
+        color = style["accent"] if index == 0 else style["neutral"]
+        parts.append(
+            f"<rect x='{x}' y='{base - h:.1f}' width='{col_w}' height='{h:.1f}' fill='{color}' rx='2'/>"
+            f"<text x='{x + col_w / 2:.1f}' y='{base - h - 6:.1f}' text-anchor='middle' class='value'>{escape(format_value(value, unit))}</text>"
+            f"<text x='{x + col_w / 2:.1f}' y='{base + 16}' text-anchor='middle' class='axis'>{escape(label)}</text>"
+        )
+    return f"<svg viewBox='0 0 {width} {height}' width='100%'>{''.join(parts)}</svg>"
+
+
+def _line_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str]) -> str:
+    if not series:
+        return "<p class='empty'>Sem dados</p>"
+    width, height, pad = 520, 260, 44
+    low, high = min(v for _, v in series), max(v for _, v in series)
+    span = (high - low) or 1.0
+    step = (width - 2 * pad) / max(1, len(series) - 1)
+    points = [(pad + i * step, height - pad - (value - low) / span * (height - 2 * pad)) for i, (_, value) in enumerate(series)]
+    path = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+    last_x, last_y = points[-1]
+    labels = "".join(f"<text x='{x:.1f}' y='{height - 12}' text-anchor='middle' class='axis'>{escape(label)}</text>" for (x, _), (label, _) in zip(points, series))
+    return (
+        f"<svg viewBox='0 0 {width} {height}' width='100%'><polyline points='{path}' fill='none' stroke='{style['accent']}' stroke-width='3'/>"
+        f"<circle cx='{last_x:.1f}' cy='{last_y:.1f}' r='4' fill='{style['accent']}'/>"
+        f"<text x='{last_x - 6:.1f}' y='{last_y - 10:.1f}' text-anchor='end' class='value'>{escape(format_value(series[-1][1], unit))}</text>{labels}</svg>"
+    )
+
+
+def render_dashboard(spec: dict[str, Any], kpis: list[dict[str, Any]], charts: list[dict[str, Any]], style: dict[str, str], issues: list[dict[str, str]]) -> str:
+    tiles = "".join(
+        f"<div class='tile'><div class='label'>{escape(k['title'])}</div><div class='kpi'>{escape(format_value(k['value'], k['format']))}</div>"
+        f"<div class='meta'>{'validado na fonte' if k['reconciled'] else 'NAO reconciliado'} - {escape(k['dataset'])}@{escape(k['version'])}</div></div>"
+        for k in kpis
+    )
+    blocks = []
+    for chart in charts:
+        unit = chart["spec"].get("unit", "number")
+        kind = chart["spec"]["type"]
+        svg = _line_chart(chart["series"], unit, style) if kind == "line" else _bar_chart(chart["series"], unit, style, horizontal=kind == "bar")
+        summary = "; ".join(f"{label}: {format_value(value, unit)}" for label, value in chart["series"][:12])
+        blocks.append(
+            f"<section class='chart'><h2>{escape(chart['spec']['title'])}</h2>"
+            f"<div role='img' aria-label='{escape(summary, quote=True)}'>{svg}</div>"
+            f"<p class='meta'>Fonte: {escape(chart['dataset'])}@{escape(chart['version'])}</p></section>"
+        )
+    warnings = "".join(f"<li>{escape(item['chart'])}: {escape(item['code'])} - {escape(item['detail'])}</li>" for item in issues)
+    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return f"""<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(spec.get('title', 'Dashboard'))}</title>
+<style>
+:root {{ --bg: {style['background']}; --text: {style['text']}; --muted: {style['muted']}; }}
+@media (prefers-color-scheme: dark) {{ :root {{ --bg: {style['dark_background']}; --text: {style['dark_text']}; --muted: #94a3b8; }} }}
+body {{ margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text); font-family: {style['font']}; }}
+main {{ max-width: 1100px; margin: 0 auto; }}
+h1 {{ font-size: 1.6rem; margin: 0 0 4px; }} h2 {{ font-size: 1.05rem; margin: 0 0 8px; }}
+.subtitle, .meta, .axis {{ color: var(--muted); fill: var(--muted); font-size: 0.8rem; }}
+.value {{ fill: var(--text); font-size: 0.8rem; font-weight: 600; }}
+svg .axis, svg .value {{ font-size: 16px; }}
+.tiles {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 20px 0; }}
+.tile, .chart {{ border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); border-radius: 8px; padding: 14px; }}
+.kpi {{ font-size: 1.7rem; font-weight: 700; margin: 4px 0; }} .label {{ color: var(--muted); font-size: 0.85rem; }}
+.charts {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }}
+.warnings {{ color: #b45309; font-size: 0.85rem; }}
+</style></head>
+<body><main>
+<h1>{escape(spec.get('title', 'Dashboard'))}</h1><p class="subtitle">{escape(spec.get('subtitle', ''))}</p>
+<div class="tiles">{tiles}</div>
+<div class="charts">{''.join(blocks)}</div>
+{f'<ul class="warnings">{warnings}</ul>' if warnings else ''}
+<p class="meta">Gerado em {generated} a partir de datasets/curated (somente leitura). Sem dados pessoais: colunas sensiveis chegam mascaradas.</p>
+</main></body></html>
+"""

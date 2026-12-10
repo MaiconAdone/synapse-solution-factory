@@ -541,6 +541,19 @@ python .\scripts\synapse_data.py curate --dataset vendas
 python .\scripts\synapse_data.py lineage --dataset vendas
 ```
 
+**Analise e Visualizacao** (universo `analytics`, `config/analytics_policy.json`,
+`docs/specifications/analytics.md`): KPIs sobre a camada curada, cada um
+reconciliado com SQL; graficos validados por regras de visualizacao (Wilke e
+Knaflic); dashboard HTML local que abre sem internet e kit Power BI com medidas
+DAX e valores esperados para conferir o relatorio.
+
+```powershell
+python .\scripts\synapse_analytics.py init
+python .\scripts\synapse_analytics.py validate
+python .\scripts\synapse_analytics.py dashboard
+python .\scripts\synapse_analytics.py powerbi
+```
+
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,
 `db_describe_table`, `db_sample_rows`, `db_run_named_query`) pelo gateway MCP.
 

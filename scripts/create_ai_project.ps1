@@ -428,6 +428,7 @@ function Create-AssistantInheritanceArtifacts {
 - Se faltar objetivo, problema de negocio, universo, metrica de sucesso, dados/fontes ou nivel de risco, pergunte ao usuario antes de implementar. Nao invente essas informacoes.
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
+- Analise e visualizacao (``config/analytics_policy.json``): KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI por ``python scripts/synapse_analytics.py``; titulos com a mensagem, barras a partir de zero.
 - QA (``config/qa_policy.json``): plano e criterios de aceite em ``qa/qa_plan.md`` (confirme no chat: ``python scripts/synapse_qa.py plan --approve --approver <nome>``), defeitos e UAT por ``python scripts/synapse_qa.py``; prod exige zero defeito critico e UAT quando o risco pedir.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``; organize em camadas bruto/limpo/pronto em ``datasets/`` (``extract``, ``clean``, ``curate``).
 - Com RAG, siga ``config/rag_scalability_policy.json`` e pergunte ao usuario as decisoes de escala antes de escolher o vector database; RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json`` (grafo so com sinais de relacionamento e decisoes de ontologia confirmadas); fine-tuning so com ``config/fine_tuning_policy.json`` (baseline medido, dataset curado e aprovacao humana).
@@ -462,6 +463,7 @@ Este e um projeto de solucao criado pelo Synapse no universo ``$($ProjectUnivers
 - Se faltar contexto essencial, pergunte ao usuario no chat antes de implementar.
 - Todo agente segue ``config/harness_engineering_policy.json``; audite com ``python scripts/audit_harness.py``.
 - CI/CD local (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline``; prod so com ``--approver``; rollback e drift pelo mesmo CLI; hook pre-push instalado.
+- Analise: ``python scripts/synapse_analytics.py`` (KPIs reconciliados, dashboard HTML local, kit Power BI).
 - QA: plano em ``qa/qa_plan.md`` (``python scripts/synapse_qa.py``), defeitos, UAT e rastreabilidade; lint (ruff), tipos (mypy) e cobertura no CI.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``, ``python scripts/synapse_data.py``); credenciais so por variavel de ambiente; nunca escreva no banco.
 - Com RAG, siga ``config/rag_scalability_policy.json`` (decisoes de escala perguntadas ao usuario, busca hibrida, indices versionados); RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json``; fine-tuning so com ``config/fine_tuning_policy.json`` e aprovacao humana.
@@ -1522,8 +1524,8 @@ def test_repeated_trials_separate_capability_from_reliability():
 
 def test_runtime_guard_and_agent_eval_gate_for_runtime_agents():
     universe = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["universe"]
-    if universe == "ml":
-        return  # the ML universe ships models, not runtime agents
+    if universe not in {"ia", "chatbolt", "hybrid"}:
+        return  # ML and analytics universes ship models or dashboards, not runtime agents
     from scripts.synapse_lib.agent_harness import AgentRunGuard, run_agent_eval
 
     guard = AgentRunGuard.from_policy("contract-check", root=ROOT, allowed_tools={"hybrid_retrieve"})
@@ -1539,7 +1541,7 @@ def test_runtime_guard_and_agent_eval_gate_for_runtime_agents():
 
 def test_mcp_gateway_routes_tools_through_the_runtime_guard():
     universe = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["universe"]
-    if universe == "ml":
+    if universe not in {"ia", "chatbolt", "hybrid"}:
         return
     from scripts.synapse_lib.agent_harness import AgentRunGuard
     from scripts.synapse_lib.mcp_gateway import ToolGateway
@@ -1941,6 +1943,35 @@ def test_chatbot_eval_cases_cover_safety_and_context():
         Write-TextFile (Join-Path $Destino "tests\test_chatbot_contract.py") $ChatbotContractTest
     }
 
+    if ($ProjectUniverse.analytics_enabled) {
+        $AnalyticsContractTest = @'
+from pathlib import Path
+import json
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def test_analytics_project_starts_from_valid_kpis_and_dashboard():
+    from scripts.synapse_lib.analytics import AnalyticsProject, load_policy
+
+    policy = load_policy(ROOT)
+    kpis = json.loads((ROOT / policy["project_files"]["kpis"]).read_text(encoding="utf-8-sig"))
+    dashboard = json.loads((ROOT / policy["project_files"]["dashboard"]).read_text(encoding="utf-8-sig"))
+    assert AnalyticsProject(ROOT, policy, kpis, dashboard).validate_specs() == []
+
+
+def test_kpis_reconcile_and_charts_follow_the_design_rules():
+    from scripts.synapse_lib.analytics.evaluation import run_scenario
+
+    outcome = run_scenario(ROOT)
+    assert all(outcome.values()), [name for name, ok in outcome.items() if not ok]
+'@
+        Write-TextFile (Join-Path $Destino "tests\test_analytics_contract.py") $AnalyticsContractTest
+    }
+
     $RuntimePath = Join-Path $Destino "config\runtime_manifest.json"
     if (Test-Path $RuntimePath) {
         $Runtime = Get-Content $RuntimePath -Raw | ConvertFrom-Json
@@ -1956,7 +1987,8 @@ def test_chatbot_eval_cases_cover_safety_and_context():
             "tests/test_business_transformation_contract.py",
             $(if ($ProjectUniverse.ml_enabled) { "tests/test_ml_contract.py" }),
             $(if ($ProjectUniverse.ai_enabled) { "tests/test_ai_contract.py" }),
-            $(if ($ProjectUniverse.universe -eq "chatbolt") { "tests/test_chatbot_contract.py" })
+            $(if ($ProjectUniverse.universe -eq "chatbolt") { "tests/test_chatbot_contract.py" }),
+            $(if ($ProjectUniverse.analytics_enabled) { "tests/test_analytics_contract.py" })
         ) | Where-Object { $_ }) {
             if ($RelativePath -notin $RequiredPaths) {
                 $RequiredPaths += $RelativePath
@@ -2739,6 +2771,18 @@ function Run-ProjectValidation {
         ".vscode\extensions.json"
         ".vscode\tasks.json"
     )
+    if ($ProjectUniverse.analytics_enabled) {
+        $RequiredPaths += @(
+            "config\analytics_policy.json",
+            "scripts\synapse_analytics.py",
+            "scripts\synapse_lib\analytics\service.py",
+            "templates\analytics\kpis.example.json",
+            "analytics\kpis.json",
+            "analytics\dashboard.json",
+            "evals\analytics_cases.jsonl",
+            "tests\test_analytics_contract.py"
+        )
+    }
     if ($ProjectUniverse.ml_enabled) {
         $RequiredPaths += @(
             "config\ml_foundations_policy.json",
@@ -2797,6 +2841,36 @@ function Run-ProjectValidation {
 
 function Configure-SolutionVsCodeTasks {
     $TasksPath = Join-Path $Destino ".vscode\tasks.json"
+    $AnalyticsTask = ""
+    if ($ProjectUniverse.analytics_enabled) {
+        $AnalyticsTask = @"
+,
+    {
+      "label": "Analise: gerar dashboard HTML local",
+      "detail": "Calcula os KPIs da camada curada (reconciliados com SQL), aplica as regras de visualizacao e gera artifacts/analytics/dashboard.html.",
+      "type": "shell",
+      "command": "python",
+      "args": [
+        "scripts/synapse_analytics.py",
+        "dashboard"
+      ],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Analise: exportar kit Power BI",
+      "detail": "Gera artifacts/analytics/powerbi com dados curados, modelo, medidas DAX e valores esperados para reconciliar o relatorio.",
+      "type": "shell",
+      "command": "python",
+      "args": [
+        "scripts/synapse_analytics.py",
+        "powerbi"
+      ],
+      "group": "build",
+      "problemMatcher": []
+    }
+"@
+    }
     $RagTask = ""
     if ($ProjectUniverse.rag_enabled) {
         $RagTask = @"
@@ -2914,7 +2988,7 @@ function Configure-SolutionVsCodeTasks {
       ],
       "group": "build",
       "problemMatcher": []
-    }$RagTask
+    }$RagTask$AnalyticsTask
   ]
 }
 "@
@@ -2952,6 +3026,21 @@ function Initialize-ProjectCicd {
     catch {
         Write-Host "Aviso: falha ao instalar o hook pre-push. $($_.Exception.Message)" -ForegroundColor Yellow
     }
+}
+
+function Initialize-ProjectAnalytics {
+    if (!$ProjectUniverse.analytics_enabled) {
+        return
+    }
+    $AnalyticsDir = Join-Path $Destino "analytics"
+    New-Item -ItemType Directory -Force -Path $AnalyticsDir | Out-Null
+    foreach ($Name in @("kpis", "dashboard")) {
+        $Target = Join-Path $AnalyticsDir "$Name.json"
+        if (!(Test-Path $Target)) {
+            Copy-Item -LiteralPath (Join-Path $Destino "templates\analytics\$Name.example.json") -Destination $Target
+        }
+    }
+    Write-Host "Universo de Analise: ajuste analytics/kpis.json e analytics/dashboard.json e confirme KPIs e metas no chat." -ForegroundColor Green
 }
 
 function Initialize-ProjectQa {
@@ -3061,6 +3150,7 @@ try {
     Finalize-SynapseSolutionProject
     Align-UniverseArtifacts
     Configure-SolutionVsCodeTasks
+    Initialize-ProjectAnalytics
     Run-ProjectValidation
     Initialize-ProjectCicd
     Initialize-ProjectQa

@@ -41,11 +41,13 @@ function Read-ProjectUniverse {
     Write-Host "2. IA"
     Write-Host "3. ML + IA (Hibrido)"
     Write-Host "4. Chatbolt"
+    Write-Host "5. Analise e Visualizacao"
     $Escolha = Read-Host "Escolha o universo [3]"
     switch ($Escolha) {
         "1" { return "ML" }
         "2" { return "IA" }
         "4" { return "Chatbolt" }
+        "5" { return "Analise e Visualizacao" }
         default { return "ML + IA (Hibrido)" }
     }
 }

@@ -12,6 +12,7 @@ from scripts.synapse_lib import universes as universe_registry
 
 AI_UNIVERSES = universe_registry.ids_with("ai")
 ML_UNIVERSES = universe_registry.ids_with("ml")
+ANALYTICS_UNIVERSES = universe_registry.ids_with("analytics")
 AI_TEMPLATE_PREFIXES = ("templates/rag/", "templates/fine_tuning/", "templates/knowledge_graph/", "templates/mcp/", "templates/agents/")
 
 
@@ -53,6 +54,7 @@ class BusinessSolutionAnalyzer:
                 ]
             )
         )
+        self._last_text = text
         ml_match = self._best_match(text, self.catalog["ml_archetypes"])
         ai_match = self._ai_archetype_match(text)
         domain_match = self._best_match(text, self.catalog["domains"])
@@ -107,6 +109,7 @@ class BusinessSolutionAnalyzer:
             "cicd": self._cicd(effective),
             "data_access": self._data_access(text),
             "qa": self._qa(effective, risk_level),
+            "analytics": self._analytics(effective, text),
             "solution_agents": self._solution_agents(effective, stack),
             "business_transformation": self._business_transformation(text),
             "architecture_decision": self._architecture_decision(effective, stack),
@@ -230,6 +233,12 @@ class BusinessSolutionAnalyzer:
                 f"- Engines mentioned: {', '.join(analysis.get('data_access', {}).get('engines_mentioned', [])) or 'none'}",
                 f"- Pending user decisions: {', '.join(analysis.get('data_access', {}).get('pending_user_decisions', [])) or 'none'}",
                 "",
+                "## Analytics",
+                "",
+                f"- Active: {analysis.get('analytics', {}).get('active', False)}",
+                f"- Archetype: {analysis.get('analytics', {}).get('archetype', 'n/a')}",
+                f"- Pending user decisions: {', '.join(analysis.get('analytics', {}).get('pending_user_decisions', [])) or 'none'}",
+                "",
                 "## QA",
                 "",
                 f"- Risk: {analysis.get('qa', {}).get('risk_level', 'n/a')}",
@@ -343,7 +352,9 @@ class BusinessSolutionAnalyzer:
         if requested == "hybrid":
             return "hybrid"
         if requested in universe_registry.universe_ids(self.root) and max(ml_score, ai_score) == 0:
-            return requested
+            # Strong analysis/visualization signals with no ML/AI need point to the simplest solution.
+            analytics = self._best_match(self._last_text, self.catalog.get("analytics_archetypes", []))
+            return "analytics" if requested not in ANALYTICS_UNIVERSES and analytics["score"] >= 2 else requested
         if ml_score > 0 and ai_score > 0:
             return "hybrid"
         if ml_score > ai_score:
@@ -354,6 +365,8 @@ class BusinessSolutionAnalyzer:
 
     def _solution_stack(self, universe: str, ml_match: dict[str, Any], ai_match: dict[str, Any]) -> list[str]:
         stack = ["data_treatment", "tests", "evals", "governance"]
+        if universe in ANALYTICS_UNIVERSES:
+            stack.extend(["data_quality", "data_layers", "kpis", "dashboards", "powerbi_kit"])
         if universe in ML_UNIVERSES:
             stack.extend(["mlops", *ml_match["item"].get("techniques", [])])
         if universe in AI_UNIVERSES:
@@ -368,6 +381,8 @@ class BusinessSolutionAnalyzer:
         return list(dict.fromkeys(stack))
 
     def _architecture_decision(self, universe: str, stack: list[str]) -> str:
+        if universe in ANALYTICS_UNIVERSES:
+            return "Create an analysis and visualization project: read-only data access, data quality, curated layers, KPIs reconciled against SQL and dashboards (local HTML and Power BI kit) that follow data visualization rules."
         if universe == "ml":
             return "Create an MLOps project focused on structured data, baseline modeling, experiment tracking, model card, monitoring, and deterministic release tests."
         if universe == "chatbolt":
@@ -397,10 +412,14 @@ class BusinessSolutionAnalyzer:
             tests.append("tests/test_ai_contract.py")
         if universe == "chatbolt":
             tests.append("tests/test_chatbot_contract.py")
+        if universe in ANALYTICS_UNIVERSES:
+            tests.append("tests/test_analytics_contract.py")
         return tests
 
     def _eval_strategy(self, universe: str, ml_match: dict[str, Any], ai_match: dict[str, Any]) -> list[str]:
         evals = ["evals/project_cases.jsonl", "evals/quality_gates.yaml"]
+        if universe in ANALYTICS_UNIVERSES:
+            evals.append("evals/analytics_cases.jsonl using KPI reconciliation, chart consistency and design rules")
         if universe in ML_UNIVERSES:
             evals.append(f"evals/ml_cases.jsonl using {', '.join(ml_match['item'].get('metrics', []))}")
         if universe in AI_UNIVERSES:
@@ -546,7 +565,7 @@ class BusinessSolutionAnalyzer:
             return {
                 "active": False,
                 "recommended_stage": "not_applicable",
-                "reason": "Classical ML training is governed by config/ml_foundations_policy.json.",
+                "reason": "Classical ML training is governed by config/ml_foundations_policy.json." if universe in ML_UNIVERSES else "No model training or adaptation in this universe.",
             }
         advice = AdaptationAdvisor().recommend(text, universe)
         advice["policy_path"] = "config/fine_tuning_policy.json"
@@ -581,6 +600,30 @@ class BusinessSolutionAnalyzer:
             "audit_command": "python scripts/audit_harness.py",
             "improvement_loop": "scripts/synapse_lib/improvement_loop.py",
             **runtime,
+        }
+
+    def _analytics(self, universe: str, text: str) -> dict[str, Any]:
+        policy = self._load_optional_json("config/analytics_policy.json")
+        match = self._best_match(text, self.catalog.get("analytics_archetypes", []))
+        active = universe in ANALYTICS_UNIVERSES
+        if not policy or (not active and match["score"] == 0):
+            return {"active": False, "reason": "no analysis/visualization capability or signals"}
+        return {
+            "active": active,
+            "optional_in_this_universe": not active,
+            "archetype": match["item"].get("id", "kpi_dashboard"),
+            "matched_keywords": match["matched_keywords"],
+            "policy_path": "config/analytics_policy.json",
+            "spec_path": "docs/specifications/analytics.md",
+            "outputs": ["artifacts/analytics/dashboard.html", "artifacts/analytics/powerbi/"],
+            "pending_user_decisions": ["kpi_definitions_and_owner", "kpi_targets", "audience_and_refresh_frequency", "dashboard_or_powerbi_or_both"],
+            "commands": [
+                "python scripts/synapse_analytics.py init",
+                "python scripts/synapse_analytics.py kpis",
+                "python scripts/synapse_analytics.py dashboard",
+                "python scripts/synapse_analytics.py powerbi",
+            ],
+            "rule": "KPIs read only curated data and are reconciled with SQL; confirm KPI definitions and targets with the business owner.",
         }
 
     def _qa(self, universe: str, risk_level: str | None) -> dict[str, Any]:

@@ -10,6 +10,7 @@ from scripts.synapse_lib.measured_evals import run_voice_eval as voice_checks
 from scripts.synapse_lib.data_quality.evaluation import evaluate_case as evaluate_data_quality_case
 from scripts.synapse_lib.qa.ml_qa import run_ml_qa, synthetic_case
 from scripts.synapse_lib.data_layers.evaluation import run_scenario as run_data_layers_scenario
+from scripts.synapse_lib.analytics.evaluation import run_scenario as run_analytics_scenario
 from scripts.synapse_lib.knowledge_graph import InMemoryGraphStore, expand, link_entities, load_graph, shortest_path
 from scripts.synapse_lib.knowledge_strategy import QueryRouter
 from scripts.synapse_lib.schemas.evals import EvalCaseResult
@@ -260,6 +261,16 @@ class EvalService:
         ]
         metrics = self._aggregate_results(results)
         return self._response("data_layers", self._passed(results), metrics, {"required_pass_rate": 1.0}, results)
+
+    def run_analytics_eval(self, cases_path: str = "evals/analytics_cases.jsonl") -> dict[str, Any]:
+        """Templates on synthetic curated data: KPI reconciliation, chart consistency, design rules, dashboard and Power BI kit."""
+        cases = self._load_jsonl(cases_path)
+        outcome = run_analytics_scenario(self.root)
+        results = [
+            EvalCaseResult(id=str(case["id"]), passed=bool(outcome.get(case["check"])), checks={case["check"]: bool(outcome.get(case["check"]))})
+            for case in cases
+        ]
+        return self._response("analytics", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
 
     def run_voice_eval(self, cases_path: str = "evals/voice_agent_cases.jsonl", results_path: str | None = None) -> dict[str, Any]:
         """Contract check always; release gates only against measured results of a real run."""

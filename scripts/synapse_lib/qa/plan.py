@@ -92,6 +92,16 @@ def build_plan(analysis: dict[str, Any], root: Path, policy: dict[str, Any]) -> 
             "source": "config/qa_policy.json ml_qa",
             "verified_by": ["eval:ml_qa"],
         })
+    if capabilities.get("analytics"):
+        criteria.append({
+            "id": f"AC-{len(criteria) + 1:03d}",
+            "title": "KPIs corretos e graficos honestos",
+            "given": "a versao curada dos dados",
+            "when": "os KPIs e o dashboard sao gerados",
+            "then": "cada KPI bate com o recalculo em SQL, os graficos seguem as regras de visualizacao e os dados estao atualizados",
+            "source": "config/analytics_policy.json",
+            "verified_by": ["eval:analytics"],
+        })
     if capabilities.get("ai"):
         criteria.append({
             "id": f"AC-{len(criteria) + 1:03d}",

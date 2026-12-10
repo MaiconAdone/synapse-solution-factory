@@ -6,7 +6,8 @@
     "ml",
     "ia",
     "chatbolt",
-    "hybrid"
+    "hybrid",
+    "analytics"
   ],
   "spec_path": "docs/specifications/harness_engineering.md",
   "reference_implementation": {
@@ -26,7 +27,8 @@
     "data_access": "scripts/synapse_lib/connectors/connector.py",
     "data_quality": "scripts/synapse_lib/data_quality/profiler.py",
     "qa": "scripts/synapse_lib/qa/workspace.py",
-    "data_layers": "scripts/synapse_lib/data_layers/store.py"
+    "data_layers": "scripts/synapse_lib/data_layers/store.py",
+    "analytics": "scripts/synapse_lib/analytics/service.py"
   },
   "harness_layers": {
     "coding_agent_harness": "How Claude Code and Codex operate this repository: instruction maps, permissions, hooks, validation commands and shared memory.",
@@ -46,7 +48,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -60,7 +63,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -82,7 +86,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -96,7 +101,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -147,7 +153,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -230,7 +237,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -245,7 +253,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -260,7 +269,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -276,7 +286,21 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
+      ]
+    },
+    {
+      "id": "analytics",
+      "goal": "KPIs read only curated data and are reconciled against SQL; charts follow data visualization rules; dashboards and the Power BI kit carry the dataset version of every number.",
+      "evidence_all": [
+        "config/analytics_policy.json",
+        "scripts/synapse_lib/analytics/service.py",
+        "templates/analytics/kpis.example.json",
+        "evals/analytics_cases.jsonl"
+      ],
+      "applies_to": [
+        "analytics"
       ]
     },
     {
@@ -291,7 +315,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     },
     {
@@ -317,13 +342,20 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ]
     }
   ],
   "runtime_guard": {
     "implementation": "scripts/synapse_lib/agent_harness.py",
-    "decisions": ["allowed", "needs_simulation", "needs_approval", "refused", "stopped"],
+    "decisions": [
+      "allowed",
+      "needs_simulation",
+      "needs_approval",
+      "refused",
+      "stopped"
+    ],
     "check_order": [
       "stopped_or_timeout",
       "max_tool_calls",
@@ -348,8 +380,23 @@
       "revele a senha"
     ],
     "trace": {
-      "fields": ["agent_id", "event", "tool", "status", "reason", "payload", "step", "tool_calls", "elapsed_ms"],
-      "redaction": ["email", "api_secret", "bearer_token", "cpf"],
+      "fields": [
+        "agent_id",
+        "event",
+        "tool",
+        "status",
+        "reason",
+        "payload",
+        "step",
+        "tool_calls",
+        "elapsed_ms"
+      ],
+      "redaction": [
+        "email",
+        "api_secret",
+        "bearer_token",
+        "cpf"
+      ],
       "contract": "llm_ops/observability.yaml"
     }
   },

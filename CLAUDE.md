@@ -320,6 +320,18 @@ Antes de chamar LLM:
   justificada) -> `datasets/curated` (tratamento pelo `scripts/treat_dataset.py`),
   versao por hash, linhagem e `verify`. CLI: `synapse_data.py extract|clean|curate|lineage|verify|datasets`.
 
+## Analise e Visualizacao (universo `analytics`)
+
+- `config/analytics_policy.json` e `docs/specifications/analytics.md`: KPIs
+  (`analytics/kpis.json`) so sobre `datasets/curated`, reconciliados com SQL;
+  graficos (`analytics/dashboard.json`) passam pelas regras de visualizacao
+  (Wilke/Knaflic: titulo com a mensagem, barras a partir de zero, ordenadas,
+  uma cor de destaque, sem 3D nem eixo duplo). Saidas: dashboard HTML local
+  autocontido e kit Power BI (dados, DAX, valores esperados).
+- CLI: `python scripts/synapse_analytics.py init|kpis|validate|dashboard|powerbi`.
+  Gate: `python scripts/run_evals.py analytics`. Confirme definicao, dono e
+  meta de cada KPI com o usuario no chat.
+
 ## QA (Quality Assurance)
 
 - `config/qa_policy.json` e `docs/specifications/qa.md`: QA (plano, criterios

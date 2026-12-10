@@ -1,0 +1,66 @@
+{
+  "schema": "synapse-analytics-policy.v1",
+  "owner": "data-science",
+  "purpose": "Analysis and visualization universe: KPIs computed from curated datasets and reconciled against SQL, dashboards rendered as local HTML following data visualization principles, and a Power BI kit (data, model, DAX measures and expected values).",
+  "spec_path": "docs/specifications/analytics.md",
+  "reference_implementation": {
+    "kpis": "scripts/synapse_lib/analytics/kpis.py",
+    "dashboard": "scripts/synapse_lib/analytics/dashboard.py",
+    "powerbi": "scripts/synapse_lib/analytics/powerbi.py",
+    "design_rules": "scripts/synapse_lib/analytics/design.py",
+    "evaluation": "scripts/synapse_lib/analytics/evaluation.py",
+    "cli": "scripts/synapse_analytics.py",
+    "eval_cases": "evals/analytics_cases.jsonl"
+  },
+  "project_files": {
+    "kpis": "analytics/kpis.json",
+    "dashboard": "analytics/dashboard.json",
+    "kpis_template": "templates/analytics/kpis.example.json",
+    "dashboard_template": "templates/analytics/dashboard.example.json"
+  },
+  "outputs": {
+    "dir": "artifacts/analytics",
+    "dashboard_html": "artifacts/analytics/dashboard.html",
+    "powerbi_kit": "artifacts/analytics/powerbi"
+  },
+  "data_rule": "KPIs and charts read only the curated layer (datasets/curated); every number on screen carries the dataset version it came from.",
+  "aggregations": ["sum", "count", "count_distinct", "avg", "min", "max"],
+  "filter_operators": ["=", "!=", ">", ">=", "<", "<=", "in"],
+  "formats": ["number", "integer", "currency_brl", "percent"],
+  "reconciliation": {
+    "rule": "each KPI is recomputed with SQL over the same curated data (SQLite in memory) and must match the Python value",
+    "tolerance": 1e-06
+  },
+  "freshness_max_days": 30,
+  "design_rules": {
+    "source": "Fundamentals of Data Visualization (Wilke) and Storytelling with Data (Knaflic)",
+    "rules": {
+      "takeaway_title": "chart titles state the message (at least 4 words), not just the metric name",
+      "allowed_chart_types": ["bar", "column", "line", "kpi"],
+      "forbidden_chart_types": ["pie_3d", "donut_3d", "radar", "gauge", "3d"],
+      "pie_max_slices": 5,
+      "bars_start_at_zero": "bar and column axes always start at zero",
+      "sorted_bars": "categorical bars are sorted by value unless the category has a natural order",
+      "max_categories": 12,
+      "single_accent": "one accent color highlights the point; everything else is neutral",
+      "no_dual_axis": "avoid two y-axes in one chart",
+      "direct_labels": "label values or series directly instead of relying on a legend",
+      "units_in_labels": "axis or value labels carry the unit"
+    }
+  },
+  "dashboard_style": {
+    "accent": "#2563eb",
+    "neutral": "#9ca3af",
+    "text": "#111827",
+    "muted": "#6b7280",
+    "background": "#ffffff",
+    "dark_background": "#0f172a",
+    "dark_text": "#e5e7eb",
+    "font": "system-ui, -apple-system, Segoe UI, sans-serif"
+  },
+  "powerbi_kit": {
+    "files": ["data/<dataset>.csv", "model.json", "measures.dax", "expected_kpis.json", "README.md"],
+    "rule": "a .pbix cannot be generated reliably outside Power BI Desktop; the kit gives data, model, DAX measures and the expected KPI values to reconcile the report"
+  },
+  "eval_command": "python scripts/run_evals.py analytics"
+}

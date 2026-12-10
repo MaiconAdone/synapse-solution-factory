@@ -1,0 +1,81 @@
+{
+  "schema": "synapse-analytics-kpis.v1",
+  "instructions": "Copie para analytics/kpis.json. KPIs leem so datasets/curated; cada um e reconciliado com SQL. Confirme definicoes e metas com o dono do negocio.",
+  "kpis": [
+    {
+      "id": "receita_total",
+      "title": "Receita total",
+      "dataset": "vendas",
+      "measure": {
+        "agg": "sum",
+        "column": "valor"
+      },
+      "format": "currency_brl",
+      "target": null
+    },
+    {
+      "id": "pedidos",
+      "title": "Pedidos",
+      "dataset": "vendas",
+      "measure": {
+        "agg": "count"
+      },
+      "format": "integer"
+    },
+    {
+      "id": "ticket_medio",
+      "title": "Ticket medio",
+      "dataset": "vendas",
+      "measure": {
+        "agg": "avg",
+        "column": "valor"
+      },
+      "format": "currency_brl"
+    },
+    {
+      "id": "clientes_ativos",
+      "title": "Clientes ativos",
+      "dataset": "vendas",
+      "measure": {
+        "agg": "count_distinct",
+        "column": "cliente_id"
+      },
+      "format": "integer"
+    },
+    {
+      "id": "receita_loja_fisica",
+      "title": "Receita em lojas fisicas",
+      "dataset": "vendas",
+      "measure": {
+        "agg": "sum",
+        "column": "valor"
+      },
+      "filters": [
+        {
+          "column": "canal",
+          "op": "in",
+          "value": [
+            "loja"
+          ]
+        }
+      ],
+      "format": "currency_brl"
+    },
+    {
+      "id": "pedidos_grandes",
+      "title": "Pedidos acima de R$ 500",
+      "dataset": "vendas",
+      "measure": {
+        "agg": "count"
+      },
+      "filters": [
+        {
+          "column": "valor",
+          "op": ">",
+          "value": 500
+        }
+      ],
+      "format": "integer"
+    }
+  ]
+}

@@ -534,5 +534,62 @@
         "tutor"
       ]
     }
+  ],
+  "analytics_archetypes": [
+    {
+      "id": "kpi_dashboard",
+      "label": "KPI dashboard",
+      "keywords": [
+        "dashboard",
+        "painel",
+        "kpi",
+        "kpis",
+        "indicadores",
+        "metas",
+        "acompanhamento",
+        "gestao a vista"
+      ]
+    },
+    {
+      "id": "descriptive_analysis",
+      "label": "Descriptive analysis",
+      "keywords": [
+        "analise",
+        "analise de dados",
+        "analise exploratoria",
+        "perfil",
+        "distribuicao",
+        "resumo",
+        "panorama",
+        "relatorio"
+      ]
+    },
+    {
+      "id": "diagnostic_analysis",
+      "label": "Diagnostic analysis",
+      "keywords": [
+        "por que",
+        "causa",
+        "queda",
+        "variacao",
+        "comparar",
+        "diagnostico",
+        "desvio",
+        "entender"
+      ]
+    },
+    {
+      "id": "recurring_report",
+      "label": "Recurring report",
+      "keywords": [
+        "relatorio mensal",
+        "relatorio semanal",
+        "fechamento",
+        "report",
+        "power bi",
+        "bi",
+        "business intelligence"
+      ]
+    }
   ]
 }

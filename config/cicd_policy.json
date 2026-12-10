@@ -2,7 +2,7 @@
   "schema": "synapse-cicd-policy.v1",
   "owner": "devops",
   "purpose": "Local CI/CD with no cloud or containers: validate, test, gate by evals, build a versioned bundle, promote dev -> staging -> prod with smoke checks, no-regression comparison, human approval for prod, automatic rollback and drift monitoring feeding retraining requests.",
-  "applies_to_universes": ["ml", "ia", "chatbolt", "hybrid"],
+  "applies_to_universes": ["ml", "ia", "chatbolt", "hybrid", "analytics"],
   "spec_path": "docs/specifications/cicd_local.md",
   "reference_implementation": {
     "pipeline": "scripts/synapse_lib/cicd.py",
@@ -32,7 +32,8 @@
     "ml": ["data_quality", "data_layers", "ml", "ml_qa"],
     "ia": ["data_quality", "data_layers", "rag", "retrieval", "graph", "agent", "fine_tuning"],
     "chatbolt": ["data_quality", "data_layers", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "hybrid": ["data_quality", "data_layers", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"]
+    "hybrid": ["data_quality", "data_layers", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "analytics": ["data_quality", "data_layers", "analytics"]
   },
   "optional_evals": {
     "voice": "evals/voice_agent_cases.jsonl",
@@ -67,7 +68,8 @@
       "ml": ["ml"],
       "ia": ["agent"],
       "chatbolt": ["agent"],
-      "hybrid": ["ml", "agent"]
+      "hybrid": ["ml", "agent"],
+      "analytics": ["analytics"]
     },
     "fastapi_health": "optional: runs only when fastapi is installed"
   },

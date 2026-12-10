@@ -1,0 +1,53 @@
+{
+  "schema": "synapse-analytics-dashboard.v1",
+  "instructions": "Copie para analytics/dashboard.json. Titulos dos graficos dizem a mensagem; barras comecam em zero e ficam ordenadas.",
+  "title": "Vendas - visao executiva",
+  "subtitle": "Dados curados do ERP, somente leitura",
+  "kpis": [
+    "receita_total",
+    "pedidos",
+    "ticket_medio",
+    "clientes_ativos"
+  ],
+  "charts": [
+    {
+      "id": "receita_por_regiao",
+      "type": "bar",
+      "title": "Sudeste concentra a maior parte da receita",
+      "dataset": "vendas",
+      "x": "regiao",
+      "y": {
+        "agg": "sum",
+        "column": "valor"
+      },
+      "sort": "desc",
+      "unit": "currency_brl"
+    },
+    {
+      "id": "pedidos_por_canal",
+      "type": "column",
+      "title": "Loja fisica ainda lidera os pedidos",
+      "dataset": "vendas",
+      "x": "canal",
+      "y": {
+        "agg": "count"
+      },
+      "sort": "desc",
+      "unit": "integer"
+    },
+    {
+      "id": "receita_por_mes",
+      "type": "line",
+      "title": "Receita mensal cresce no semestre",
+      "dataset": "vendas",
+      "x": "mes",
+      "y": {
+        "agg": "sum",
+        "column": "valor"
+      },
+      "sort": "natural",
+      "natural_order": true,
+      "unit": "currency_brl"
+    }
+  ]
+}

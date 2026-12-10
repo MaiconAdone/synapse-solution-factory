@@ -16,7 +16,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "evals before optimization; product metrics; cost/latency tradeoffs; RAG vs fine-tuning; dataset engineering; feedback loops",
       "applied_in": [
@@ -196,7 +197,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "problem representation (semantic nets), search, planning and explainable decomposition",
       "applied_in": [
@@ -216,7 +218,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "small specialized processes synthesized by an orchestrator",
       "applied_in": [
@@ -235,7 +238,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "operational state signals (confidence, risk, blocked, needs approval) as controls, not emotions",
       "applied_in": [
@@ -254,7 +258,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "feedback signals, control loops, stability and human intervention thresholds",
       "applied_in": [
@@ -291,7 +296,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "stateful workflows, graph orchestration and MCP integration boundaries",
       "applied_in": [
@@ -310,7 +316,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "agent design, single vs multi-agent decisions, evaluation and improvement loops",
       "applied_in": [
@@ -331,7 +338,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "orchestrator-specialist, critic gates, A2A contracts, tool gateway, model router, lifecycle callbacks",
       "applied_in": [
@@ -351,7 +359,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "objective-driven agents, controlled autonomy and human-agent collaboration",
       "applied_in": [
@@ -408,7 +417,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "persistent context, MCP, reusable workflows, validation hooks and controlled execution",
       "applied_in": [
@@ -481,12 +491,14 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "look at the data before modeling; resistant summaries; fences at 1.5 and 3 interquartile ranges for outside and far-out values",
       "applied_in": [
         "scripts/synapse_lib/data_quality/profiler.py",
-        "config/data_quality_policy.json"
+        "config/data_quality_policy.json",
+        "scripts/synapse_lib/analytics/kpis.py"
       ]
     },
     {
@@ -501,7 +513,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "data types and distributions, missing data, sampling and its limits, robust estimates and percentiles",
       "applied_in": [
@@ -520,13 +533,50 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "analytics"
       ],
       "lessons": "data loading from databases, cleaning and preparation (missing data, duplicates, type conversion, string normalization)",
       "applied_in": [
         "scripts/synapse_lib/data_quality/report.py",
         "scripts/synapse_data.py",
-        "scripts/synapse_lib/data_layers/clean.py"
+        "scripts/synapse_lib/data_layers/clean.py",
+        "scripts/synapse_lib/analytics/kpis.py"
+      ]
+    },
+    {
+      "id": "fundamentals-of-data-visualization",
+      "title": "Fundamentals of Data Visualization",
+      "authors": "Claus O. Wilke",
+      "domains": [
+        "data_visualization"
+      ],
+      "universes": [
+        "analytics"
+      ],
+      "lessons": "chart type by data type, bars start at zero, avoid 3D and dual axes, direct labeling, limited categories and a single accent color",
+      "applied_in": [
+        "scripts/synapse_lib/analytics/design.py",
+        "scripts/synapse_lib/analytics/dashboard.py",
+        "config/analytics_policy.json"
+      ]
+    },
+    {
+      "id": "storytelling-with-data",
+      "title": "Storytelling with Data",
+      "authors": "Cole Nussbaumer Knaflic",
+      "domains": [
+        "data_visualization",
+        "business"
+      ],
+      "universes": [
+        "analytics"
+      ],
+      "lessons": "takeaway titles that state the message, declutter, sorted bars, emphasis with one accent color and context before the chart",
+      "applied_in": [
+        "scripts/synapse_lib/analytics/design.py",
+        "templates/analytics/dashboard.example.json",
+        "config/analytics_policy.json"
       ]
     }
   ],

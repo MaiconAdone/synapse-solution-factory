@@ -41,7 +41,8 @@
     "ml": ["ml_eval", "ml_qa (leakage, segments, robustness, calibration, fairness, reproducibility)", "drift"],
     "ai": ["retrieval", "rag_faithfulness", "agent_pass_hat_k", "guardrails", "fine_tuning_release"],
     "rag": ["retrieval", "knowledge_graph"],
-    "data_access": ["read_only_contract"]
+    "data_access": ["read_only_contract"],
+    "analytics": ["kpi_reconciliation", "dashboard_design_rules", "data_freshness"]
   },
   "acceptance_criteria": {
     "format": "Dado / Quando / Entao (Given / When / Then)",
@@ -96,7 +97,8 @@
         "scripts/synapse_lib/data_quality",
         "scripts/synapse_lib/qa",
         "scripts/synapse_lib/data_layers",
-        "scripts/synapse_lib/universes.py"
+        "scripts/synapse_lib/universes.py",
+        "scripts/synapse_lib/analytics"
       ],
       "rule": "new modules are type-checked; older modules are reported only when added to typed_modules"
     },

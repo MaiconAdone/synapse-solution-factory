@@ -10,7 +10,7 @@ Gerado de `config/book_registry.json` por `scripts/sync_book_registry.py`; edite
 
 | Livro | Autores | Dominios | Universos | Aplicado em |
 |-------|---------|----------|-----------|-------------|
-| *AI Engineering* | Chip Huyen | ia, evaluation | ml, ia, chatbolt, hybrid | `evals/quality_gates.yaml`, `playbooks/ai_engineering.md`, `config/fine_tuning_policy.json`, `config/rag_scalability_policy.json` |
+| *AI Engineering* | Chip Huyen | ia, evaluation | ml, ia, chatbolt, hybrid, analytics | `evals/quality_gates.yaml`, `playbooks/ai_engineering.md`, `config/fine_tuning_policy.json`, `config/rag_scalability_policy.json` |
 | *Designing Machine Learning Systems* | Chip Huyen | ml | ml, hybrid | `ml_systems/data_contract.yaml`, `ml_systems/monitoring_plan.yaml`, `scripts/synapse_lib/drift.py`, `scripts/synapse_lib/qa/ml_qa.py`, `scripts/synapse_lib/data_layers/store.py`, `ml_systems/model_card_template.md`, `playbooks/ml_systems.md` |
 | *Foundations of Machine Learning - Lecture Notes* | user-provided local PDF | ml, statistics | ml, hybrid | `config/ml_foundations_policy.json`, `docs/specifications/ml_foundations.md` |
 | *Mathematics for Machine Learning* | Marc Peter Deisenroth, A. Aldo Faisal and Cheng Soon Ong | ml, statistics | ml, ia, chatbolt, hybrid | `playbooks/math_for_ml.md`, `notebooks/foundations/foundations_lab.ipynb`, `scripts/treat_dataset.py`, `config/data_treatment_policy.json` |
@@ -19,24 +19,26 @@ Gerado de `config/book_registry.json` por `scripts/sync_book_registry.py`; edite
 | *Build a Large Language Model (From Scratch)* | Sebastian Raschka | ia | ia, chatbolt, hybrid | `notebooks/foundations/foundations_lab.ipynb`, `config/fine_tuning_policy.json` |
 | *Building LLMs for Production* | Louis-Francois Bouchard and Louie Peters | ia | ia, chatbolt, hybrid | `playbooks/production_llms.md`, `llm_ops/release_checklist.md`, `guardrails/policy.yaml`, `config/harness_engineering_policy.json` |
 | *Introduction to Algorithms* | Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein | algorithms | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/rag_retrieval.py`, `scripts/synapse_lib/rag_scalability.py`, `scripts/synapse_lib/knowledge_graph.py`, `config/workflows/synapse/new-ai-project.json` |
-| *Artificial Intelligence* | Patrick Henry Winston | agents | ml, ia, chatbolt, hybrid | `config/agentic_architectural_patterns.json`, `config/business_transformation.json`, `config/knowledge_graph_policy.json` |
-| *The Society of Mind* | Marvin Minsky | agents | ml, ia, chatbolt, hybrid | `config/roles.json`, `config/agentic_architectural_patterns.json` |
-| *The Emotion Machine* | Marvin Minsky | agents | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/business_transformation.py`, `config/harness_engineering_policy.json` |
-| *Cybernetics: Or Control and Communication in the Animal and the Machine* | Norbert Wiener | agents | ml, ia, chatbolt, hybrid | `config/harness_engineering_policy.json`, `config/agent_improvement_loop.json` |
+| *Artificial Intelligence* | Patrick Henry Winston | agents | ml, ia, chatbolt, hybrid, analytics | `config/agentic_architectural_patterns.json`, `config/business_transformation.json`, `config/knowledge_graph_policy.json` |
+| *The Society of Mind* | Marvin Minsky | agents | ml, ia, chatbolt, hybrid, analytics | `config/roles.json`, `config/agentic_architectural_patterns.json` |
+| *The Emotion Machine* | Marvin Minsky | agents | ml, ia, chatbolt, hybrid, analytics | `scripts/synapse_lib/business_transformation.py`, `config/harness_engineering_policy.json` |
+| *Cybernetics: Or Control and Communication in the Animal and the Machine* | Norbert Wiener | agents | ml, ia, chatbolt, hybrid, analytics | `config/harness_engineering_policy.json`, `config/agent_improvement_loop.json` |
 | *AI Agents in Action* | Micheal Lanham | agents | ia, chatbolt, hybrid | `config/agent_blueprint_contract.json`, `scripts/synapse_lib/solution_agents.py` |
-| *AI Agents and Applications* | Roberto Infante | agents | ml, ia, chatbolt, hybrid | `config/workflows/synapse/business-transformation.json`, `config/workflows/synapse/agent-build.json` |
-| *Building Applications with AI Agents* | Michael Albada | agents | ml, ia, chatbolt, hybrid | `config/harness_engineering_policy.json`, `scripts/synapse_lib/harness_service.py`, `scripts/synapse_lib/agent_harness.py`, `config/agent_blueprint_contract.json` |
-| *Agentic Architectural Patterns for Building Multi-Agent Systems* | Ali Arsanjani | agents | ml, ia, chatbolt, hybrid | `config/agentic_architectural_patterns.json`, `docs/architecture/agentic-architectural-patterns.md` |
-| *Agentic Artificial Intelligence* | Pascal Bornet and Jochen Wirtz | business, agents | ml, ia, chatbolt, hybrid | `config/business_transformation.json`, `scripts/synapse_lib/business_transformation.py` |
+| *AI Agents and Applications* | Roberto Infante | agents | ml, ia, chatbolt, hybrid, analytics | `config/workflows/synapse/business-transformation.json`, `config/workflows/synapse/agent-build.json` |
+| *Building Applications with AI Agents* | Michael Albada | agents | ml, ia, chatbolt, hybrid, analytics | `config/harness_engineering_policy.json`, `scripts/synapse_lib/harness_service.py`, `scripts/synapse_lib/agent_harness.py`, `config/agent_blueprint_contract.json` |
+| *Agentic Architectural Patterns for Building Multi-Agent Systems* | Ali Arsanjani | agents | ml, ia, chatbolt, hybrid, analytics | `config/agentic_architectural_patterns.json`, `docs/architecture/agentic-architectural-patterns.md` |
+| *Agentic Artificial Intelligence* | Pascal Bornet and Jochen Wirtz | business, agents | ml, ia, chatbolt, hybrid, analytics | `config/business_transformation.json`, `scripts/synapse_lib/business_transformation.py` |
 | *Competing in the Age of AI* | Marco Iansiti and Karim R. Lakhani | business | ml, ia, chatbolt, hybrid | `config/business_transformation.json`, `docs/AGENTIC_AI_TRANSFORMATION.md` |
 | *All-In on AI* | Thomas H. Davenport and Nitin Mittal | business | ml, ia, chatbolt, hybrid | `config/business_transformation.json`, `evals/business_transformation_cases.jsonl` |
-| *Agentic Coding with Claude Code* | Eden Marco | agents | ml, ia, chatbolt, hybrid | `CLAUDE.md`, `AGENTS.md`, `playbooks/agentic_coding.md` |
+| *Agentic Coding with Claude Code* | Eden Marco | agents | ml, ia, chatbolt, hybrid, analytics | `CLAUDE.md`, `AGENTS.md`, `playbooks/agentic_coding.md` |
 | *Speech and Language Processing* | Daniel Jurafsky and James H. Martin | voice | hybrid | `docs/specifications/voice_agentic_coding.md`, `config/voice_agent_quality_gates.json`, `evals/voice_agent_cases.jsonl` |
 | *Designing Voice User Interfaces* | Cathy Pearl | voice | hybrid | `docs/specifications/voice_agentic_coding.md`, `config/voice_agent_quality_gates.json` |
 | *Effective Conversational AI* | Freed, Jacobs and Rozsa (as recorded in voice_agentic_coding.md) | voice, ia | chatbolt, hybrid | `docs/specifications/voice_agentic_coding.md`, `evals/agentic_coding_cases.jsonl` |
-| *Exploratory Data Analysis* | John W. Tukey | statistics, data_analysis, evaluation | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/profiler.py`, `config/data_quality_policy.json` |
-| *Practical Statistics for Data Scientists* | Peter Bruce, Andrew Bruce and Peter Gedeck | statistics, data_analysis | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/profiler.py`, `docs/specifications/data_quality.md` |
-| *Python for Data Analysis* | Wes McKinney | data_analysis | ml, ia, chatbolt, hybrid | `scripts/synapse_lib/data_quality/report.py`, `scripts/synapse_data.py`, `scripts/synapse_lib/data_layers/clean.py` |
+| *Exploratory Data Analysis* | John W. Tukey | statistics, data_analysis, evaluation | ml, ia, chatbolt, hybrid, analytics | `scripts/synapse_lib/data_quality/profiler.py`, `config/data_quality_policy.json`, `scripts/synapse_lib/analytics/kpis.py` |
+| *Practical Statistics for Data Scientists* | Peter Bruce, Andrew Bruce and Peter Gedeck | statistics, data_analysis | ml, ia, chatbolt, hybrid, analytics | `scripts/synapse_lib/data_quality/profiler.py`, `docs/specifications/data_quality.md` |
+| *Python for Data Analysis* | Wes McKinney | data_analysis | ml, ia, chatbolt, hybrid, analytics | `scripts/synapse_lib/data_quality/report.py`, `scripts/synapse_data.py`, `scripts/synapse_lib/data_layers/clean.py`, `scripts/synapse_lib/analytics/kpis.py` |
+| *Fundamentals of Data Visualization* | Claus O. Wilke | data_visualization | analytics | `scripts/synapse_lib/analytics/design.py`, `scripts/synapse_lib/analytics/dashboard.py`, `config/analytics_policy.json` |
+| *Storytelling with Data* | Cole Nussbaumer Knaflic | data_visualization, business | analytics | `scripts/synapse_lib/analytics/design.py`, `templates/analytics/dashboard.example.json`, `config/analytics_policy.json` |
 
 ## Implementacao Propria (Fora Dos Livros)
 

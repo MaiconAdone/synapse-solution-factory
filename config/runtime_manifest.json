@@ -105,6 +105,13 @@
     "datasets_root": "datasets",
     "layers_eval_command": "python scripts/run_evals.py data_layers"
   },
+  "analytics": {
+    "policy_file": "config/analytics_policy.json",
+    "service": "scripts/synapse_lib/analytics/service.py",
+    "cli": "scripts/synapse_analytics.py",
+    "outputs": ["artifacts/analytics/dashboard.html", "artifacts/analytics/powerbi"],
+    "eval_command": "python scripts/run_evals.py analytics"
+  },
   "qa": {
     "enabled": true,
     "policy_file": "config/qa_policy.json",
@@ -300,6 +307,8 @@
       "config/data_layers_policy.json",
       "docs/specifications/data_layers.md",
       "evals/data_layers_cases.jsonl",
+      "config/analytics_policy.json",
+      "docs/specifications/analytics.md",
       "docs/specifications/qa.md",
       "docs/specifications/data_quality.md",
       "evals/data_quality_cases.jsonl",

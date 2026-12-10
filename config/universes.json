@@ -7,7 +7,8 @@
     "ai": "LLMs, agents, RAG, MCP, gateway, guardrails",
     "rag": "retrieval layer (vector RAG, knowledge graph)",
     "data_treatment": "statistical data treatment and data contracts",
-    "data_access": "read-only connectors to company databases"
+    "data_access": "read-only connectors to company databases",
+    "analytics": "descriptive/diagnostic analysis, KPIs and dashboards (HTML local and Power BI kit)"
   },
   "universes": [
     {
@@ -15,8 +16,18 @@
       "label": "ML",
       "project_type": "enterprise-ml-system",
       "solution_focus": "ml",
-      "aliases": ["ml", "enterprise ml system"],
-      "capabilities": {"ml": true, "ai": false, "rag": false, "data_treatment": true, "data_access": true},
+      "aliases": [
+        "ml",
+        "enterprise ml system"
+      ],
+      "capabilities": {
+        "ml": true,
+        "ai": false,
+        "rag": false,
+        "data_treatment": true,
+        "data_access": true,
+        "analytics": false
+      },
       "description": "Projeto focado em Machine Learning, dados, features, treino, avaliacao, monitoramento e producao."
     },
     {
@@ -24,8 +35,20 @@
       "label": "IA",
       "project_type": "enterprise-ai-agentic-system",
       "solution_focus": "agents",
-      "aliases": ["ia", "ai", "agents", "enterprise ai agentic system"],
-      "capabilities": {"ml": false, "ai": true, "rag": true, "data_treatment": true, "data_access": true},
+      "aliases": [
+        "ia",
+        "ai",
+        "agents",
+        "enterprise ai agentic system"
+      ],
+      "capabilities": {
+        "ml": false,
+        "ai": true,
+        "rag": true,
+        "data_treatment": true,
+        "data_access": true,
+        "analytics": false
+      },
       "description": "Projeto focado em LLMs, agentes, RAG, tool calling, MCP, memoria, guardrails e observabilidade de IA."
     },
     {
@@ -33,8 +56,23 @@
       "label": "ML + IA (Hibrido)",
       "project_type": "enterprise-hybrid-ml-ai-system",
       "solution_focus": "ai-ml-agents",
-      "aliases": ["ml ia hibrido", "ml ai hybrid", "ml ia", "ml ai", "hibrido", "hybrid", "b2b2c ai ml agentic saas"],
-      "capabilities": {"ml": true, "ai": true, "rag": true, "data_treatment": true, "data_access": true},
+      "aliases": [
+        "ml ia hibrido",
+        "ml ai hybrid",
+        "ml ia",
+        "ml ai",
+        "hibrido",
+        "hybrid",
+        "b2b2c ai ml agentic saas"
+      ],
+      "capabilities": {
+        "ml": true,
+        "ai": true,
+        "rag": true,
+        "data_treatment": true,
+        "data_access": true,
+        "analytics": false
+      },
       "description": "Projeto hibrido que combina ML, LLMs, agentes, RAG, automacao, observabilidade e producao."
     },
     {
@@ -42,9 +80,49 @@
       "label": "Chatbolt",
       "project_type": "enterprise-chatbolt-agentic-system",
       "solution_focus": "chatbots",
-      "aliases": ["chatbolt", "chat bolt", "chat bolt system", "chatbots", "enterprise chatbolt agentic system"],
-      "capabilities": {"ml": false, "ai": true, "rag": true, "data_treatment": true, "data_access": true},
+      "aliases": [
+        "chatbolt",
+        "chat bolt",
+        "chat bolt system",
+        "chatbots",
+        "enterprise chatbolt agentic system"
+      ],
+      "capabilities": {
+        "ml": false,
+        "ai": true,
+        "rag": true,
+        "data_treatment": true,
+        "data_access": true,
+        "analytics": false
+      },
       "description": "Projeto focado em assistentes conversacionais, chatbots com RAG, MCP, memoria e guardrails."
+    },
+    {
+      "id": "analytics",
+      "label": "Analise e Visualizacao",
+      "project_type": "enterprise-analytics-bi-system",
+      "solution_focus": "analytics",
+      "aliases": [
+        "analise e visualizacao",
+        "analise",
+        "analytics",
+        "analise de dados",
+        "visualizacao",
+        "visualizacao de dados",
+        "bi",
+        "business intelligence",
+        "dashboard",
+        "dashboards"
+      ],
+      "capabilities": {
+        "ml": false,
+        "ai": false,
+        "rag": false,
+        "data_treatment": true,
+        "data_access": true,
+        "analytics": true
+      },
+      "description": "Projeto focado em analise exploratoria e diagnostica, KPIs validados contra a fonte e dashboards (HTML local e kit Power BI) sobre dados curados."
     }
   ]
 }
