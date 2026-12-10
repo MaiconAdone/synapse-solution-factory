@@ -40,7 +40,7 @@ def build_source(path: Path, rows: int = 600, bad_share: float = 0.0, seed: int 
         value = f"{rng.uniform(10, 500):.2f}".replace(".", ",")
         if rng.random() < bad_share:
             value = "n/d"
-        data.append((i, day, rng.choice(regions), rng.choice(["A", "B", "C"]), value, rng.randint(1, 9), rng.choice(CLIENT_NAMES)))
+        data.append((i, day, rng.choice(regions), rng.choice(["A", "B", "C", "D", "E"]), value, rng.randint(1, 9), rng.choice(CLIENT_NAMES)))
     connection.executemany("INSERT INTO vendas VALUES (?, ?, ?, ?, ?, ?, ?)", data)
     connection.commit()
     connection.close()

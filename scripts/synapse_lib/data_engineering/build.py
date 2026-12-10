@@ -44,7 +44,7 @@ def gold_statements(target: Target, model: dict[str, Any]) -> list[tuple[str, li
         col = dim["column"]
         out.append((dim["name"], [(f"{col}_key", "integer"), (col, "text")],
                     f'INSERT INTO {target.q("gold", dim["name"])} ("{col}_key", "{col}") '
-                    f'SELECT ROW_NUMBER() OVER (ORDER BY "{col}"), "{col}" FROM (SELECT DISTINCT "{col}" FROM {silver} WHERE "{col}" IS NOT NULL) d'))
+                    f'SELECT ROW_NUMBER() OVER (ORDER BY v), v FROM (SELECT DISTINCT CAST("{col}" AS TEXT) AS v FROM {silver} WHERE "{col}" IS NOT NULL) d'))
     if fact.get("date"):
         key = d.date_key(f'"{fact["date"]}"')
         out.append(("dim_date", [("date_key", "integer"), ("year", "integer"), ("month", "integer"), ("day", "integer"), ("quarter", "integer")],
@@ -53,7 +53,7 @@ def gold_statements(target: Target, model: dict[str, Any]) -> list[tuple[str, li
                     f'FROM (SELECT DISTINCT {key} AS k FROM {silver} WHERE "{fact["date"]}" IS NOT NULL) d'))
     columns: list[tuple[str, str]] = [(f'{dim["column"]}_key', "integer") for dim in star["dimensions"]]
     select = [f'COALESCE(d{i}."{dim["column"]}_key", -1)' for i, dim in enumerate(star["dimensions"])]
-    joins = [f'LEFT JOIN {target.q("gold", dim["name"])} d{i} ON d{i}."{dim["column"]}" = s."{dim["column"]}"' for i, dim in enumerate(star["dimensions"])]
+    joins = [f'LEFT JOIN {target.q("gold", dim["name"])} d{i} ON d{i}."{dim["column"]}" = CAST(s."{dim["column"]}" AS TEXT)' for i, dim in enumerate(star["dimensions"])]
     if fact.get("date"):
         columns.append(("date_key", "integer"))
         date_column = 's."' + fact["date"] + '"'

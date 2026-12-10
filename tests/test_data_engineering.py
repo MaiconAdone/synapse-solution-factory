@@ -56,6 +56,26 @@ def test_transforms_cast_normalize_and_fail_into_quarantine():
     assert apply({"name": "d", "type": "timestamp", "transforms": []}, "31/12/2025").year == 2025
 
 
+def test_statements_without_parameters_are_sent_without_placeholder_parsing(tmp_path):
+    from scripts.synapse_lib.data_engineering.target import Target
+
+    calls = []
+
+    class Cursor:
+        def execute(self, *args):
+            calls.append(args)
+
+    class Connection:
+        def cursor(self):
+            return Cursor()
+
+    spec = {"id": "dw", "engine": "postgresql", "database": "x"}
+    target = Target(spec, tmp_path, "pp", "dev", POLICY, environ={}, connect=lambda *a: Connection())
+    target.execute('INSERT INTO "pp_dev_gold"."dim_date" ("k") SELECT k % 100 FROM "pp_dev_silver"."t"')
+    target.execute('SELECT 1 FROM "pp_dev_gold"."t" WHERE a = %s', [1])
+    assert len(calls[0]) == 1 and calls[1][1] == [1]
+
+
 def test_dialects_qualify_and_adapt():
     assert PostgresDialect().qualify("p_dev_gold", "fact") == '"p_dev_gold"."fact"'
     assert SqliteDialect().qualify("p_dev_gold", "fact") == '"p_dev_gold__fact"'
@@ -85,6 +105,18 @@ def test_design_keeps_sensitive_as_text_and_prunes_only_with_reason():
     assert validate_model(model) == []
     cols["valor"]["transforms"][0]["reason"] = ""
     assert validate_model(model)
+
+
+def test_codes_and_flags_are_not_measures():
+    from scripts.synapse_lib.data_engineering.design import _is_measure
+
+    limits = POLICY["advisor_thresholds"]
+
+    def col(name, distinct):
+        return {"source": name, "name": name, "type": "numeric", "sample_distinct": distinct}
+
+    assert _is_measure(col("vl_entrada", 900, ), limits, ["id"]) and _is_measure(col("quantidade", 9), limits, ["id"])
+    assert not any(_is_measure(col(n, d), limits, ["id"]) for n, d in [("flag_bio", 2), ("cd_cli", 9000), ("filialorigem", 1000), ("diretoria", 7), ("cliente_id", 900)])
 
 
 def test_advisor_flags_vault_marts_and_incremental_for_large_legacy():

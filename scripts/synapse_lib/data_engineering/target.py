@@ -165,7 +165,9 @@ class Target:
 
     def execute(self, sql: str, params: list[Any] | None = None) -> Any:
         cursor = self.connection.cursor()
-        cursor.execute(self._guarded(sql), params or [])
+        checked = self._guarded(sql)
+        # without parameters the driver must not parse placeholders ('%' is the modulo operator in gold SQL)
+        cursor.execute(checked, params) if params else cursor.execute(checked)
         return cursor
 
     def query(self, sql: str, params: list[Any] | None = None) -> list[tuple[Any, ...]]:

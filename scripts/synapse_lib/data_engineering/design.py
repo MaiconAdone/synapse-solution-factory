@@ -60,12 +60,24 @@ def _table_model(table: dict[str, Any]) -> dict[str, Any]:
     return {"source_table": table["table"], "name": snake(table["table"].split(".")[-1]), "row_count": table.get("row_count", 0), "columns": columns}
 
 
+def _is_measure(column: dict[str, Any], limits: dict[str, Any], id_hints: list[str]) -> bool:
+    """Numeric and additive-looking: not an identifier or code, many distinct values unless named like a measure."""
+    name = column["source"].lower()
+    if column["type"] != "numeric" or _id_like(name, id_hints):
+        return False
+    if any(hint in name for hint in limits["measure_name_hints"]):
+        return True
+    if any(name.startswith(hint) or hint in name for hint in limits["code_name_hints"]):
+        return False
+    return (column.get("sample_distinct") or 0) >= limits["measure_min_distinct"]
+
+
 def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[str]) -> dict[str, Any] | None:
     limits = policy["advisor_thresholds"]
     best = None
     for table in sorted(tables, key=lambda t: -t["row_count"]):
         live = [c for c in table["columns"] if not c["prune"] and not c["sensitive"]]
-        measures = [c["name"] for c in live if c["type"] == "numeric" and not _id_like(c["source"], id_hints)]
+        measures = [c["name"] for c in live if _is_measure(c, limits, id_hints)]
         if measures:
             best = (table, live, measures)
             break
@@ -73,13 +85,15 @@ def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[s
         return None
     table, live, measures = best
     categories = sorted(
-        (c for c in live if c["type"] == "text" and c.get("sample_distinct") and 2 <= c["sample_distinct"] <= limits["dimension_max_distinct"]),
-        key=lambda c: c["sample_distinct"],
+        (c for c in live if c["type"] in {"text", "numeric"} and c["name"] not in measures and not _id_like(c["source"], id_hints)
+         and c.get("sample_distinct") and limits["dimension_min_distinct"] <= c["sample_distinct"] <= limits["dimension_max_distinct"]),
+        key=lambda c: (c["type"] != "text", -c["sample_distinct"]),  # business categories first, richest first; flags stay in silver
     )[: limits["max_dimensions"]]
     dates = [c["name"] for c in live if c["type"] == "timestamp"]
     return {
         "fact": {"name": f"fact_{table['name']}", "from": table["name"], "measures": measures, "date": dates[0] if dates else None},
-        "dimensions": [{"name": f"dim_{c['name']}", "column": c["name"], "reason": f"category with {c['sample_distinct']} values in the QA sample"} for c in categories],
+        "dimensions": [{"name": f"dim_{c['name']}", "column": c["name"],
+                        "reason": f"{'code' if c['type'] == 'numeric' else 'category'} with {c['sample_distinct']} values in the QA sample"} for c in categories],
         "grain": f"one row per row of {table['name']} in silver (draft: confirm in chat)",
         "date_dimension": bool(dates),
     }

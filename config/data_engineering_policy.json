@@ -50,6 +50,10 @@
     "marts_min_tables": 10,
     "max_dimensions": 8,
     "dimension_max_distinct": 200,
+    "measure_min_distinct": 50,
+    "dimension_min_distinct": 4,
+    "code_name_hints": ["cd_", "cod", "code", "flag", "filial", "loja", "regional", "diretoria", "safra", "n_", "nr_", "num_", "matricula", "cep", "ano", "mes"],
+    "measure_name_hints": ["vl_", "valor", "qtd", "quant", "total", "preco", "saldo", "amount", "qty", "custo", "receita", "peso"],
     "dead_column_share_for_pruning": 0.2
   },
   "environments": ["dev", "staging", "prod"],
