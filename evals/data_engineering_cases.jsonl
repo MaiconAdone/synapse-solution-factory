@@ -1,0 +1,12 @@
+{"id": "de-001", "check": "advise_recommends_medallion_and_star", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-002", "check": "design_maps_qa_issues_to_transforms", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-003", "check": "plan_is_dry_run_and_guarded", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-004", "check": "dev_build_passes_12_gates", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-005", "check": "pii_never_reaches_target", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-006", "check": "rerun_is_idempotent_and_bronze_append_only", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-007", "check": "dirty_source_stops_on_quarantine", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-008", "check": "limit_stops_oversized_load", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-009", "check": "guard_blocks_unsafe_statements", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-010", "check": "halt_blocks_build_and_resume_needs_named_approver", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-011", "check": "promotion_needs_confirmed_model_and_named_approver", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-012", "check": "morning_report_and_printed_schedule", "tags": ["data_engineering", "phase_8a"]}

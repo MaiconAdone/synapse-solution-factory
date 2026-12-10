@@ -53,6 +53,15 @@ Require-Path "scripts\synapse_ops.py"
 Require-Path "templates\operations\operations.example.json"
 Require-Path "evals\operations_cases.jsonl"
 Require-Path "docs\specifications\operations.md"
+Require-Path "config\data_engineering_policy.json"
+Require-Path "scripts\synapse_lib\data_engineering\build.py"
+Require-Path "scripts\synapse_lib\data_engineering\gates.py"
+Require-Path "scripts\synapse_lib\data_engineering\guard.py"
+Require-Path "scripts\synapse_de.py"
+Require-Path "templates\data_engineering\data_targets.example.json"
+Require-Path "templates\data_engineering\data_model.example.json"
+Require-Path "evals\data_engineering_cases.jsonl"
+Require-Path "docs\specifications\agentic_data_engineering.md"
 Require-Path "datasets\README.md"
 Require-Path "config\context_policy.json"
 Require-Path "config\roles.json"
@@ -246,6 +255,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py recommendation | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de recomendacao por dados (evals/recommendation_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py data_engineering | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de engenharia de dados agentica (evals/data_engineering_cases.jsonl) nao passou")
 }
 
 python scripts\run_evals.py operations | Out-Null

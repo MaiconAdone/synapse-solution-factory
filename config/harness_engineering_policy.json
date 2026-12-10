@@ -30,7 +30,8 @@
     "data_layers": "scripts/synapse_lib/data_layers/store.py",
     "analytics": "scripts/synapse_lib/analytics/service.py",
     "solution_recommendation": "scripts/synapse_lib/recommendation/advisor.py",
-    "data_operations": "scripts/synapse_lib/operations/monitor.py"
+    "data_operations": "scripts/synapse_lib/operations/monitor.py",
+    "data_engineering": "scripts/synapse_lib/data_engineering/build.py"
   },
   "harness_layers": {
     "coding_agent_harness": "How Claude Code and Codex operate this repository: instruction maps, permissions, hooks, validation commands and shared memory.",
@@ -329,6 +330,24 @@
         "scripts/synapse_lib/operations/monitor.py",
         "scripts/synapse_ops.py",
         "evals/operations_cases.jsonl"
+      ],
+      "applies_to": [
+        "ml",
+        "ia",
+        "chatbolt",
+        "hybrid",
+        "analytics"
+      ]
+    },
+    {
+      "id": "data_engineering",
+      "goal": "Agents advise, design, build, validate and promote the client's data architecture: sources read-only, writes only in the approved target behind a DDL guard, 12 deterministic gates, hard limits, global halt, dev before staging and a named approver for production.",
+      "evidence_all": [
+        "config/data_engineering_policy.json",
+        "scripts/synapse_lib/data_engineering/build.py",
+        "scripts/synapse_lib/data_engineering/gates.py",
+        "scripts/synapse_de.py",
+        "evals/data_engineering_cases.jsonl"
       ],
       "applies_to": [
         "ml",

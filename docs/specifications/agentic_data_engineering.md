@@ -1,0 +1,207 @@
+# Engenharia de Dados Agentica (Fase 8)
+
+Status: Fase 8a implementada (orientador, motor agentico, Medalhao e Star Schema).
+Decisoes do usuario (chat, 2026-12-10): o destino sai de uma analise por cliente feita
+depois do QA de dados; o orientador recomenda so plataformas locais/on-premises
+(PostgreSQL, SQL Server, MySQL, Oracle, DuckDB + Parquet/Delta); entrega em fases;
+CDC por consulta; LLM hibrido (geradores deterministicos, LLM so propoe, explica e revisa);
+construcao em PostgreSQL; ate 5 milhoes de linhas de origem por execucao; quarentena maxima
+de 2%; relatorio matinal as 09:00.
+
+## 1. Problema e objetivo
+
+Empresas chegam com bancos legados, grandes, sem chaves declaradas, com colunas mortas,
+dado pessoal em texto livre e historicos parados (visto no QA real de GCB, SANT, SAT e
+VIPE). O objetivo e um mecanismo que projete, construa, valide, monitore e mantenha a
+arquitetura de dados do cliente de forma semiautonoma: os agentes fazem o trabalho
+repetitivo, verificacoes deterministicas decidem o que passa e pessoas aprovam o que
+muda ambiente.
+
+Metricas de sucesso da 8a:
+- 100% das cargas conciliadas com a origem (contagem e somas das medidas) ou bloqueadas.
+- Zero escrita fora do destino aprovado; zero escrita nas fontes (somente leitura).
+- Reexecucao idempotente: mesma entrada, mesmo hash de saida.
+- Eval sintetico ponta a ponta passando em 100% no CI.
+
+Fora da 8a: Snowflake schema, Data Marts e Data Vault 2.0 (8b); Data Lake, Delta Lake e
+Lakehouse (8c); CDC por consulta e streaming em micro-lotes (8d). Nuvem fica fora.
+
+## 2. Principios (dos 7 videos de referencia)
+
+| Principio | Como vira regra |
+|---|---|
+| Portoes de entrada | nada e construido sem QA de dados da fonte |
+| Quarentena | linha que falha regra vai para `quarantine` com motivo, nunca some |
+| Ideias ranqueadas por evidencia | o orientador lista alternativas com a evidencia de cada uma |
+| Especificacao -> codigo -> testes | contrato e modelo geram o SQL; o SQL e testado antes de rodar |
+| A IA sugere, o codigo valida | toda proposta do LLM passa pelos 12 portoes deterministicos |
+| Limites rigidos + parada global | cotas por execucao e `halt` que bloqueia toda escrita |
+| Simulacao antes de producao | dry-run e dev antes de staging; prod so com aprovador nomeado |
+| Vigilancia continua | Fase 7 (monitor), relatorio matinal, custo dos agentes, memoria de incidentes |
+
+## 3. Fluxo
+
+```
+diagnosticar -> orientar -> desenhar -> planejar (dry-run) -> construir (dev)
+   -> validar (12 portoes) -> promover (staging: aprovacao; prod: aprovador nomeado)
+   -> operar (Fase 7 + relatorio matinal)
+```
+
+Matriz de autonomia:
+
+| Acao | Quem decide |
+|---|---|
+| ler fontes, QA, orientar, desenhar, dry-run | agente sozinho |
+| criar/alterar objetos em dev, carregar dev | agente sozinho, dentro das cotas |
+| podar coluna morta, mudar grao, escolher padrao | usuario confirma no chat |
+| promover para staging, reprocessar historico | aprovacao |
+| promover para prod | aprovador nomeado ("Maicon Adone") |
+| DROP/TRUNCATE fora da area de trabalho, escrever na fonte | proibido |
+
+## 4. Agentes (Agent Blueprint Contract)
+
+Poucos agentes LLM; o resto e codigo deterministico.
+
+| Agente | Tipo | Tier | Faz | Dono |
+|---|---|---|---|---|
+| `data-architect` | LLM opcional | balanced | explica a recomendacao, propoe alternativas e grao | data-engineering |
+| `pipeline-builder` | deterministico | - | gera DDL e SQL de carga a partir do modelo | data-engineering |
+| `pipeline-reviewer` | LLM opcional | balanced | revisa o plano e exige justificativa de cada mudanca | data-engineering |
+| `data-validator` | deterministico | - | roda os 12 portoes e o registro de rejeicoes | qa |
+| `data-ops` | deterministico | - | Fase 7 + relatorio matinal + custo | data-engineering |
+| `incident-analyst` | LLM opcional | economy | resume incidentes para o relatorio e a memoria | data-engineering |
+
+Sem chave de API o mecanismo funciona inteiro; o LLM so acrescenta explicacao e revisao,
+pelo `LlmGateway`, dentro do orcamento do perfil `advanced`.
+
+## 5. Orientador de arquitetura
+
+Entradas: relatorio do QA de dados, perfil de volume (linhas, tamanho e crescimento pelo
+catalogo do banco: `pg_class.reltuples`, `sys.partitions`, `information_schema.tables`,
+`RDB$` e estatisticas do Oracle) e respostas do usuario (latencia, auditoria, ferramentas
+que o cliente ja licencia, equipe).
+
+Regras iniciais (cada uma grava a evidencia):
+
+| Sinal | Recomendacao |
+|---|---|
+| qualquer projeto com dados de fonte | Medalhao (Bronze imutavel, Silver tratada, Gold modelada) |
+| fatos com medidas + datas + entidades | Gold em Star Schema |
+| dimensoes com hierarquia longa e reuso | Snowflake (8b) |
+| muitas fontes, sem chaves, auditoria forte, historico completo | Data Vault 2.0 na Silver (8b) |
+| areas de negocio com perguntas proprias | Data Marts sobre a Gold (8b) |
+| texto livre, arquivos, volume acima do limite do SGBD do cliente | Lake/Lakehouse em DuckDB + Parquet/Delta (8c) |
+| necessidade de horas/minutos | incremental por marca d'agua; CDC por consulta (8d) |
+
+Plataforma: escolhida entre as locais pelo que o cliente ja tem, volume e custo de
+licenca; a recomendacao lista as alternativas descartadas e o motivo. Saida na secao
+`data_architecture` do ADR (`config/business_solution_analysis.json`) e
+`pending_user_decisions` (plataforma, grao, dimensoes, colunas a podar, janela de carga).
+
+## 6. Destino e permissoes
+
+- Fontes: `config/data_sources.json`, sempre somente leitura (sem mudanca).
+- Destino: `config/data_targets.json` (modelo em `templates/data_engineering/data_targets.example.json`), com
+  credenciais so como nomes de variaveis de ambiente e login com permissao apenas no banco
+  de destino. Esquemas por ambiente: `<proj>_<env>_bronze|silver|gold|quarantine` e
+  `<proj>_meta` (execucoes, objetos criados, rejeicoes e parada).
+- Guard de DDL (le o SQL, nao confia no gerador): so CREATE SCHEMA/TABLE/INDEX, INSERT,
+  DELETE, SELECT e COPY FROM STDIN dentro desses esquemas; DROP TABLE so em dev e so em
+  objetos criados pelo mecanismo; TRUNCATE, UPDATE, GRANT, ALTER SYSTEM, DROP SCHEMA e
+  multiplos comandos sao recusados.
+- Modelo: `config/data_models/<projeto>.json` (modelo em
+  `templates/data_engineering/data_model.example.json`), rascunho ate `confirm`.
+
+Construcao na 8a: PostgreSQL (instalado) e SQLite (testes e evals). Os demais motores
+locais entram pela camada de dialeto nas fases seguintes.
+
+## 7. Limites rigidos e parada global
+
+`config/data_engineering_policy.json`:
+- 5 milhoes de linhas de origem por execucao (`max_source_rows_per_run`), tabelas por
+  execucao, duracao maxima e tamanho do lote;
+- quarentena maxima de 2% (conferida a partir de 10 mil linhas; acima dela a carga para);
+- orcamento de tokens por execucao;
+- `python scripts/synapse_de.py halt` grava a parada em `artifacts/data_engineering/HALT`
+  (e no esquema meta); o construtor checa a parada no inicio e depois de cada lote;
+  `resume` exige aprovador nomeado (`config/cicd_policy.json` approvers.prod).
+
+## 8. Medalhao (8a)
+
+- Bronze: copia da fonte como texto, ja mascarada pelo conector somente leitura, so
+  acrescenta (`_batch_id`, `_source`, `_ingested_at`, `_row_hash`). Nunca atualiza nem
+  apaga. Leitura em lotes por cursor de streaming (cursor nomeado no PostgreSQL, SSCursor
+  no MySQL), sem carregar a tabela em memoria.
+- Silver: tipos corretos (numero e data gravados como texto), categorias normalizadas
+  (maiusculas/espacos), deduplicacao, PII mascarada ou separada, colunas 100% vazias ou
+  constantes podadas so com confirmacao. Cada regra vem do QA (`action` de cada problema).
+  Linha que falha vai para `quarantine` com regra e motivo.
+- Gold: Star Schema.
+
+## 9. Star Schema (8a)
+
+- Fato: tabela com medidas, datas e referencias; grao declarado e confirmado pelo usuario.
+- Dimensoes: entidades e categorias; chave substituta; membro "desconhecido" (-1) para
+  referencia nula; SCD tipo 1 na 8a (tipo 2 na 8b).
+- Dimensao de datas gerada.
+- Relacoes: chaves declaradas ou inferidas pelo catalogo (inferidas exigem confirmacao).
+
+## 10. Os 12 portoes de validacao
+
+1. contrato de esquema (colunas e tipos esperados);
+2. guard de DDL (so operacoes e esquemas permitidos);
+3. conciliacao de contagem fonte x Bronze;
+4. conciliacao de somas das medidas Bronze x Gold;
+5. unicidade da chave de cada dimensao;
+6. integridade fato -> dimensao (sem orfao; nulo vira membro -1);
+7. taxa de quarentena abaixo do limite;
+8. atualidade dentro da janela (respeitando `historical_tables`);
+9. idempotencia (reexecucao gera o mesmo hash);
+10. replay de um lote antigo reproduz o resultado;
+11. justificativa presente em cada mudanca proposta;
+12. cotas e parada global respeitadas.
+
+Toda rejeicao vai para o registro de rejeicoes (`<proj>_meta.rejections` e
+`artifacts/data_engineering/rejections.jsonl`). Validado nao e aprovado.
+
+## 11. Bancos grandes
+
+- Perfil de volume pelo catalogo antes de qualquer contagem cara.
+- QA por blocos de colunas e contagens aproximadas acima de um limite de linhas.
+- Leitura e carga em lotes de 50 mil linhas com commit por lote; tabelas acima do limite
+  por execucao esperam a carga incremental (8d).
+
+## 12. Recalibracao da nota do QA de dados (aplicada)
+
+Marcacoes (`sensitive_column`, `null_rate_optional`) nao tiram pontos; `critical`, `high`
+e problemas de tabela contam inteiros; `medium` e `low` de coluna contam pela densidade.
+Dados reais: GCB 57,1 -> 92,2; SAT 49,5 -> 73,9; SANT 54,9 -> 74,6.
+
+## 13. Comandos
+
+```powershell
+python scripts/synapse_data.py quality --source <id>                       # QA antes de tudo
+python scripts/synapse_de.py advise  --source <id> [--explain]                # orientador
+python scripts/synapse_de.py design  --project <p> --source <id> --target <t> # modelo (rascunho)
+python scripts/synapse_de.py confirm --project <p> --approver "<nome>"       # apos confirmar no chat
+python scripts/synapse_de.py plan    --project <p> --env dev                  # dry-run guardado
+python scripts/synapse_de.py build   --project <p>                            # dev + 12 portoes
+python scripts/synapse_de.py promote --project <p> --to staging|prod --approver "<nome>"
+python scripts/synapse_de.py status | rejections | morning | schedule
+python scripts/synapse_de.py halt --by "<quem>" --reason "..." | resume --approver "<nome>"
+python scripts/run_evals.py data_engineering
+```
+
+## 14. Integracao com o Synapse
+
+Como as fases anteriores: politica em `config/`, modulos em
+`scripts/synapse_lib/data_engineering/`, eval sintetico ponta a ponta, componente do
+harness, gate no CI/CD de todos os universos com dados, QA (tipos e criterios), analisador
+(secao `data_architecture`), fabrica (heranca nos projetos gerados), manifest, validador e
+livros: Kimball & Ross (The Data Warehouse Toolkit), Reis & Housley (Fundamentals of Data
+Engineering); Linstedt & Olschimke (Data Vault 2.0) entra na 8b.
+
+## 15. Decisoes por projeto (perguntar no chat)
+
+Padrao e plataforma, grao e dimensoes, colunas a podar, janela de carga, banco de destino
+e login de escrita (nomes das variaveis de ambiente).

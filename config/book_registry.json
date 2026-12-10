@@ -854,6 +854,17 @@
         "scripts/synapse_lib/operations/monitor.py",
         "scripts/synapse_ops.py"
       ]
+    },
+    {
+      "id": "agentic-data-engineering",
+      "decision": "Agents advise the architecture from the data QA, design Medallion layers with a star-schema gold, build in dev on the approved target behind a DDL guard, validate with 12 deterministic gates (reconciliation, quarantine, idempotency, replay), stop on hard limits or a global halt and promote only with approval (named approver for production); the LLM only explains and reviews",
+      "basis": "Synapse engineering decision (dimensional modeling and medallion practice; agentic pattern: AI suggests, code validates, limits contain, paper before live)",
+      "applied_in": [
+        "config/data_engineering_policy.json",
+        "scripts/synapse_lib/data_engineering/build.py",
+        "scripts/synapse_lib/data_engineering/gates.py",
+        "scripts/synapse_de.py"
+      ]
     }
   ]
 }

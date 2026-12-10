@@ -13,6 +13,7 @@ from scripts.synapse_lib.data_layers.evaluation import run_scenario as run_data_
 from scripts.synapse_lib.analytics.evaluation import run_scenario as run_analytics_scenario
 from scripts.synapse_lib.recommendation.evaluation import run_scenario as run_recommendation_scenario
 from scripts.synapse_lib.operations.evaluation import run_scenario as run_operations_scenario
+from scripts.synapse_lib.data_engineering.evaluation import run_scenario as run_data_engineering_scenario
 from scripts.synapse_lib.knowledge_graph import InMemoryGraphStore, expand, link_entities, load_graph, shortest_path
 from scripts.synapse_lib.knowledge_strategy import QueryRouter
 from scripts.synapse_lib.schemas.evals import EvalCaseResult
@@ -263,6 +264,16 @@ class EvalService:
         ]
         metrics = self._aggregate_results(results)
         return self._response("data_layers", self._passed(results), metrics, {"required_pass_rate": 1.0}, results)
+
+    def run_data_engineering_eval(self, cases_path: str = "evals/data_engineering_cases.jsonl") -> dict[str, Any]:
+        """Synthetic source -> QA -> advise -> design -> plan -> build dev -> 12 gates -> promote, with planted failures."""
+        cases = self._load_jsonl(cases_path)
+        outcome = run_data_engineering_scenario(self.root)
+        results = [
+            EvalCaseResult(id=str(case["id"]), passed=bool(outcome.get(case["check"])), checks={case["check"]: bool(outcome.get(case["check"]))})
+            for case in cases
+        ]
+        return self._response("data_engineering", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
 
     def run_operations_eval(self, cases_path: str = "evals/operations_cases.jsonl") -> dict[str, Any]:
         """Monitor over a changing synthetic source: alerts, improvement-loop cases, value-free history, printed schedule."""

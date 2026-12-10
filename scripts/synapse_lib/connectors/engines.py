@@ -51,6 +51,9 @@ class Engine:
     # Random sample without sorting the table (linear scan). Percent in (0, 100].
     sampled_select: Callable[[str, float], str] | None = None
 
+    # Cursor that streams rows instead of loading the whole result (server-side when the driver needs it).
+    stream_cursor: Callable[[Any], Any] = lambda connection: connection.cursor()
+
     def sample_query(self, table: str, percent: float) -> str:
         if self.sampled_select is None:
             return f"SELECT * FROM {table} ORDER BY {self.random_order}"
@@ -110,6 +113,11 @@ def _connect_mysql(source: dict[str, Any], environ: dict[str, str], root: Path, 
     )
 
 
+def _mysql_stream_cursor(connection: Any) -> Any:
+    cursors = _import("pymysql.cursors", "PyMySQL")
+    return connection.cursor(cursors.SSCursor)
+
+
 def _connect_firebird(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
     driver = _import("firebird.driver", "firebird-driver")
     user, password = _credentials(source, environ)
@@ -158,6 +166,7 @@ ENGINES: dict[str, Engine] = {
         "WHERE table_schema NOT IN ('pg_catalog', 'information_schema')",
         INFO_SCHEMA_COLUMNS,
         sampled_select=lambda table, pct: f"SELECT * FROM {table} TABLESAMPLE BERNOULLI ({pct:.4f})",
+        stream_cursor=lambda connection: connection.cursor(name="synapse_stream"),
     ),
     "oracle": Engine(
         "oracle", "named", lambda name: f'"{name}"', _connect_oracle, (), ("SET TRANSACTION READ ONLY",),
@@ -176,6 +185,7 @@ ENGINES: dict[str, Engine] = {
         INFO_SCHEMA_COLUMNS,
         random_order="RAND()",
         sampled_select=lambda table, pct: f"SELECT * FROM {table} WHERE RAND() < {pct / 100:.6f}",
+        stream_cursor=_mysql_stream_cursor,
     ),
     "firebird": Engine(
         "firebird", "qmark", lambda name: f'"{name}"', _connect_firebird, (), (),

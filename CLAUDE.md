@@ -336,6 +336,18 @@ Antes de chamar LLM:
   checados. `schedule` so mostra o comando do agendador; quem cria a tarefa e o
   usuario. Gates: `python scripts/run_evals.py recommendation|operations`.
 
+## Engenharia de Dados Agentica (Fase 8a)
+
+- `config/data_engineering_policy.json` e `docs/specifications/agentic_data_engineering.md`:
+  depois do QA de dados, `python scripts/synapse_de.py advise --source <id>` recomenda
+  padrao e plataforma local com evidencia; `design` gera o modelo Medalhao + Star Schema
+  (rascunho); confirme grao, dimensoes e poda no chat e rode `confirm`. `build` carrega em
+  dev no destino aprovado (`config/data_targets.json`, so nomes de variaveis de ambiente),
+  sempre pelo guard de DDL, e roda os 12 portoes. `promote --to staging` exige aprovacao e
+  `--to prod` o aprovador nomeado. Fontes continuam somente leitura. Limites: 5 milhoes de
+  linhas por execucao e 2% de quarentena; `halt`/`resume` param tudo. Relatorio matinal
+  as 09:00 (`schedule` so mostra o comando). Gate: `python scripts/run_evals.py data_engineering`.
+
 ## Analise e Visualizacao (universo `analytics`)
 
 - `config/analytics_policy.json` e `docs/specifications/analytics.md`: KPIs

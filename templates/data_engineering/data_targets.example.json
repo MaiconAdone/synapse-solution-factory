@@ -1,0 +1,15 @@
+{
+  "schema": "synapse-data-targets.v1",
+  "instructions": "Copie para config/data_targets.json. Destino com ESCRITA, separado das fontes (que continuam somente leitura). Credenciais so como nomes de variaveis de ambiente. O login do destino deve ter permissao apenas no proprio banco/esquemas do projeto. Confirme no chat antes de usar.",
+  "targets": [
+    {
+      "id": "dw_local",
+      "engine": "postgresql",
+      "host": "localhost",
+      "port": 5432,
+      "database": "synapse_dw",
+      "user_env": "SYN_DW_USER",
+      "password_env": "SYN_DW_PASSWORD"
+    }
+  ]
+}

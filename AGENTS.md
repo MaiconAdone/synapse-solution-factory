@@ -70,6 +70,9 @@
 - Depois do QA de dados, recomende pela evidencia (`python scripts/synapse_data.py recommend --source <id>`,
   `config/solution_recommendation_policy.json`) e confirme o universo no chat; mantenha os dados
   monitorados com `python scripts/synapse_ops.py run` (`config/operations_policy.json`).
+- Engenharia de dados agentica (`config/data_engineering_policy.json`, `python scripts/synapse_de.py`):
+  orientar pelo QA, desenhar Medalhao + Star, confirmar o modelo no chat, construir em dev e
+  validar nos 12 portoes; staging com aprovacao, prod com aprovador nomeado; fontes so leitura.
 - Analise e visualizacao (`config/analytics_policy.json`, `python scripts/synapse_analytics.py`):
   KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI;
   confirme definicao e meta dos KPIs no chat.

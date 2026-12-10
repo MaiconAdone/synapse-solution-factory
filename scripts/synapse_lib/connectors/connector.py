@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from scripts.synapse_lib.agent_harness import redact
 from scripts.synapse_lib.connectors.engines import ConnectorError, Engine, environment, get_engine
@@ -137,6 +137,34 @@ class ReadOnlyConnector:
     def run_query(self, sql: str, params: dict[str, Any] | None = None, max_rows: int | None = None) -> QueryResult:
         """Ad-hoc SELECT for humans (CLI); agents use catalog tools and named queries only."""
         return self._execute(self.guard.check(sql, self.allowed), params or {}, "adhoc", max_rows=max_rows)
+
+    def iter_batches(self, table: str, batch_rows: int, max_rows: int) -> Iterator[tuple[list[str], list[list[Any]]]]:
+        """Governed streaming read of a whole allowlisted table (data engineering loads).
+
+        Same guarantees as every other read: allowlist, SQL guard, read-only session, masking
+        and one audit record; rows arrive in batches so millions of rows never sit in memory.
+        """
+        check_identifier(table, self.allowed)
+        sql = self.guard.check(f"SELECT * FROM {self.engine.quote_table(table)}", self.allowed)
+        connection = self._open()
+        started = time.monotonic()
+        cursor = self.engine.stream_cursor(connection)
+        total = 0
+        try:
+            for statement in self.engine.per_query_setup:
+                cursor.execute(statement)
+            cursor.execute(sql)
+            columns = [str(item[0]) for item in (cursor.description or [])]
+            while total < max_rows:
+                fetched = cursor.fetchmany(min(batch_rows, max_rows - total))
+                if not fetched:
+                    break
+                total += len(fetched)
+                yield columns, [self._mask(columns, list(row)) for row in fetched]
+        finally:
+            cursor.close()
+            connection.rollback()  # read-only: nothing is ever committed
+            self._audit("stream", sql, QueryResult([], [[]] * total, total >= max_rows, round((time.monotonic() - started) * 1000, 3)))
 
     def close(self) -> None:
         if self._connection is not None:

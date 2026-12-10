@@ -1,0 +1,148 @@
+"""Model proposal: Medallion (bronze/silver/quarantine) + Gold star schema, from the data QA report.
+
+Every transform carries the reason that justified it (the QA issue). The proposal is a
+draft: grain, dimensions and pruning are confirmed by the user in chat before staging.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from scripts.synapse_lib.data_engineering.target import snake
+
+ISSUE_TRANSFORMS = {
+    "numeric_stored_as_text": ("cast_numeric", "QA: numeric values stored as text"),
+    "date_stored_as_text": ("parse_date", "QA: dates stored as text"),
+    "inconsistent_categories": ("normalize_category", "QA: categories differ only by case or spaces"),
+}
+PRUNE_ISSUES = {"column_all_null": "QA: every value is null", "constant_column": "QA: one value covers almost every row"}
+
+
+def _id_like(name: str, hints: list[str]) -> bool:
+    lowered = name.lower()
+    return lowered == "id" or lowered.endswith("_id") or any(lowered.startswith(h) or lowered.endswith(h) for h in hints)
+
+
+def _table_model(table: dict[str, Any]) -> dict[str, Any]:
+    issues: dict[str, list[str]] = {}
+    for issue in table.get("issues", []):
+        if issue.get("column"):
+            issues.setdefault(issue["column"], []).append(issue["code"])
+    used: set[str] = set()
+    columns = []
+    for name, stats in table.get("columns", {}).items():
+        if name.startswith("__"):
+            continue
+        target = snake(name)
+        while target in used or target.startswith("_"):
+            target = f"{target}_x"
+        used.add(target)
+        codes = issues.get(name, [])
+        transforms = [{"name": "trim", "reason": "standard text hygiene"}] if stats.get("kind") == "text" else []
+        kind = {"numeric": "numeric", "date": "timestamp"}.get(stats.get("kind", "text"), "text")
+        for code in codes:
+            if code in ISSUE_TRANSFORMS and not stats.get("sensitive"):
+                transform, reason = ISSUE_TRANSFORMS[code]
+                transforms.append({"name": transform, "reason": reason})
+                kind = {"cast_numeric": "numeric", "parse_date": "timestamp"}.get(transform, kind)
+        if stats.get("sensitive"):  # arrives masked from the read-only connector: keep as text, never cast
+            kind, transforms = "text", []
+        prune = next((PRUNE_ISSUES[c] for c in codes if c in PRUNE_ISSUES), None)
+        columns.append({
+            "source": name, "name": target, "type": kind, "transforms": transforms,
+            "sensitive": bool(stats.get("sensitive")), "prune": bool(prune), "prune_reason": prune,
+            "sample_distinct": stats.get("sample_distinct"),
+        })
+    return {"source_table": table["table"], "name": snake(table["table"].split(".")[-1]), "row_count": table.get("row_count", 0), "columns": columns}
+
+
+def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[str]) -> dict[str, Any] | None:
+    limits = policy["advisor_thresholds"]
+    best = None
+    for table in sorted(tables, key=lambda t: -t["row_count"]):
+        live = [c for c in table["columns"] if not c["prune"] and not c["sensitive"]]
+        measures = [c["name"] for c in live if c["type"] == "numeric" and not _id_like(c["source"], id_hints)]
+        if measures:
+            best = (table, live, measures)
+            break
+    if best is None:
+        return None
+    table, live, measures = best
+    categories = sorted(
+        (c for c in live if c["type"] == "text" and c.get("sample_distinct") and 2 <= c["sample_distinct"] <= limits["dimension_max_distinct"]),
+        key=lambda c: c["sample_distinct"],
+    )[: limits["max_dimensions"]]
+    dates = [c["name"] for c in live if c["type"] == "timestamp"]
+    return {
+        "fact": {"name": f"fact_{table['name']}", "from": table["name"], "measures": measures, "date": dates[0] if dates else None},
+        "dimensions": [{"name": f"dim_{c['name']}", "column": c["name"], "reason": f"category with {c['sample_distinct']} values in the QA sample"} for c in categories],
+        "grain": f"one row per row of {table['name']} in silver (draft: confirm in chat)",
+        "date_dimension": bool(dates),
+    }
+
+
+def propose_model(project: str, source: dict[str, Any], target_id: str, report: dict[str, Any], policy: dict[str, Any],
+                  id_hints: list[str], tables: list[str] | None = None) -> dict[str, Any]:
+    chosen = [t for t in report.get("tables", []) if t.get("row_count") and (not tables or t["table"] in tables)]
+    chosen = chosen[: policy["limits"]["max_tables_per_run"]]
+    models = [_table_model(t) for t in chosen]
+    historical = {name.lower() for name in source.get("historical_tables", [])}
+    for model in models:
+        model["historical"] = model["source_table"].lower() in historical
+    return {
+        "schema": "synapse-data-model.v1",
+        "project": project,
+        "source": source["id"],
+        "target": target_id,
+        "data_quality_report_generated_at": report.get("generated_at"),
+        "status": "draft",
+        "confirmed_by": None,
+        "pruning_applies": "only after the model is confirmed",
+        "tables": models,
+        "star": _star(models, policy, id_hints),
+        "proposed_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def model_hash(model: dict[str, Any]) -> str:
+    stable = {key: model[key] for key in ("project", "source", "target", "tables", "star")}
+    return hashlib.sha256(json.dumps(stable, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def model_path(root: Path, policy: dict[str, Any], project: str) -> Path:
+    return root / policy["project_files"]["models_dir"] / f"{project}.json"
+
+
+def load_model(root: Path, policy: dict[str, Any], project: str) -> dict[str, Any]:
+    path = model_path(root, policy, project)
+    if not path.exists():
+        raise ValueError(f"no model for {project}; run: python scripts/synapse_de.py design --project {project} --source <id>")
+    model: dict[str, Any] = json.loads(path.read_text(encoding="utf-8-sig"))
+    return model
+
+
+def save_model(root: Path, policy: dict[str, Any], model: dict[str, Any]) -> Path:
+    path = model_path(root, policy, model["project"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(model, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def validate_model(model: dict[str, Any]) -> list[str]:
+    problems = []
+    for table in model.get("tables", []):
+        for column in table["columns"]:
+            for transform in column.get("transforms", []):
+                if not str(transform.get("reason", "")).strip():
+                    problems.append(f"{table['name']}.{column['name']}: transform {transform.get('name')} has no reason")
+            if column.get("prune") and not column.get("prune_reason"):
+                problems.append(f"{table['name']}.{column['name']}: pruning has no reason")
+    star = model.get("star") or {}
+    for dim in star.get("dimensions", []):
+        if not str(dim.get("reason", "")).strip():
+            problems.append(f"{dim.get('name')}: dimension has no reason")
+    return problems

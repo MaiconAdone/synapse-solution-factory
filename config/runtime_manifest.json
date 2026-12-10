@@ -111,6 +111,13 @@
     "cli": "python scripts/synapse_data.py recommend --source <id>",
     "eval_command": "python scripts/run_evals.py recommendation"
   },
+  "data_engineering": {
+    "policy_file": "config/data_engineering_policy.json",
+    "builder": "scripts/synapse_lib/data_engineering/build.py",
+    "gates": "scripts/synapse_lib/data_engineering/gates.py",
+    "cli": "scripts/synapse_de.py",
+    "eval_command": "python scripts/run_evals.py data_engineering"
+  },
   "operations": {
     "policy_file": "config/operations_policy.json",
     "monitor": "scripts/synapse_lib/operations/monitor.py",
@@ -325,6 +332,8 @@
       "docs/specifications/solution_recommendation.md",
       "config/operations_policy.json",
       "docs/specifications/operations.md",
+      "config/data_engineering_policy.json",
+      "docs/specifications/agentic_data_engineering.md",
       "docs/specifications/qa.md",
       "docs/specifications/data_quality.md",
       "evals/data_quality_cases.jsonl",

@@ -429,6 +429,7 @@ function Create-AssistantInheritanceArtifacts {
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
 - Recomendacao pelos dados (``config/solution_recommendation_policy.json``): depois do QA de dados, ``python scripts/synapse_data.py recommend --source <id> --problem "..."`` propoe a solucao mais simples que os dados sustentam (analise -> ML -> chatbot/IA -> hibrido); confirme o universo no chat.
+- Engenharia de dados agentica (``config/data_engineering_policy.json``): ``python scripts/synapse_de.py`` orienta a arquitetura a partir do QA, desenha Medalhao + Star Schema, constroi em dev no destino aprovado (fontes so leitura) e valida em 12 portoes; staging com aprovacao e prod com aprovador nomeado.
 - Operacao continua (``config/operations_policy.json``): ``python scripts/synapse_ops.py run`` a cada carga, no CI/CD e agendado (``schedule`` so mostra o comando); alertas graves viram casos no loop de melhoria.
 - Analise e visualizacao (``config/analytics_policy.json``): KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI por ``python scripts/synapse_analytics.py``; titulos com a mensagem, barras a partir de zero.
 - QA (``config/qa_policy.json``): plano e criterios de aceite em ``qa/qa_plan.md`` (confirme no chat: ``python scripts/synapse_qa.py plan --approve --approver <nome>``), defeitos e UAT por ``python scripts/synapse_qa.py``; prod exige zero defeito critico e UAT quando o risco pedir.
@@ -465,6 +466,7 @@ Este e um projeto de solucao criado pelo Synapse no universo ``$($ProjectUnivers
 - Se faltar contexto essencial, pergunte ao usuario no chat antes de implementar.
 - Todo agente segue ``config/harness_engineering_policy.json``; audite com ``python scripts/audit_harness.py``.
 - CI/CD local (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline``; prod so com ``--approver``; rollback e drift pelo mesmo CLI; hook pre-push instalado.
+- Engenharia de dados: ``python scripts/synapse_de.py advise|design|confirm|plan|build|promote|morning|halt|resume``.
 - Recomendacao: ``python scripts/synapse_data.py recommend --source <id>``; operacao: ``python scripts/synapse_ops.py run|status|alerts|schedule``.
 - Analise: ``python scripts/synapse_analytics.py`` (KPIs reconciliados, dashboard HTML local, kit Power BI).
 - QA: plano em ``qa/qa_plan.md`` (``python scripts/synapse_qa.py``), defeitos, UAT e rastreabilidade; lint (ruff), tipos (mypy) e cobertura no CI.
@@ -2757,6 +2759,12 @@ function Run-ProjectValidation {
         "scripts\synapse_lib\operations\monitor.py",
         "templates\operations\operations.example.json",
         "evals\operations_cases.jsonl",
+        "config\data_engineering_policy.json",
+        "scripts\synapse_de.py",
+        "scripts\synapse_lib\data_engineering\build.py",
+        "scripts\synapse_lib\data_engineering\gates.py",
+        "templates\data_engineering\data_targets.example.json",
+        "evals\data_engineering_cases.jsonl",
         "config\cicd_policy.json",
         "scripts\synapse_ci.py",
         "scripts\synapse_lib\cicd.py",
@@ -2972,6 +2980,18 @@ function Configure-SolutionVsCodeTasks {
       "command": "python",
       "args": [
         "scripts/audit_harness.py"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Synapse Engenharia de Dados: relatorio matinal",
+      "detail": "Execucoes, portoes reprovados, rejeicoes, parada global e decisoes pendentes da engenharia de dados agentica.",
+      "type": "shell",
+      "command": "python",
+      "args": [
+        "scripts/synapse_de.py",
+        "morning"
       ],
       "group": "test",
       "problemMatcher": []

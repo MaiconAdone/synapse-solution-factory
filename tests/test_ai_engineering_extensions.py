@@ -357,6 +357,8 @@ DECLARED_RUNTIME_PATHS = {
     "evals/teacher_review_cases.jsonl",
     "config/data_sources.json",
     "config/operations.json",
+    "config/data_targets.json",
+    "config/data_models/<projeto>.json",
 }
 
 

@@ -89,6 +89,7 @@ class BusinessSolutionAnalyzer:
             "universe_confirmation": confirmation,
             "data_driven_recommendation": data_driven,
             "operations": self._operations(),
+            "data_architecture": self._data_architecture(),
             "dialog_context": {
                 "project_goal": project_goal or "",
                 "business_problem": business_problem or "",
@@ -612,6 +613,23 @@ class BusinessSolutionAnalyzer:
             "audit_command": "python scripts/audit_harness.py",
             "improvement_loop": "scripts/synapse_lib/improvement_loop.py",
             **runtime,
+        }
+
+    def _data_architecture(self) -> dict[str, Any]:
+        policy = self._load_optional_json("config/data_engineering_policy.json")
+        if not policy:
+            return {"active": False, "reason": "config/data_engineering_policy.json not found"}
+        return {
+            "active": True,
+            "phase": policy["phase"],
+            "policy_path": "config/data_engineering_policy.json",
+            "spec_path": policy["spec_path"],
+            "flow": "data QA -> advise -> design (draft) -> confirm in chat -> plan -> build dev + 12 gates -> promote staging (approval) -> prod (named approver)",
+            "patterns_now": sorted(name for name, spec in policy["patterns"].items() if spec["phase"] == policy["phase"]),
+            "build_engines": policy["build_engines"],
+            "commands": ["python scripts/synapse_de.py advise --source <id>", "python scripts/synapse_de.py design --project <p> --source <id> --target <t>"],
+            "pending_user_decisions": ["confirm_pattern", "confirm_platform", "target_database_and_writer_login", "confirm_grain_and_dimensions", "confirm_pruning", "load_window"],
+            "rule": policy["rule"],
         }
 
     def _operations(self) -> dict[str, Any]:

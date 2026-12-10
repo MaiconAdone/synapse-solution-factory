@@ -41,7 +41,7 @@
     "ml": ["ml_eval", "ml_qa (leakage, segments, robustness, calibration, fairness, reproducibility)", "drift"],
     "ai": ["retrieval", "rag_faithfulness", "agent_pass_hat_k", "guardrails", "fine_tuning_release"],
     "rag": ["retrieval", "knowledge_graph"],
-    "data_access": ["read_only_contract", "data_driven_recommendation", "data_operations_monitor"],
+    "data_access": ["read_only_contract", "data_driven_recommendation", "data_operations_monitor", "data_engineering_gates"],
     "analytics": ["kpi_reconciliation", "dashboard_design_rules", "data_freshness"]
   },
   "acceptance_criteria": {
@@ -100,7 +100,8 @@
         "scripts/synapse_lib/universes.py",
         "scripts/synapse_lib/analytics",
         "scripts/synapse_lib/recommendation",
-        "scripts/synapse_lib/operations"
+        "scripts/synapse_lib/operations",
+        "scripts/synapse_lib/data_engineering"
       ],
       "rule": "new modules are type-checked; older modules are reported only when added to typed_modules"
     },

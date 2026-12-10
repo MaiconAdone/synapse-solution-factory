@@ -1,0 +1,195 @@
+"""Agentic data engineering (config/data_engineering_policy.json), phase 8a.
+
+    python scripts/synapse_de.py advise   --source <id> [--low-latency] [--explain]
+    python scripts/synapse_de.py design   --project <p> --source <id> --target <t> [--table <t> ...]
+    python scripts/synapse_de.py confirm  --project <p> --approver "<nome>"     # depois de confirmar no chat
+    python scripts/synapse_de.py plan     --project <p> [--env dev]             # dry-run, nao escreve
+    python scripts/synapse_de.py build    --project <p>                         # dev: carga + 12 portoes
+    python scripts/synapse_de.py promote  --project <p> --to staging|prod --approver "<nome>"
+    python scripts/synapse_de.py status   [--last 10] | rejections [--last 20] | morning | schedule
+    python scripts/synapse_de.py halt     --by "<quem>" --reason "..."  |  resume --approver "<nome>"
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.synapse_lib.data_engineering import (  # noqa: E402
+    PromotionRefused, Target, TargetError, advise, build_and_validate, check_promotion, latest_validation, load_model, load_policy,
+    load_target, morning_report, plan, propose_model, save_model, schedule_command, set_halt,
+)
+from scripts.synapse_lib.data_engineering.advisor import explain_with_llm  # noqa: E402
+
+
+def _print(payload: Any) -> None:
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+
+
+def _json(relative: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((ROOT / relative).read_text(encoding="utf-8-sig"))
+    return data
+
+
+def _source(source_id: str) -> dict[str, Any]:
+    path = ROOT / "config" / "data_sources.json"
+    if not path.exists():
+        raise TargetError("config/data_sources.json not found")
+    sources = {item["id"]: item for item in json.loads(path.read_text(encoding="utf-8-sig")).get("sources", [])}
+    if source_id not in sources:
+        raise TargetError(f"unknown source {source_id}")
+    return sources[source_id]
+
+
+def _report(source_id: str) -> dict[str, Any]:
+    from scripts.synapse_lib.recommendation import latest_report  # noqa: PLC0415
+
+    data: dict[str, Any] = json.loads(latest_report(ROOT, source_id).read_text(encoding="utf-8"))
+    return data
+
+
+def _open_source(source_id: str) -> Any:
+    from scripts.synapse_lib.connectors import open_connector  # noqa: PLC0415
+
+    return open_connector(ROOT, source_id, actor="data-engineering")
+
+
+def _target(policy: dict[str, Any], model: dict[str, Any], env: str) -> Target:
+    return Target(load_target(ROOT, model["target"], policy), ROOT, model["project"], env, policy)
+
+
+def _jsonl(relative: str, last: int) -> list[dict[str, Any]]:
+    path = ROOT / relative
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return [json.loads(line) for line in lines[-last:] if line.strip()]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Synapse agentic data engineering (phase 8a).")
+    sub = parser.add_subparsers(dest="command", required=True)
+    a = sub.add_parser("advise")
+    a.add_argument("--source", required=True)
+    a.add_argument("--low-latency", action="store_true")
+    a.add_argument("--explain", action="store_true", help="optional LLM explanation (statistics only)")
+    d = sub.add_parser("design")
+    d.add_argument("--project", required=True)
+    d.add_argument("--source", required=True)
+    d.add_argument("--target", required=True)
+    d.add_argument("--table", action="append")
+    d.add_argument("--force", action="store_true")
+    c = sub.add_parser("confirm")
+    c.add_argument("--project", required=True)
+    c.add_argument("--approver", required=True)
+    p = sub.add_parser("plan")
+    p.add_argument("--project", required=True)
+    p.add_argument("--env", default="dev")
+    b = sub.add_parser("build")
+    b.add_argument("--project", required=True)
+    pr = sub.add_parser("promote")
+    pr.add_argument("--project", required=True)
+    pr.add_argument("--to", required=True, choices=("staging", "prod"))
+    pr.add_argument("--approver", default="")
+    st = sub.add_parser("status")
+    st.add_argument("--last", type=int, default=10)
+    rj = sub.add_parser("rejections")
+    rj.add_argument("--last", type=int, default=20)
+    sub.add_parser("morning")
+    sub.add_parser("schedule")
+    h = sub.add_parser("halt")
+    h.add_argument("--by", required=True)
+    h.add_argument("--reason", required=True)
+    r = sub.add_parser("resume")
+    r.add_argument("--approver", required=True)
+    args = parser.parse_args()
+
+    policy = load_policy(ROOT)
+    quality_policy = _json("config/data_quality_policy.json")
+    cicd = _json("config/cicd_policy.json")
+    try:
+        if args.command == "advise":
+            advice = advise(_report(args.source), _source(args.source), policy, args.low_latency)
+            if args.explain:
+                advice["explanation"] = explain_with_llm(advice, ROOT)
+            out = ROOT / policy["outputs"]["dir"] / "advice" / f"{args.source}.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(advice, indent=2, ensure_ascii=False), encoding="utf-8")
+            _print(advice)
+            return 0
+        if args.command == "design":
+            existing = ROOT / policy["project_files"]["models_dir"] / f"{args.project}.json"
+            if existing.exists() and not args.force:
+                _print({"ok": False, "error": f"{existing.relative_to(ROOT).as_posix()} exists; use --force to replace the draft"})
+                return 2
+            load_target(ROOT, args.target, policy)
+            hints = _json("config/solution_recommendation_policy.json")["id_name_hints"]
+            model = propose_model(args.project, _source(args.source), args.target, _report(args.source), policy, hints, args.table)
+            path = save_model(ROOT, policy, model)
+            _print({"model": path.relative_to(ROOT).as_posix(), "status": model["status"], "tables": len(model["tables"]), "star": model["star"],
+                    "next": "revise o modelo e confirme no chat grao, dimensoes e poda; depois: synapse_de.py confirm"})
+            return 0
+        if args.command == "confirm":
+            model = load_model(ROOT, policy, args.project)
+            model.update({"status": "confirmed", "confirmed_by": args.approver, "confirmed_at": datetime.now(timezone.utc).isoformat()})
+            save_model(ROOT, policy, model)
+            _print({"project": args.project, "status": "confirmed", "confirmed_by": args.approver})
+            return 0
+        if args.command == "plan":
+            model = load_model(ROOT, policy, args.project)
+            spec = load_target(ROOT, model["target"], policy)
+            estimated = sum(int(t.get("row_count", 0)) for t in model["tables"])
+            result = plan(policy, model, spec["engine"], args.env, estimated)
+            out = ROOT / policy["outputs"]["plans"] / f"{args.project}_{args.env}.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+            _print({k: v for k, v in result.items() if k != "statements"} | {"statements": len(result["statements"]), "plan_file": out.relative_to(ROOT).as_posix()})
+            return 0 if result["guard_ok"] and result["within_limit"] else 1
+        if args.command in {"build", "promote"}:
+            model = load_model(ROOT, policy, args.project)
+            env = "dev"
+            if args.command == "promote":
+                origin = _target(policy, model, policy["promotion"][args.to]["from"])
+                try:
+                    check_promotion(policy, cicd, model, args.to, args.approver, latest_validation(origin, model))
+                finally:
+                    origin.close()
+                env = args.to
+            target = _target(policy, model, env)
+            try:
+                result = build_and_validate(ROOT, policy, quality_policy, model, target, lambda: _open_source(model["source"]),
+                                            trigger=args.command if not getattr(args, "approver", "") else f"promote by {args.approver}")
+            finally:
+                target.close()
+            _print({"run": result["run"], "validation": {"passed": result["validation"]["passed"],
+                    "failed": [g for g in result["validation"]["gates"] if not g["passed"]]}})
+            return 0 if result["validation"]["passed"] else 1
+        if args.command == "status":
+            _print(_jsonl(policy["outputs"]["runs"], args.last))
+            return 0
+        if args.command == "rejections":
+            _print(_jsonl(policy["outputs"]["rejections"], args.last))
+            return 0
+        if args.command == "morning":
+            _print(morning_report(ROOT, policy))
+            return 0
+        if args.command == "schedule":
+            _print(schedule_command(ROOT, policy))
+            return 0
+        if args.command == "halt":
+            _print(set_halt(ROOT, policy, True, args.by, args.reason, cicd))
+            return 0
+        _print(set_halt(ROOT, policy, False, args.approver, "resume", cicd))
+        return 0
+    except (TargetError, PromotionRefused, ValueError) as error:
+        _print({"ok": False, "error": str(error)})
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

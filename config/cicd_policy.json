@@ -29,11 +29,11 @@
     {"id": "build"}
   ],
   "evals_by_universe": {
-    "ml": ["data_quality", "data_layers", "recommendation", "operations", "ml", "ml_qa"],
-    "ia": ["data_quality", "data_layers", "recommendation", "operations", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "chatbolt": ["data_quality", "data_layers", "recommendation", "operations", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "hybrid": ["data_quality", "data_layers", "recommendation", "operations", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "analytics": ["data_quality", "data_layers", "recommendation", "operations", "analytics"]
+    "ml": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "ml", "ml_qa"],
+    "ia": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "chatbolt": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "hybrid": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"],
+    "analytics": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "analytics"]
   },
   "optional_evals": {
     "voice": "evals/voice_agent_cases.jsonl",

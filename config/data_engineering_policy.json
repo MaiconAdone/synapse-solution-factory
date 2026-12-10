@@ -1,0 +1,121 @@
+{
+  "schema": "synapse-data-engineering-policy.v1",
+  "owner": "data-engineering",
+  "purpose": "Agentic data engineering: advise, design, build, validate, promote and operate a client's data architecture semi-autonomously. Agents propose, deterministic gates validate, hard limits contain, dev runs before staging and a named person releases production. Company sources stay read-only; only the approved target is written.",
+  "phase": "8a",
+  "spec_path": "docs/specifications/agentic_data_engineering.md",
+  "reference_implementation": {
+    "advisor": "scripts/synapse_lib/data_engineering/advisor.py",
+    "design": "scripts/synapse_lib/data_engineering/design.py",
+    "target": "scripts/synapse_lib/data_engineering/target.py",
+    "guard": "scripts/synapse_lib/data_engineering/guard.py",
+    "build": "scripts/synapse_lib/data_engineering/build.py",
+    "gates": "scripts/synapse_lib/data_engineering/gates.py",
+    "morning": "scripts/synapse_lib/data_engineering/morning.py",
+    "evaluation": "scripts/synapse_lib/data_engineering/evaluation.py",
+    "cli": "scripts/synapse_de.py",
+    "eval_cases": "evals/data_engineering_cases.jsonl"
+  },
+  "project_files": {
+    "targets": "config/data_targets.json",
+    "targets_template": "templates/data_engineering/data_targets.example.json",
+    "models_dir": "config/data_models",
+    "model_template": "templates/data_engineering/data_model.example.json"
+  },
+  "build_engines": ["postgresql", "sqlite"],
+  "advisable_platforms": {
+    "postgresql": {"phase": "8a", "build": true, "fits": "warehouse and marts up to hundreds of millions of rows on one server"},
+    "sqlserver": {"phase": "8b", "build": false, "fits": "clients already licensed on SQL Server; columnstore for large facts"},
+    "mysql": {"phase": "8b", "build": false, "fits": "clients already on MySQL; small and medium marts"},
+    "oracle": {"phase": "8b", "build": false, "fits": "clients already licensed on Oracle"},
+    "duckdb_parquet_delta": {"phase": "8c", "build": false, "fits": "lake and lakehouse, files, very large scans on one machine"}
+  },
+  "patterns": {
+    "medallion": {"phase": "8a"},
+    "star_schema": {"phase": "8a"},
+    "snowflake_schema": {"phase": "8b"},
+    "data_marts": {"phase": "8b"},
+    "data_vault_2": {"phase": "8b"},
+    "data_lake": {"phase": "8c"},
+    "delta_lake": {"phase": "8c"},
+    "lakehouse": {"phase": "8c"},
+    "incremental_watermark": {"phase": "8d"},
+    "cdc_by_query": {"phase": "8d"},
+    "streaming_micro_batch": {"phase": "8d"}
+  },
+  "advisor_thresholds": {
+    "large_table_rows": 1000000,
+    "postgresql_comfort_rows": 500000000,
+    "vault_min_tables": 20,
+    "marts_min_tables": 10,
+    "max_dimensions": 8,
+    "dimension_max_distinct": 200,
+    "dead_column_share_for_pruning": 0.2
+  },
+  "environments": ["dev", "staging", "prod"],
+  "layers": ["bronze", "silver", "gold", "quarantine"],
+  "schema_name": "{project}_{env}_{layer}",
+  "meta_schema": "{project}_meta",
+  "limits": {
+    "max_source_rows_per_run": 5000000,
+    "max_quarantine_rate": 0.02,
+    "quarantine_check_after_rows": 10000,
+    "max_tables_per_run": 50,
+    "max_duration_seconds": 7200,
+    "batch_rows": 50000,
+    "llm_token_budget_profile": "advanced"
+  },
+  "ddl_guard": {
+    "allowed_verbs": ["CREATE SCHEMA", "CREATE TABLE", "CREATE INDEX", "INSERT", "DELETE", "SELECT"],
+    "dev_only_verbs": ["DROP TABLE"],
+    "forbidden_everywhere": ["TRUNCATE", "ALTER SYSTEM", "GRANT", "REVOKE", "CREATE USER", "CREATE ROLE", "DROP SCHEMA", "DROP DATABASE", "COPY TO", "UPDATE"],
+    "rule": "writes only inside the project schemas of the run environment and the meta schema; DROP only in dev and only on objects the engine created"
+  },
+  "autonomy": {
+    "agent_alone": ["read sources", "data QA", "advise", "design draft", "plan (dry-run)", "build dev", "validate"],
+    "user_confirms_in_chat": ["pattern and platform", "grain and dimensions", "pruning dead columns", "model status confirmed"],
+    "approval": ["promote to staging", "reprocess history", "resume after halt"],
+    "named_approver": ["promote to prod"],
+    "forbidden": ["write to company sources", "DROP outside dev or outside own objects", "disable gates or limits"]
+  },
+  "promotion": {
+    "staging": {"from": "dev", "requires": ["model_confirmed", "gates_passed_in_from", "approver"]},
+    "prod": {"from": "staging", "requires": ["model_confirmed", "gates_passed_in_from", "named_approver"], "approvers_from": "config/cicd_policy.json approvers.prod"}
+  },
+  "gates": [
+    {"id": "schema_contract", "check": "target tables have the columns of the model"},
+    {"id": "ddl_guard", "check": "no statement was rejected by the DDL guard in the run"},
+    {"id": "source_bronze_count", "check": "rows read from the source equal rows written to bronze for the batch"},
+    {"id": "silver_reconciles", "check": "silver + quarantine rows equal bronze rows of the batch"},
+    {"id": "measure_sums", "check": "sum of every measure in silver equals the sum in the fact"},
+    {"id": "dimension_keys_unique", "check": "surrogate and natural keys are unique in every dimension"},
+    {"id": "fact_dimension_integrity", "check": "every fact key exists in its dimension (null becomes -1)"},
+    {"id": "quarantine_rate", "check": "quarantined share at or below max_quarantine_rate"},
+    {"id": "freshness", "check": "latest date within freshness_max_age_days unless the table is historical"},
+    {"id": "idempotency", "check": "same source fingerprint gives the same gold signature as the previous run"},
+    {"id": "replay", "check": "re-transforming a sample of bronze rows reproduces silver or quarantine"},
+    {"id": "limits_and_justification", "check": "limits respected, no halt during the run, every transform carries its reason"}
+  ],
+  "agents": [
+    {"id": "data-architect", "kind": "llm_optional", "tier": "balanced", "does": "explains the recommendation and alternatives from statistics only", "owner_role": "data-engineering"},
+    {"id": "pipeline-builder", "kind": "deterministic", "does": "generates DDL and load SQL from the confirmed model", "owner_role": "data-engineering"},
+    {"id": "pipeline-reviewer", "kind": "llm_optional", "tier": "balanced", "does": "reviews the plan and demands a reason for each change", "owner_role": "data-engineering"},
+    {"id": "data-validator", "kind": "deterministic", "does": "runs the 12 gates and the rejection log", "owner_role": "qa"},
+    {"id": "data-ops", "kind": "deterministic", "does": "operations monitor, morning report and agent cost", "owner_role": "data-engineering"},
+    {"id": "incident-analyst", "kind": "llm_optional", "tier": "economy", "does": "summarizes incidents for the morning report", "owner_role": "data-engineering"}
+  ],
+  "llm": {
+    "used_for": ["explain", "review"],
+    "never_sent": ["row values", "credentials", "masked columns"],
+    "rule": "optional: without an API key every step runs; the LLM only adds explanation and review through the LlmGateway"
+  },
+  "morning_report": {"time": "09:00", "dir": "artifacts/data_engineering/morning", "task_prefix": "Synapse relatorio matinal"},
+  "outputs": {
+    "dir": "artifacts/data_engineering",
+    "runs": "artifacts/data_engineering/runs.jsonl",
+    "rejections": "artifacts/data_engineering/rejections.jsonl",
+    "plans": "artifacts/data_engineering/plans",
+    "halt": "artifacts/data_engineering/HALT"
+  },
+  "rule": "Company sources are read-only; the engine writes only the approved target, inside its own schemas, within the limits, and production needs a named approver."
+}
