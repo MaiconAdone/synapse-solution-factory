@@ -33,13 +33,24 @@ table with an `id` column.
 | Privacy | sensitive column names, e-mail/CPF/secrets inside free text |
 
 Counts, nulls and distinct values come from SQL aggregates over the whole table;
-distribution checks use the capped, masked sample (marked in the report when the
-sample is truncated). Outlier checks skip identifier columns.
+distribution checks use the capped, masked sample. When the table is larger than
+the cap the sample is random (engine random order: `RANDOM()`, `RAND()`, `NEWID()`,
+`DBMS_RANDOM.VALUE`), never the first rows; the method is in `__sample__`.
+Outlier checks skip identifier columns.
+
+Per-source options (`config/data_sources.json`):
+
+- `optional_columns` (`COLUMN` or `table.COLUMN`): nulls expected by the process;
+  `null_rate_high` becomes `null_rate_optional` (low).
+- `historical_tables`: historical snapshots; `stale_data` is not raised and the
+  age is still reported with `historical: true`.
 
 ## Score
 
-Each table starts at 100 and loses points per issue (critical 25, high 10,
-medium 4, low 1). Bands: good >= 85, attention >= 60, critical below. Every issue
+Issues add penalties (critical 25, high 10, medium 4, low 1) and the score is
+`100 * 100 / (100 + total)`: one critical issue gives 80, it never reaches 0, so
+a bad table still ranks against a worse one. Bands: good >= 85, attention >= 60,
+critical below. Every issue
 carries its dimension, severity and the suggested action from the data treatment
 vocabulary (e.g. `exact_duplicate_removal`, `iqr_outlier_flagging`); domain
 decisions stay with people.

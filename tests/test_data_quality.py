@@ -48,8 +48,8 @@ def test_defects_lower_the_score_with_dimension_and_action(tmp_path):
     (issue,) = issues(report, "key_duplicated")
     assert issue["severity"] == "critical" and issue["dimension"] == "uniqueness" and "upstream" in issue["action"]
     pedidos = next(t for t in report["tables"] if t["table"] == "pedidos")
-    # critical key issue (-25) plus the low constant "observacao" column of the synthetic data (-1)
-    assert pedidos["score"] == 74.0 and pedidos["band"] == "attention"
+    # critical key issue (25) plus the low constant "observacao" column (1): 100 * 100 / 126
+    assert pedidos["score"] == 79.4 and pedidos["band"] == "attention"
 
 
 def test_declared_keys_and_relationships_override_inference(tmp_path):
@@ -140,3 +140,58 @@ def test_profiler_is_stdlib_only():
     code = "import sys; [sys.modules.__setitem__(m, None) for m in ('numpy', 'pandas', 'pydantic')]; sys.path.insert(0, '.'); import scripts.synapse_lib.data_quality; print('ok')"
     completed = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
     assert completed.returncode == 0, completed.stderr
+
+
+# --- calibration with real data: score, sample, optional columns, historical tables ----------
+
+
+def test_score_never_saturates_and_keeps_ranking(tmp_path):
+    from scripts.synapse_lib.data_quality.profiler import TableReport
+
+    profiler = DataQualityProfiler(database(tmp_path), ROOT, now=NOW)
+    bad, worse = TableReport("a", 1, 1, False), TableReport("b", 1, 1, False)
+    bad.issues = [profiler._issue("key_null", "a", "id", "x")] * 8
+    worse.issues = [profiler._issue("key_null", "b", "id", "x")] * 16
+    profiler._score(bad)
+    profiler._score(worse)
+    profiler.connector.close()
+    assert 0 < worse.score < bad.score < 60 and worse.band == "critical"
+
+
+def test_sample_is_random_when_table_exceeds_the_cap(tmp_path):
+    connector = database(tmp_path)
+    connector.limits = {**connector.limits, "max_rows": 5}
+    seen = []
+    original = connector.run_query
+    connector.run_query = lambda sql, *a, **k: (seen.append(sql), original(sql, *a, **k))[1]
+    report = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    connector.close()
+    assert any("ORDER BY RANDOM()" in sql for sql in seen)
+    assert {t["columns"]["__sample__"]["method"] for t in report["tables"]} == {"random"}
+
+
+def test_optional_columns_downgrade_null_rate(tmp_path):
+    plain = DataQualityProfiler(database(tmp_path / "a", "null_rate_high"), ROOT, now=NOW).profile_source()
+    (issue,) = issues(plain, "null_rate_high")
+    column = issue["column"]
+    optional = DataQualityProfiler(database(tmp_path / "b", "null_rate_high", optional_columns=[f"{issue['table']}.{column}"]), ROOT, now=NOW).profile_source()
+    assert not issues(optional, "null_rate_high")
+    assert [i["severity"] for i in issues(optional, "null_rate_optional")] == ["low"]
+
+
+def test_historical_tables_are_not_flagged_stale(tmp_path):
+    stale = DataQualityProfiler(database(tmp_path / "a", "stale_data"), ROOT, now=NOW).profile_source()
+    (issue,) = issues(stale, "stale_data")
+    historical = DataQualityProfiler(database(tmp_path / "b", "stale_data", historical_tables=[issue["table"]]), ROOT, now=NOW).profile_source()
+    assert not issues(historical, "stale_data")
+    table = next(t for t in historical["tables"] if t["table"] == issue["table"])
+    assert table["columns"]["__freshness__"]["historical"] is True
+
+
+def test_exact_sensitive_names_and_option_validation():
+    from scripts.synapse_lib.connectors import validate_sources
+
+    connector = ReadOnlyConnector({"id": "s", "engine": "sqlite", "path": "x.db", "allowed_tables": ["t"], "sensitive_columns": ["=SEGURADO"]}, ACCESS, ROOT)
+    assert connector._sensitive.search("SEGURADO") and not connector._sensitive.search("SEGURADORA")
+    problems = validate_sources({"sources": [{"id": "s", "engine": "sqlite", "path": "x.db", "allowed_tables": ["t"], "optional_columns": "x"}]}, ACCESS)
+    assert any("optional_columns" in p for p in problems)

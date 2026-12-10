@@ -47,6 +47,7 @@ class Engine:
     tables_sql: str
     columns_sql: str
     has_schemas: bool = True
+    random_order: str = "RANDOM()"
 
     def quote_table(self, table: str) -> str:
         parts = table.split(".") if self.has_schemas else [table.split(".")[-1]]
@@ -139,6 +140,7 @@ ENGINES: dict[str, Engine] = {
         lambda table, n: f"SELECT TOP {int(n)} * FROM {table}",
         "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES",
         INFO_SCHEMA_COLUMNS.replace("column_name", "COLUMN_NAME").replace("information_schema.columns", "INFORMATION_SCHEMA.COLUMNS"),
+        random_order="NEWID()",
     ),
     "postgresql": Engine(
         "postgresql", "format", lambda name: f'"{name}"', _connect_postgresql,
@@ -153,6 +155,7 @@ ENGINES: dict[str, Engine] = {
         lambda table, n: f"SELECT * FROM {table} FETCH FIRST {int(n)} ROWS ONLY",
         "SELECT OWNER, TABLE_NAME, 'TABLE' FROM ALL_TABLES UNION ALL SELECT OWNER, VIEW_NAME, 'VIEW' FROM ALL_VIEWS",
         "SELECT COLUMN_NAME, DATA_TYPE, NULLABLE FROM ALL_TAB_COLUMNS WHERE OWNER = :schema AND TABLE_NAME = :table ORDER BY COLUMN_ID",
+        random_order="DBMS_RANDOM.VALUE",
     ),
     "mysql": Engine(
         "mysql", "format", lambda name: f"`{name}`", _connect_mysql,
@@ -161,6 +164,7 @@ ENGINES: dict[str, Engine] = {
         "SELECT table_schema, table_name, table_type FROM information_schema.tables "
         "WHERE table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')",
         INFO_SCHEMA_COLUMNS,
+        random_order="RAND()",
     ),
     "firebird": Engine(
         "firebird", "qmark", lambda name: f'"{name}"', _connect_firebird, (), (),
@@ -172,6 +176,7 @@ ENGINES: dict[str, Engine] = {
         "LEFT JOIN RDB$TYPES t ON t.RDB$FIELD_NAME = 'RDB$FIELD_TYPE' AND t.RDB$TYPE = f.RDB$FIELD_TYPE "
         "WHERE rf.RDB$RELATION_NAME = :table ORDER BY rf.RDB$FIELD_POSITION",
         has_schemas=False,
+        random_order="RAND()",
     ),
     "sqlite": Engine(
         "sqlite", "qmark", lambda name: f'"{name}"', _connect_sqlite, (), (),

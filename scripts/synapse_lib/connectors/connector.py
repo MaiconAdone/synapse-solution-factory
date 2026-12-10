@@ -59,6 +59,10 @@ def validate_sources(document: dict[str, Any], policy: dict[str, Any]) -> list[s
         extra = source.get("sensitive_columns", [])
         if not isinstance(extra, list) or not all(isinstance(item, str) and item for item in extra):
             problems.append(f"{name}: sensitive_columns must be a list of column names or name fragments")
+        for option in ("optional_columns", "historical_tables"):
+            listed = source.get(option, [])
+            if not isinstance(listed, list) or not all(isinstance(item, str) and item for item in listed):
+                problems.append(f"{name}: {option} must be a list of names")
         if not source.get("allowed_tables"):
             problems.append(f"{name}: allowed_tables is required (read-only allowlist)")
         for query_name, sql in source.get("named_queries", {}).items():
@@ -97,7 +101,10 @@ class ReadOnlyConnector:
         self.limits = self.policy["limits"]
         # policy patterns plus the source's own personal-data columns (names, plates, ids...)
         patterns = [*self.policy["masking"]["sensitive_column_patterns"], *self.source.get("sensitive_columns", [])]
-        self._sensitive = re.compile("|".join(re.escape(pattern) for pattern in patterns), re.IGNORECASE)
+        # "=NAME" matches the whole column name only (e.g. =SEGURADO must not mask SEGURADORA)
+        self._sensitive = re.compile(
+            "|".join(f"^{re.escape(p[1:])}$" if p.startswith("=") else re.escape(p) for p in patterns), re.IGNORECASE
+        )
         self._connection: Any = None
 
     # --- public, read-only operations -------------------------------------------------

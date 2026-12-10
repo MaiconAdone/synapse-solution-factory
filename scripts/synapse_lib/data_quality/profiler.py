@@ -126,6 +126,9 @@ class DataQualityProfiler:
         self.limits = self.policy["thresholds"]
         self.now = now or datetime.now(timezone.utc)
         self.engine = connector.engine
+        source = getattr(connector, "source", {}) or {}
+        self.optional_columns = {item.lower() for item in source.get("optional_columns", [])}
+        self.historical_tables = {item.lower() for item in source.get("historical_tables", [])}
 
     # --- discovery ----------------------------------------------------------------------
     def discover(self) -> dict[str, Any]:
@@ -202,10 +205,14 @@ class DataQualityProfiler:
         quoted = self.engine.quote_table(table)
         row_count = self._row_count(table)
         aggregates = self._aggregates(quoted, columns)
-        sample = self.connector.run_query(f"SELECT * FROM {quoted}") if row_count else None
+        cap = int(getattr(self.connector, "limits", {}).get("max_rows", 0) or 0)
+        randomize = bool(self.policy.get("sampling", {}).get("random_when_truncated")) and cap and row_count > cap
+        order = f" ORDER BY {self.engine.random_order}" if randomize else ""
+        sample = self.connector.run_query(f"SELECT * FROM {quoted}{order}") if row_count else None
         rows = sample.rows if sample else []
         index = {name: position for position, name in enumerate(sample.columns)} if sample else {}
         report = TableReport(table, row_count, len(rows), bool(sample and sample.truncated))
+        report.columns["__sample__"] = {"method": "random" if randomize else "full" if not (sample and sample.truncated) else "first_rows", "rows": len(rows)}
         if row_count == 0:
             report.issues.append(self._issue("table_empty", table, None, "table has no rows"))
         keys = self._keys(table, columns)
@@ -234,7 +241,9 @@ class DataQualityProfiler:
             if non_null == 0:
                 report.issues.append(self._issue("column_all_null", table, name, "every value is null", 1.0))
             elif null_rate >= self.limits["null_rate_high"]:
-                report.issues.append(self._issue("null_rate_high", table, name, f"null rate {null_rate:.1%}", null_rate))
+                optional = name.lower() in self.optional_columns or f"{table}.{name}".lower() in self.optional_columns
+                code = "null_rate_optional" if optional else "null_rate_high"
+                report.issues.append(self._issue(code, table, name, f"null rate {null_rate:.1%}", null_rate))
             elif null_rate > self.limits["null_rate_warning"]:
                 report.issues.append(self._issue("null_rate_warning", table, name, f"null rate {null_rate:.1%}", null_rate))
         if name in keys:
@@ -325,7 +334,9 @@ class DataQualityProfiler:
             return
         age = (self.now - latest).days
         report.columns.setdefault("__freshness__", {})["latest_age_days"] = age
-        if age > self.limits["freshness_max_age_days"]:
+        if table.lower() in self.historical_tables:
+            report.columns["__freshness__"]["historical"] = True
+        elif age > self.limits["freshness_max_age_days"]:
             report.issues.append(self._issue("stale_data", table, None, f"most recent date is {age} days old", float(age)))
         if future:
             report.issues.append(self._issue("future_dates", table, None, f"{future} dates in the future", float(future)))
@@ -386,7 +397,9 @@ class DataQualityProfiler:
 
     def _score(self, report: TableReport) -> None:
         penalties = self.policy["severity_penalty"]
-        report.score = max(0.0, 100.0 - sum(penalties[issue.severity] for issue in report.issues))
+        scale = float(self.policy.get("scoring", {}).get("scale", 100))
+        total = sum(penalties[issue.severity] for issue in report.issues)
+        report.score = round(100.0 * scale / (scale + total), 1)
         bands = self.policy["score_bands"]
         report.band = "good" if report.score >= bands["good"] else "attention" if report.score >= bands["attention"] else "critical"
         counts: dict[str, int] = {}

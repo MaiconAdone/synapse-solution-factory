@@ -23,32 +23,126 @@
     "high_cardinality_ratio": 0.9,
     "orphan_rate_warning": 0.0
   },
-  "severity_penalty": {"critical": 25, "high": 10, "medium": 4, "low": 1},
-  "score_bands": {"good": 85, "attention": 60},
-  "dimensions": ["completeness", "uniqueness", "validity", "consistency", "timeliness", "integrity", "privacy"],
+  "severity_penalty": {
+    "critical": 25,
+    "high": 10,
+    "medium": 4,
+    "low": 1
+  },
+  "score_bands": {
+    "good": 85,
+    "attention": 60
+  },
+  "dimensions": [
+    "completeness",
+    "uniqueness",
+    "validity",
+    "consistency",
+    "timeliness",
+    "integrity",
+    "privacy"
+  ],
   "checks": {
-    "table_empty": {"dimension": "completeness", "severity": "high", "action": "confirm the load process and the allowlisted table"},
-    "column_all_null": {"dimension": "completeness", "severity": "medium", "action": "high_missing_column_drop after business review"},
-    "null_rate_high": {"dimension": "completeness", "severity": "high", "action": "investigate the source; imputation only with justification"},
-    "null_rate_warning": {"dimension": "completeness", "severity": "low", "action": "numeric/categorical missing imputation in the treatment step"},
-    "key_duplicated": {"dimension": "uniqueness", "severity": "critical", "action": "fix the key upstream; never deduplicate silently"},
-    "key_null": {"dimension": "uniqueness", "severity": "critical", "action": "fix the key upstream"},
-    "duplicate_rows": {"dimension": "uniqueness", "severity": "medium", "action": "exact_duplicate_removal in the treatment step"},
-    "numeric_stored_as_text": {"dimension": "validity", "severity": "medium", "action": "cast to a numeric type in the curated layer"},
-    "date_stored_as_text": {"dimension": "validity", "severity": "medium", "action": "parse dates in the curated layer"},
-    "outliers": {"dimension": "validity", "severity": "low", "action": "iqr_outlier_flagging; never remove without explicit instruction"},
-    "far_out_values": {"dimension": "validity", "severity": "medium", "action": "outlier_classification with the business owner"},
-    "constant_column": {"dimension": "consistency", "severity": "low", "action": "constant_column_drop after review"},
-    "inconsistent_categories": {"dimension": "consistency", "severity": "medium", "action": "standardize case/whitespace of categories"},
-    "stale_data": {"dimension": "timeliness", "severity": "high", "action": "check the refresh pipeline and the refresh policy of the data contract"},
-    "future_dates": {"dimension": "timeliness", "severity": "medium", "action": "validate date generation at the source"},
-    "orphan_foreign_keys": {"dimension": "integrity", "severity": "high", "action": "fix referential integrity upstream or document the exception"},
-    "sensitive_column": {"dimension": "privacy", "severity": "low", "action": "keep masked; classify under LGPD before any use outside the project"},
-    "pii_in_free_text": {"dimension": "privacy", "severity": "high", "action": "remove or mask personal data in free-text columns before any LLM use"}
+    "table_empty": {
+      "dimension": "completeness",
+      "severity": "high",
+      "action": "confirm the load process and the allowlisted table"
+    },
+    "column_all_null": {
+      "dimension": "completeness",
+      "severity": "medium",
+      "action": "high_missing_column_drop after business review"
+    },
+    "null_rate_high": {
+      "dimension": "completeness",
+      "severity": "high",
+      "action": "investigate the source; imputation only with justification"
+    },
+    "null_rate_warning": {
+      "dimension": "completeness",
+      "severity": "low",
+      "action": "numeric/categorical missing imputation in the treatment step"
+    },
+    "key_duplicated": {
+      "dimension": "uniqueness",
+      "severity": "critical",
+      "action": "fix the key upstream; never deduplicate silently"
+    },
+    "key_null": {
+      "dimension": "uniqueness",
+      "severity": "critical",
+      "action": "fix the key upstream"
+    },
+    "duplicate_rows": {
+      "dimension": "uniqueness",
+      "severity": "medium",
+      "action": "exact_duplicate_removal in the treatment step"
+    },
+    "numeric_stored_as_text": {
+      "dimension": "validity",
+      "severity": "medium",
+      "action": "cast to a numeric type in the curated layer"
+    },
+    "date_stored_as_text": {
+      "dimension": "validity",
+      "severity": "medium",
+      "action": "parse dates in the curated layer"
+    },
+    "outliers": {
+      "dimension": "validity",
+      "severity": "low",
+      "action": "iqr_outlier_flagging; never remove without explicit instruction"
+    },
+    "far_out_values": {
+      "dimension": "validity",
+      "severity": "medium",
+      "action": "outlier_classification with the business owner"
+    },
+    "constant_column": {
+      "dimension": "consistency",
+      "severity": "low",
+      "action": "constant_column_drop after review"
+    },
+    "inconsistent_categories": {
+      "dimension": "consistency",
+      "severity": "medium",
+      "action": "standardize case/whitespace of categories"
+    },
+    "stale_data": {
+      "dimension": "timeliness",
+      "severity": "high",
+      "action": "check the refresh pipeline and the refresh policy of the data contract"
+    },
+    "future_dates": {
+      "dimension": "timeliness",
+      "severity": "medium",
+      "action": "validate date generation at the source"
+    },
+    "orphan_foreign_keys": {
+      "dimension": "integrity",
+      "severity": "high",
+      "action": "fix referential integrity upstream or document the exception"
+    },
+    "sensitive_column": {
+      "dimension": "privacy",
+      "severity": "low",
+      "action": "keep masked; classify under LGPD before any use outside the project"
+    },
+    "pii_in_free_text": {
+      "dimension": "privacy",
+      "severity": "high",
+      "action": "remove or mask personal data in free-text columns before any LLM use"
+    },
+    "null_rate_optional": {
+      "dimension": "completeness",
+      "severity": "low",
+      "action": "column declared optional by the process (optional_columns); confirm the rule with the owner, no imputation by default"
+    }
   },
   "sampling": {
     "rows_from": "config/data_sources_policy.json limits.max_rows",
-    "note": "Counts, nulls and distinct values come from SQL aggregates over the whole table; distribution checks use the capped sample, reported as such."
+    "random_when_truncated": true,
+    "note": "Counts, nulls and distinct values come from SQL aggregates over the whole table; distribution checks use the capped sample. When the table is larger than the cap the sample is random (engine random order), not the first rows."
   },
   "relationships": {
     "declared_in": "config/data_sources.json -> sources[].relationships [{\"from\": \"schema.tabela.coluna\", \"to\": \"schema.tabela.coluna\"}]",
@@ -56,7 +150,25 @@
   },
   "outputs": {
     "reports_dir": "artifacts/data_quality",
-    "files": ["catalog.json", "quality_report.json", "quality_report.md", "data_contract_draft.yaml"],
-    "never_include": ["row values", "category values of sensitive columns", "credentials"]
+    "files": [
+      "catalog.json",
+      "quality_report.json",
+      "quality_report.md",
+      "data_contract_draft.yaml"
+    ],
+    "never_include": [
+      "row values",
+      "category values of sensitive columns",
+      "credentials"
+    ]
+  },
+  "scoring": {
+    "formula": "score = 100 * scale / (scale + sum of severity penalties)",
+    "scale": 100,
+    "note": "Never reaches 0: a table with many problems still ranks against one with even more; a single critical issue (25) gives 80."
+  },
+  "source_options": {
+    "optional_columns": "columns whose nulls are expected by the process ('COLUMN' or 'table.COLUMN'): null_rate_high becomes null_rate_optional (low)",
+    "historical_tables": "tables that are historical snapshots: stale_data is not raised, the age is still reported"
   }
 }
