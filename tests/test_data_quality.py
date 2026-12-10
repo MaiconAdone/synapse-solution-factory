@@ -48,8 +48,9 @@ def test_defects_lower_the_score_with_dimension_and_action(tmp_path):
     (issue,) = issues(report, "key_duplicated")
     assert issue["severity"] == "critical" and issue["dimension"] == "uniqueness" and "upstream" in issue["action"]
     pedidos = next(t for t in report["tables"] if t["table"] == "pedidos")
-    # critical key issue (25) plus the low constant "observacao" column (1): 100 * 100 / 126
-    assert pedidos["score"] == 79.4 and pedidos["band"] == "attention"
+    # critical key issue counts in full (25); the low constant "observacao" column counts by density
+    columns = len([name for name in pedidos["columns"] if not name.startswith("__")])
+    assert pedidos["score"] == round(100 * 100 / (100 + 25 + 10 * 1 / columns), 1) and pedidos["band"] == "attention"
 
 
 def test_declared_keys_and_relationships_override_inference(tmp_path):
@@ -156,6 +157,22 @@ def test_score_never_saturates_and_keeps_ranking(tmp_path):
     profiler._score(worse)
     profiler.connector.close()
     assert 0 < worse.score < bad.score < 60 and worse.band == "critical"
+
+
+def test_markers_do_not_lower_and_width_does_not_punish(tmp_path):
+    from scripts.synapse_lib.data_quality.profiler import TableReport
+
+    profiler = DataQualityProfiler(database(tmp_path), ROOT, now=NOW)
+    narrow, wide = TableReport("n", 1, 1, False), TableReport("w", 1, 1, False)
+    narrow.columns = {f"c{i}": {} for i in range(4)}
+    wide.columns = {f"c{i}": {} for i in range(40)}
+    medium = profiler._issue("numeric_stored_as_text", "x", "c0", "x")
+    narrow.issues = [medium] * 2
+    wide.issues = [medium] * 20 + [profiler._issue("sensitive_column", "w", "c1", "x"), profiler._issue("null_rate_optional", "w", "c2", "x")] * 10
+    profiler._score(narrow)
+    profiler._score(wide)
+    profiler.connector.close()
+    assert narrow.score == wide.score  # same share of affected columns, markers ignored
 
 
 def test_sample_is_random_when_table_exceeds_the_cap(tmp_path):

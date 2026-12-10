@@ -52,9 +52,12 @@ Per-source options (`config/data_sources.json`):
 
 ## Score
 
-Issues add penalties (critical 25, high 10, medium 4, low 1) and the score is
-`100 * 100 / (100 + total)`: one critical issue gives 80, it never reaches 0, so
-a bad table still ranks against a worse one. Bands: good >= 85, attention >= 60,
+Issues add penalties (critical 25, high 10, medium 4, low 1). Critical, high and
+table-level issues count in full; medium and low column issues count by density
+(`10 * sum / columns`), so a wide table is not punished for its width. Markers
+(`sensitive_column`, `null_rate_optional`) describe a column and do not lower the
+score. Score = `100 * 100 / (100 + total)`: one critical issue gives 80 and it
+never reaches 0, so a bad table still ranks against a worse one. Bands: good >= 85, attention >= 60,
 critical below. Every issue
 carries its dimension, severity and the suggested action from the data treatment
 vocabulary (e.g. `exact_duplicate_removal`, `iqr_outlier_flagging`); domain

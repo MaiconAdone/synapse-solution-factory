@@ -163,9 +163,18 @@
     ]
   },
   "scoring": {
-    "formula": "score = 100 * scale / (scale + sum of severity penalties)",
+    "formula": "score = 100 * scale / (scale + full + density_weight * dense / columns)",
     "scale": 100,
-    "note": "Never reaches 0: a table with many problems still ranks against one with even more; a single critical issue (25) gives 80."
+    "full_weight_severities": [
+      "critical",
+      "high"
+    ],
+    "density_weight": 10,
+    "markers": [
+      "sensitive_column",
+      "null_rate_optional"
+    ],
+    "note": "critical/high and table-level issues count in full; medium/low column issues count by density so wide tables are not punished for width; markers describe a column and do not lower the score. Never reaches 0."
   },
   "source_options": {
     "optional_columns": "columns whose nulls are expected by the process ('COLUMN' or 'table.COLUMN'): null_rate_high becomes null_rate_optional (low)",

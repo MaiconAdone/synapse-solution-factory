@@ -403,8 +403,20 @@ class DataQualityProfiler:
 
     def _score(self, report: TableReport) -> None:
         penalties = self.policy["severity_penalty"]
-        scale = float(self.policy.get("scoring", {}).get("scale", 100))
-        total = sum(penalties[issue.severity] for issue in report.issues)
+        scoring = self.policy.get("scoring", {})
+        scale = float(scoring.get("scale", 100))
+        markers = set(scoring.get("markers", []))
+        full_severities = set(scoring.get("full_weight_severities", ["critical", "high"]))
+        columns = max(1, sum(1 for name in report.columns if not name.startswith("__")))
+        full = dense = 0.0
+        for issue in report.issues:
+            if issue.code in markers:
+                continue  # markers (sensitive, optional) describe the column; they are not defects
+            if issue.column is None or issue.severity in full_severities:
+                full += penalties[issue.severity]
+            else:
+                dense += penalties[issue.severity]
+        total = full + dense / columns * float(scoring.get("density_weight", 10))
         report.score = round(100.0 * scale / (scale + total), 1)
         bands = self.policy["score_bands"]
         report.band = "good" if report.score >= bands["good"] else "attention" if report.score >= bands["attention"] else "critical"
