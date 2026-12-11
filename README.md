@@ -553,16 +553,20 @@ python .\scripts\synapse_ops.py run
 python .\scripts\synapse_ops.py schedule
 ```
 
-**Engenharia de Dados Agentica** (`config/data_engineering_policy.json`, Fase 8a): a partir
+**Engenharia de Dados Agentica** (`config/data_engineering_policy.json`, Fases 8a e 8b): a partir
 do QA de dados, agentes recomendam a arquitetura, desenham Medalhao (Bronze, Silver, Gold) com
-Star Schema, constroem em dev no destino aprovado e validam em 12 portoes deterministicos
-(conciliacao, quarentena, idempotencia, replay). Staging com aprovacao, producao com aprovador
-nomeado, parada global e fontes sempre somente leitura.
+Star Schema, constroem em dev no destino aprovado (PostgreSQL, SQL Server ou MySQL) e validam em
+12 portoes deterministicos (conciliacao, quarentena, idempotencia, replay). Na 8b: hierarquias
+Snowflake detectadas na Silver de dev, SCD tipo 2 so por insercao, Data Marts como views sobre a
+Gold e Data Vault 2.0 (hubs, links e satelites com chaves SHA-256), tudo confirmado no chat.
+Staging com aprovacao, producao com aprovador nomeado, parada global e fontes sempre somente leitura.
 
 ```powershell
 python .\scripts\synapse_de.py advise --source erp_sqlserver
 python .\scripts\synapse_de.py design --project vendas --source erp_sqlserver --target dw_local
 python .\scripts\synapse_de.py build --project vendas
+python .\scripts\synapse_de.py suggest --project vendas
+python .\scripts\synapse_de.py refine --project vendas --snowflake dim_cidade:dim_regiao --mart comercial=valor:dim_cidade,dim_regiao
 ```
 
 **Analise e Visualizacao** (universo `analytics`, `config/analytics_policy.json`,

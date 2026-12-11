@@ -8,12 +8,18 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from scripts.synapse_lib.data_engineering.build import BRONZE_META, QUARANTINE, gold_statements, live_columns
+from scripts.synapse_lib.data_engineering import vault
+from scripts.synapse_lib.data_engineering.build import BRONZE_META, QUARANTINE, live_columns, silver_columns
+from scripts.synapse_lib.data_engineering.gold import dimensions, fact_dimensions, gold_objects, mart_views
 from scripts.synapse_lib.data_engineering.design import validate_model
 from scripts.synapse_lib.data_engineering.target import Target
 from scripts.synapse_lib.data_engineering.transforms import TransformFailed, silver_row
 
 REPLAY_ROWS = 200
+
+
+def _q(name: str) -> str:
+    return f'"{name}"'
 
 
 def _norm(value: Any) -> str:
@@ -75,15 +81,20 @@ class GateRunner:
         expected: list[tuple[str, str, list[str]]] = []
         for table in self.model["tables"]:
             expected.append(("bronze", table["name"], [c["name"] for c in table["columns"]] + [n for n, _ in BRONZE_META]))
-            expected.append(("silver", table["name"], [c["name"] for c in live_columns(table, self.confirmed)] + ["_row_hash", "_batch_id"]))
+            expected.append(("silver", table["name"], [n for n, _ in silver_columns(self.model, table, self.confirmed)]))
             expected.append(("quarantine", table["name"], [n for n, _ in QUARANTINE]))
-        expected += [("gold", name, [c for c, _ in columns]) for name, columns, _ in gold_statements(self.target, self.model)]
+        expected += [("gold", obj["name"], [c for c, _ in obj["columns"]]) for obj in gold_objects(self.target, self.model, self.now)]
+        expected += [("vault", obj["name"], [c for c, _ in obj["columns"]]) for obj in vault.vault_objects(self.target, self.model, self._live(), self.now, "")]
+        expected += [("mart", view["name"], view["columns"]) for view in mart_views(self.target, self.model)]
         for layer, name, columns in expected:
             have = set(self.target.columns_of(layer, name))
             gap = [c for c in columns if c not in have]
             if gap:
                 missing.append(f"{layer}.{name}: {gap[:5]}")
         return not missing, "all objects match the model" if not missing else "; ".join(missing[:5])
+
+    def _live(self) -> dict[str, list[tuple[str, str]]]:
+        return {t["name"]: silver_columns(self.model, t, self.confirmed) for t in self.model["tables"]}
 
     def ddl_guard(self, record: dict[str, Any]) -> tuple[bool, str]:
         rejected = record.get("guard_rejections", [])
@@ -121,16 +132,36 @@ class GateRunner:
             a, b = float(silver or 0), float(gold or 0)
             if abs(a - b) > 1e-6 * max(1.0, abs(a)):
                 bad.append(f"{measure}: silver {a} != gold {b}")
-        return not bad, f"{len(fact['measures'])} measure(s) reconciled" if not bad else "; ".join(bad)
+            for mart in self.model.get("marts", []):
+                if measure in mart["measures"]:
+                    view = float(self.target.query(f'SELECT SUM("{measure}") FROM {self.target.q("mart", mart["name"] + "_fact")}')[0][0] or 0)
+                    if abs(view - b) > 1e-6 * max(1.0, abs(b)):
+                        bad.append(f"{measure}: mart {mart['name']} {view} != gold {b}")
+        marts = len(self.model.get("marts", []))
+        detail = f"{len(fact['measures'])} measure(s) reconciled" + (f" in gold and {marts} mart(s)" if marts else "")
+        return not bad, detail if not bad else "; ".join(bad)
 
     def dimension_keys_unique(self, record: dict[str, Any]) -> tuple[bool, str]:
         star = self.model.get("star") or {"dimensions": []}
         bad = []
+        by_name = dimensions(star)
+        silver = self.target.q("silver", star["fact"]["from"]) if star.get("fact") else ""
+        text = self.target.dialect.text
         for dim in star["dimensions"]:
-            col = dim["column"]
-            total, keys, naturals = self.target.query(f'SELECT COUNT(*), COUNT(DISTINCT "{col}_key"), COUNT(DISTINCT "{col}") FROM {self.target.q("gold", dim["name"])}')[0]
-            if not (total == keys == naturals):
+            col, table = dim["column"], self.target.q("gold", dim["name"])
+            total, keys, naturals = self.target.query(f'SELECT COUNT(*), COUNT(DISTINCT "{col}_key"), COUNT(DISTINCT "{col}") FROM {table}')[0]
+            if dim.get("scd", 1) == 2:
+                versions = self.count(f'SELECT COUNT(*) FROM (SELECT "{col}" FROM {table} GROUP BY "{col}", "_valid_from" HAVING COUNT(*) > 1) z')
+                if total != keys or versions:
+                    bad.append(f"{dim['name']}: rows {total}, keys {keys}, {versions} value(s) with two versions at the same time")
+            elif not (total == keys == naturals):
                 bad.append(f"{dim['name']}: rows {total}, keys {keys}, natural {naturals}")
+            for other in [*dim.get("attributes", []), *(by_name[p]["column"] for p in dim.get("parents", []) if p in by_name)]:
+                broken = self.count(f'SELECT COUNT(*) FROM (SELECT {text(_q(col))} AS v FROM {silver} WHERE "{col}" IS NOT NULL '
+                                    f'GROUP BY {text(_q(col))} HAVING COUNT(DISTINCT {text(_q(other))}) > 1) z')
+                if broken:
+                    bad.append(f"{dim['name']}: {broken} value(s) with more than one {other} in silver")
+        bad += vault.unique_problems(self.target, self.model)
         if star.get("fact", {}).get("date"):
             total, keys = self.target.query(f'SELECT COUNT(*), COUNT(DISTINCT "date_key") FROM {self.target.q("gold", "dim_date")}')[0]
             if total != keys:
@@ -140,17 +171,22 @@ class GateRunner:
     def fact_dimension_integrity(self, record: dict[str, Any]) -> tuple[bool, str]:
         star = self.model.get("star")
         if not star:
-            return True, "no star schema"
+            bad = vault.integrity_problems(self.target, self.model, record["run_id"], self._live())
+            return not bad, "no star schema" if not bad else "; ".join(bad[:5])
         fact = self.target.q("gold", star["fact"]["name"])
-        pairs = [(dim["name"], f'{dim["column"]}_key') for dim in star["dimensions"]]
+        by_name = dimensions(star)
+        pairs = [(fact, dim["name"], f'{dim["column"]}_key') for dim in fact_dimensions(star)]
         if star["fact"].get("date"):
-            pairs.append(("dim_date", "date_key"))
+            pairs.append((fact, "dim_date", "date_key"))
+        pairs += [(self.target.q("gold", dim["name"]), parent, f'{by_name[parent]["column"]}_key')
+                  for dim in star["dimensions"] for parent in dim.get("parents", []) if parent in by_name]
         bad = []
-        for dim, key in pairs:
-            orphans = self.count(f'SELECT COUNT(*) FROM {fact} f LEFT JOIN {self.target.q("gold", dim)} d ON d."{key}" = f."{key}" WHERE d."{key}" IS NULL')
+        for child, dim, key in pairs:
+            orphans = self.count(f'SELECT COUNT(*) FROM {child} f LEFT JOIN {self.target.q("gold", dim)} d ON d."{key}" = f."{key}" WHERE d."{key}" IS NULL')
             if orphans:
                 bad.append(f"{dim}: {orphans} orphan keys")
-        return not bad, f"{len(pairs)} relation(s) intact" if not bad else "; ".join(bad)
+        bad += vault.integrity_problems(self.target, self.model, record["run_id"], self._live())
+        return not bad, f"{len(pairs)} relation(s) intact" + (" plus vault" if vault.enabled(self.model) else "") if not bad else "; ".join(bad[:5])
 
     def quarantine_rate(self, record: dict[str, Any]) -> tuple[bool, str]:
         limit = float(self.policy["limits"]["max_quarantine_rate"])
@@ -179,11 +215,14 @@ class GateRunner:
         return ok, "; ".join(details) or "no date columns"
 
     def idempotency(self, record: dict[str, Any]) -> tuple[bool, str]:
-        same = [r for r in runs(self.target) if r.get("status") == "built" and r["run_id"] != record["run_id"]
-                and r.get("fingerprint") == record.get("fingerprint") and r.get("model_hash") == record.get("model_hash")]
-        if not same:
+        # the previous built run only: SCD 2 dimensions and the vault keep history, so an older run with the same
+        # input may legitimately differ; the same input twice in a row must change nothing
+        built = [r for r in runs(self.target) if r.get("status") == "built" and r["run_id"] != record["run_id"] and r.get("type") != "validation"]
+        if not built:
             return True, "first run for this source fingerprint and model"
-        previous = same[-1]
+        previous = built[-1]
+        if previous.get("fingerprint") != record.get("fingerprint") or previous.get("model_hash") != record.get("model_hash"):
+            return True, "first run for this source fingerprint and model (previous run had other input or model)"
         equal = previous.get("gold_signature") == record.get("gold_signature")
         return equal, f"same gold signature as {previous['run_id']}" if equal else f"gold differs from {previous['run_id']} with the same input"
 
@@ -194,14 +233,20 @@ class GateRunner:
             columns = table["columns"]
             live = live_columns(table, self.confirmed)
             names = ", ".join(f'"{c["name"]}"' for c in columns)
-            rows = self.target.query(f'SELECT {names}, "_row_hash" FROM {self.target.q("bronze", table["name"])} WHERE "_batch_id" = {p} ORDER BY "_row_hash" LIMIT {REPLAY_ROWS}', [record["run_id"]])
-            silver_names = ", ".join(f'"{c["name"]}"' for c in live)
+            d = self.target.dialect
+            rows = self.target.query(f'SELECT {d.top(REPLAY_ROWS)}{names}, "_row_hash" FROM {self.target.q("bronze", table["name"])} '
+                                     f'WHERE "_batch_id" = {p} ORDER BY "_row_hash"{d.limit(REPLAY_ROWS)}', [record["run_id"]])
+            live_names = [c["name"] for c in live]
+            extra = [name for name, _ in vault.silver_extra(self.model, table, live_names)]
+            silver_names = ", ".join(f'"{name}"' for name in live_names + extra)
             for row in rows:
                 values = {c["source"]: row[i] for i, c in enumerate(columns)}
                 digest = row[-1]
                 checked += 1
                 try:
-                    expected = [_norm(self.target.dialect.adapt(c["type"], v)) for c, v in zip(live, silver_row(columns, values, self.confirmed))]
+                    out = silver_row(columns, values, self.confirmed)
+                    expected = [_norm(self.target.dialect.adapt(c["type"], v)) for c, v in zip(live, out)]
+                    expected += vault.extra_values(self.model, table, live_names, dict(zip(live_names, out)))
                 except TransformFailed:
                     found = self.count(f'SELECT COUNT(*) FROM {self.target.q("quarantine", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]])
                     mismatched += 0 if found else 1

@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from scripts.synapse_lib.data_engineering.build import BRONZE_META, QUARANTINE, Builder, gold_statements, live_columns
+from scripts.synapse_lib.data_engineering import vault
+from scripts.synapse_lib.data_engineering.build import BRONZE_META, QUARANTINE, Builder, layers_in_use, silver_columns
+from scripts.synapse_lib.data_engineering.gold import gold_objects, mart_views
 from scripts.synapse_lib.data_engineering.design import model_hash, validate_model
 from scripts.synapse_lib.data_engineering.gates import GateRunner, runs
 from scripts.synapse_lib.data_engineering.guard import DdlGuard, GuardRejected
@@ -39,16 +41,21 @@ def plan(policy: dict[str, Any], model: dict[str, Any], engine: str, env: str, e
 
     def create(layer: str, table: str, columns: list[tuple[str, str]]) -> None:
         body = ", ".join(f'"{c}" {names.dialect.types[k]}' for c, k in columns)
-        statements.append(f"CREATE TABLE IF NOT EXISTS {names.q(layer, table)} ({body})")
+        statements.append(names.dialect.create_table(names.q(layer, table), body))
 
+    load_ts = datetime.now(timezone.utc)
     for table in model["tables"]:
         create("bronze", table["name"], [(c["name"], "text") for c in table["columns"]] + BRONZE_META)
-        create("silver", table["name"], [(c["name"], c["type"]) for c in live_columns(table, confirmed)] + [("_row_hash", "text"), ("_batch_id", "text")])
+        create("silver", table["name"], silver_columns(model, table, confirmed))
         create("quarantine", table["name"], QUARANTINE)
-    for name, columns, load in gold_statements(names, model):  # type: ignore[arg-type]
-        create("gold", name, columns)
-        if load:
-            statements.append(load)
+    live = {t["name"]: silver_columns(model, t, confirmed) for t in model["tables"]}
+    for obj in vault.vault_objects(names, model, live, load_ts, "<run_id>"):
+        create("vault", obj["name"], obj["columns"])
+        statements += [sql for sql, _ in obj["loads"]]
+    for obj in gold_objects(names, model, load_ts):
+        create("gold", obj["name"], obj["columns"])
+        statements += [sql for sql, _ in obj["loads"]]
+    statements += [f'CREATE VIEW {names.q("mart", view["name"])} AS {view["select"]}' for view in mart_views(names, model)]
     owned = {f"{names.schema(layer)}.{t}" for layer in policy["layers"] for t in [*(x["name"] for x in model["tables"])]}
     guard = DdlGuard(policy, names.dialect, {names.schema(layer) for layer in policy["layers"]} | {names.meta}, env, owned)
     checked = []
@@ -65,6 +72,7 @@ def plan(policy: dict[str, Any], model: dict[str, Any], engine: str, env: str, e
         "model_problems": validate_model(model), "statements": checked,
         "guard_ok": all(item["guard"] == "ok" for item in checked),
         "pruning": "applied (model confirmed)" if confirmed else "not applied until the model is confirmed",
+        "layers": layers_in_use(policy, model),
     }
 
 

@@ -865,6 +865,18 @@
         "scripts/synapse_lib/data_engineering/gates.py",
         "scripts/synapse_de.py"
       ]
+    },
+    {
+      "id": "data-vault-snowflake-marts",
+      "decision": "Phase 8b extends the gold and silver tiers without new gates: snowflake hierarchies are detected as functional dependencies in dev silver and confirmed in chat, SCD type 2 dimensions are insert-only versions (no UPDATE reaches the target), data marts are views over gold, and a Data Vault 2.0 layer (hubs, links, satellites) is insert-only with SHA-256 hash keys computed in Python so PostgreSQL, SQL Server, MySQL and SQLite store the same keys",
+      "basis": "Synapse engineering decision (Data Vault 2.0 and dimensional modeling practice, implemented without a reference book in the registry; the user chose SHA-256 over MD5 and marts as views)",
+      "applied_in": [
+        "config/data_engineering_policy.json",
+        "scripts/synapse_lib/data_engineering/modeling.py",
+        "scripts/synapse_lib/data_engineering/gold.py",
+        "scripts/synapse_lib/data_engineering/vault.py",
+        "scripts/synapse_lib/data_engineering/dialects.py"
+      ]
     }
   ]
 }

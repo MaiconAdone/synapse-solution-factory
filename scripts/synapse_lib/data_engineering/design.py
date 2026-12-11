@@ -1,7 +1,8 @@
 """Model proposal: Medallion (bronze/silver/quarantine) + Gold star schema, from the data QA report.
 
 Every transform carries the reason that justified it (the QA issue). The proposal is a
-draft: grain, dimensions and pruning are confirmed by the user in chat before staging.
+draft: grain, dimensions, pruning, marts and vault are confirmed by the user in chat before
+staging. Snowflake hierarchies and SCD 2 come later from refine() (modeling.py).
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scripts.synapse_lib.data_engineering.advisor import report_profile
+from scripts.synapse_lib.data_engineering.modeling import propose_marts, propose_vault, validate_extensions
 from scripts.synapse_lib.data_engineering.target import snake
 
 ISSUE_TRANSFORMS = {
@@ -55,7 +58,7 @@ def _table_model(table: dict[str, Any]) -> dict[str, Any]:
         columns.append({
             "source": name, "name": target, "type": kind, "transforms": transforms,
             "sensitive": bool(stats.get("sensitive")), "prune": bool(prune), "prune_reason": prune,
-            "sample_distinct": stats.get("sample_distinct"),
+            "sample_distinct": stats.get("sample_distinct"), "distinct": stats.get("distinct"),
         })
     return {"source_table": table["table"], "name": snake(table["table"].split(".")[-1]), "row_count": table.get("row_count", 0), "columns": columns}
 
@@ -92,7 +95,7 @@ def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[s
     dates = [c["name"] for c in live if c["type"] == "timestamp"]
     return {
         "fact": {"name": f"fact_{table['name']}", "from": table["name"], "measures": measures, "date": dates[0] if dates else None},
-        "dimensions": [{"name": f"dim_{c['name']}", "column": c["name"],
+        "dimensions": [{"name": f"dim_{c['name']}", "column": c["name"], "attributes": [], "parents": [], "scd": 1,
                         "reason": f"{'code' if c['type'] == 'numeric' else 'category'} with {c['sample_distinct']} values in the QA sample"} for c in categories],
         "grain": f"one row per row of {table['name']} in silver (draft: confirm in chat)",
         "date_dimension": bool(dates),
@@ -107,8 +110,13 @@ def propose_model(project: str, source: dict[str, Any], target_id: str, report: 
     historical = {name.lower() for name in source.get("historical_tables", [])}
     for model in models:
         model["historical"] = model["source_table"].lower() in historical
+    star = _star(models, policy, id_hints)
+    profile, limits = report_profile(report), policy["advisor_thresholds"]
+    vault_fit = profile["tables_with_rows"] >= limits["vault_min_tables"] and profile["relationships"] == 0
+    vault_why = (f"{profile['tables_with_rows']} tables and no declared relationships" if vault_fit
+                 else "off: few tables or relationships already declared; turn on in chat if history and lineage per business key matter")
     return {
-        "schema": "synapse-data-model.v1",
+        "schema": "synapse-data-model.v2",
         "project": project,
         "source": source["id"],
         "target": target_id,
@@ -117,13 +125,17 @@ def propose_model(project: str, source: dict[str, Any], target_id: str, report: 
         "confirmed_by": None,
         "pruning_applies": "only after the model is confirmed",
         "tables": models,
-        "star": _star(models, policy, id_hints),
+        "star": star,
+        "marts": propose_marts(star, policy),
+        "vault": propose_vault(models, id_hints, vault_fit, vault_why),
+        "proposals": {"hierarchies": []},
         "proposed_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
 def model_hash(model: dict[str, Any]) -> str:
-    stable = {key: model[key] for key in ("project", "source", "target", "tables", "star")}
+    keys = ("project", "source", "target", "tables", "star", "marts", "vault")
+    stable = {key: model[key] for key in keys if key in model}  # phase 8a models keep their hash
     return hashlib.sha256(json.dumps(stable, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
 
 
@@ -159,4 +171,4 @@ def validate_model(model: dict[str, Any]) -> list[str]:
     for dim in star.get("dimensions", []):
         if not str(dim.get("reason", "")).strip():
             problems.append(f"{dim.get('name')}: dimension has no reason")
-    return problems
+    return problems + validate_extensions(model)

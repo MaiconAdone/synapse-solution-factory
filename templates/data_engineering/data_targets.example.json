@@ -10,6 +10,27 @@
       "database": "synapse_dw",
       "user_env": "SYN_DW_USER",
       "password_env": "SYN_DW_PASSWORD"
+    },
+    {
+      "id": "dw_sqlserver",
+      "engine": "sqlserver",
+      "host": "localhost",
+      "port": 1433,
+      "database": "synapse_dw",
+      "odbc_driver": "ODBC Driver 18 for SQL Server",
+      "trust_server_certificate": false,
+      "user_env": "SYN_DW_SQLSERVER_USER",
+      "password_env": "SYN_DW_SQLSERVER_PASSWORD"
+    },
+    {
+      "id": "dw_mysql",
+      "engine": "mysql",
+      "host": "localhost",
+      "port": 3306,
+      "database": "synapse_dw",
+      "note": "MySQL 8+: cada esquema do projeto vira um banco ({projeto}_{ambiente}_{camada}); o login precisa de CREATE e escrita so nesses bancos",
+      "user_env": "SYN_DW_MYSQL_USER",
+      "password_env": "SYN_DW_MYSQL_PASSWORD"
     }
   ]
 }

@@ -1,4 +1,4 @@
-"""Writable target (PostgreSQL; SQLite for tests and evals), always behind the DDL guard."""
+"""Writable target (PostgreSQL, SQL Server, MySQL; SQLite for tests and evals), always behind the DDL guard."""
 
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ import os
 import re
 import sqlite3
 from datetime import datetime, timezone
-from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable
 
+from scripts.synapse_lib.data_engineering.dialects import DIALECTS, MySqlDialect, PostgresDialect, SqliteDialect, SqlServerDialect  # noqa: F401
 from scripts.synapse_lib.data_engineering.guard import DdlGuard, GuardRejected
 
 
@@ -31,84 +31,34 @@ def snake(name: str) -> str:
     return value if value and not value[0].isdigit() else f"c_{value}"
 
 
-class PostgresDialect:
-    name = "postgresql"
-    param = "%s"
-    types = {"text": "TEXT", "numeric": "NUMERIC", "integer": "BIGINT", "timestamp": "TIMESTAMP", "date": "DATE"}
-    _object = re.compile(r'"([a-z0-9_]+)"\."([A-Za-z0-9_]+)"')
-
-    def qualify(self, schema: str, table: str) -> str:
-        return f'"{schema}"."{table}"'
-
-    def create_schema(self, schema: str) -> str | None:
-        return f'CREATE SCHEMA IF NOT EXISTS "{schema}"'
-
-    def schema_of_create(self, sql: str) -> str:
-        match = re.search(r'CREATE SCHEMA IF NOT EXISTS "([^"]+)"', sql, re.IGNORECASE)
-        return match.group(1) if match else ""
-
-    def referenced_objects(self, sql: str) -> list[tuple[str, str]]:
-        return self._object.findall(sql)
-
-    def date_key(self, expression: str) -> str:
-        return f"CAST(to_char({expression}, 'YYYYMMDD') AS INTEGER)"
-
-    def columns_query(self, schema: str, table: str) -> tuple[str, list[Any]]:
-        return "SELECT column_name FROM information_schema.columns WHERE table_schema = %s AND table_name = %s", [schema, table]
-
-    def adapt(self, kind: str, value: Any) -> Any:
-        if value is None:
-            return None
-        if kind == "numeric":
-            return Decimal(str(value))
-        if kind == "timestamp":
-            return value.replace(tzinfo=None) if isinstance(value, datetime) else value
-        return value
-
-
-class SqliteDialect(PostgresDialect):
-    name = "sqlite"
-    param = "?"
-    types = {"text": "TEXT", "numeric": "REAL", "integer": "INTEGER", "timestamp": "TEXT", "date": "TEXT"}
-    _object = re.compile(r'"([a-z0-9_]+?)__([A-Za-z0-9_]+)"')
-
-    def qualify(self, schema: str, table: str) -> str:
-        return f'"{schema}__{table}"'
-
-    def create_schema(self, schema: str) -> str | None:
-        return None  # one file, schema is a name prefix
-
-    def date_key(self, expression: str) -> str:
-        return f"CAST(strftime('%Y%m%d', {expression}) AS INTEGER)"
-
-    def columns_query(self, schema: str, table: str) -> tuple[str, list[Any]]:
-        return "SELECT name FROM pragma_table_info(?)", [f"{schema}__{table}"]
-
-    def adapt(self, kind: str, value: Any) -> Any:
-        if value is None:
-            return None
-        if kind == "numeric":
-            return float(value)
-        if kind == "timestamp":
-            return value.replace(tzinfo=None).isoformat(sep=" ") if isinstance(value, datetime) else str(value)
-        return value
-
-
-DIALECTS = {"postgresql": PostgresDialect, "sqlite": SqliteDialect}
-
-
 def _connect(spec: dict[str, Any], root: Path, environ: dict[str, str]) -> Any:
     if spec["engine"] == "sqlite":
         path = Path(spec["path"])
         path = path if path.is_absolute() else root / path
         path.parent.mkdir(parents=True, exist_ok=True)
         return sqlite3.connect(path)
-    import psycopg  # noqa: PLC0415 - optional driver, already used by the read-only connectors
-
     user, password = environ.get(spec.get("user_env", "")), environ.get(spec.get("password_env", ""))
     if not user or not password:
         raise TargetError(f"target {spec['id']}: set the environment variables {spec.get('user_env')} and {spec.get('password_env')}")
-    return psycopg.connect(host=spec.get("host", "localhost"), port=int(spec.get("port", 5432)), dbname=spec["database"], user=user, password=password)
+    host = spec.get("host", "localhost")
+    if spec["engine"] == "sqlserver":
+        import pyodbc  # noqa: PLC0415 - optional driver, already used by the read-only connectors
+
+        parts = [f"DRIVER={{{spec.get('odbc_driver', 'ODBC Driver 18 for SQL Server')}}}", f"SERVER={host},{spec.get('port', 1433)}",
+                 f"DATABASE={spec['database']}", f"Encrypt={spec.get('encrypt', 'yes')}", f"UID={user}", f"PWD={password}"]
+        if spec.get("trust_server_certificate") is True:  # local/test instance with a self-signed certificate
+            parts.append("TrustServerCertificate=yes")
+        return pyodbc.connect(";".join(parts), autocommit=False)
+    if spec["engine"] == "mysql":
+        import pymysql  # noqa: PLC0415
+
+        connection = pymysql.connect(host=host, port=int(spec.get("port", 3306)), user=user, password=password, autocommit=False)
+        with connection.cursor() as cursor:  # session setup, fixed text: double-quoted identifiers like every other dialect
+            cursor.execute("SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',ANSI_QUOTES')")
+        return connection
+    import psycopg  # noqa: PLC0415
+
+    return psycopg.connect(host=host, port=int(spec.get("port", 5432)), dbname=spec["database"], user=user, password=password)
 
 
 def load_target(root: Path, target_id: str, policy: dict[str, Any]) -> dict[str, Any]:
@@ -184,7 +134,10 @@ class Target:
                     copy.write_row(row)
             return
         marks = ", ".join(self.dialect.param for _ in columns)
-        self.connection.cursor().executemany(self._guarded(f"INSERT INTO {self.q(layer, table)} ({names}) VALUES ({marks})"), rows)
+        cursor = self.connection.cursor()
+        if self.dialect.name == "sqlserver":
+            cursor.fast_executemany = True
+        cursor.executemany(self._guarded(f"INSERT INTO {self.q(layer, table)} ({names}) VALUES ({marks})"), rows)
 
     def commit(self) -> None:
         self.connection.commit()
@@ -196,9 +149,16 @@ class Target:
         self.connection.close()
 
     # --- objects -----------------------------------------------------------------------------
-    def ensure_schemas(self) -> None:
-        for schema in [self.meta, *(self.schema(layer) for layer in self.policy["layers"])]:
+    def ensure_schemas(self, layers: list[str] | None = None) -> None:
+        """Meta schema plus the layers in use (default: the core medallion layers)."""
+        for schema in [self.meta, *(self.schema(layer) for layer in (layers or self.policy["core_layers"]))]:
             statement = self.dialect.create_schema(schema)
+            exists = self.dialect.schema_exists_query(schema)
+            if exists is not None:
+                cursor = self.connection.cursor()  # catalog read, no project object referenced
+                cursor.execute(*exists)
+                if cursor.fetchall():
+                    continue
             if statement:
                 self.execute(statement)
         for name, columns in self.META_TABLES.items():
@@ -217,10 +177,26 @@ class Target:
         if replace and self.env == "dev" and qualified in self.owned:
             self.execute(f"DROP TABLE IF EXISTS {self.q(layer, table)}")
         body = ", ".join(f'"{name}" {self.dialect.types[kind]}' for name, kind in columns)
-        self.execute(f"CREATE TABLE IF NOT EXISTS {self.q(layer, table)} ({body})")
+        if self.dialect.if_not_exists or not self.columns_of(layer, table):
+            self.execute(self.dialect.create_table(self.q(layer, table), body))
         if layer != "meta" and qualified not in self.owned:
             self.insert_rows("meta", "de_objects", ["qualified", "env", "at"], [[qualified, self.env, _now()]])
             self.owned.add(qualified)
+
+    def create_view(self, layer: str, name: str, select: str) -> None:
+        """Views hold no data: dropped and recreated on every run (own objects only, any environment)."""
+        qualified = f"{self.schema(layer)}.{name}"
+        if qualified in self.owned:
+            self.execute(f"DROP VIEW IF EXISTS {self.q(layer, name)}")
+        self.execute(f"CREATE VIEW {self.q(layer, name)} AS {select}")
+        if qualified not in self.owned:
+            self.insert_rows("meta", "de_objects", ["qualified", "env", "at"], [[qualified, self.env, _now()]])
+            self.owned.add(qualified)
+
+    def drop_views(self, layer: str) -> None:
+        prefix = f"{self.schema(layer)}."
+        for qualified in sorted(q for q in self.owned if q.startswith(prefix)):
+            self.execute(f"DROP VIEW IF EXISTS {self.q(layer, qualified[len(prefix):])}")
 
     def columns_of(self, layer: str, table: str) -> list[str]:
         schema = self.meta if layer == "meta" else self.schema(layer)

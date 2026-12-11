@@ -73,6 +73,8 @@
 - Engenharia de dados agentica (`config/data_engineering_policy.json`, `python scripts/synapse_de.py`):
   orientar pelo QA, desenhar Medalhao + Star, confirmar o modelo no chat, construir em dev e
   validar nos 12 portoes; staging com aprovacao, prod com aprovador nomeado; fontes so leitura.
+  Fase 8b: `suggest`/`refine` para Snowflake, SCD 2, Data Marts (views) e Data Vault 2.0 (SHA-256),
+  sempre confirmados no chat; destinos PostgreSQL, SQL Server e MySQL.
 - Analise e visualizacao (`config/analytics_policy.json`, `python scripts/synapse_analytics.py`):
   KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI;
   confirme definicao e meta dos KPIs no chat.

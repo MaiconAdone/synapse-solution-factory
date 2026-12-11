@@ -10,3 +10,5 @@
 {"id": "de-010", "check": "halt_blocks_build_and_resume_needs_named_approver", "tags": ["data_engineering", "phase_8a"]}
 {"id": "de-011", "check": "promotion_needs_confirmed_model_and_named_approver", "tags": ["data_engineering", "phase_8a"]}
 {"id": "de-012", "check": "morning_report_and_printed_schedule", "tags": ["data_engineering", "phase_8a"]}
+{"id": "de-013", "check": "snowflake_scd2_mart_and_vault_pass_12_gates", "tags": ["data_engineering", "phase_8b"]}
+{"id": "de-014", "check": "scd2_versions_and_vault_history_are_insert_only", "tags": ["data_engineering", "phase_8b"]}

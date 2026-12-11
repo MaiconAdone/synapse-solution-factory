@@ -1,6 +1,7 @@
 """End-to-end eval for agentic data engineering: a synthetic SQLite source goes through
-QA -> advise -> design -> plan -> build dev -> 12 gates -> promote, with planted failures
-(dirty data, oversized load, forbidden DDL, halt, missing approvals)."""
+QA -> advise -> design -> plan -> build dev -> 12 gates -> suggest/refine (snowflake, SCD 2,
+marts, vault) -> promote, with planted failures (dirty data, oversized load, forbidden DDL,
+halt, missing approvals) and a source change that must create one SCD 2 version."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from scripts.synapse_lib.connectors.connector import ReadOnlyConnector, load_pol
 from scripts.synapse_lib.data_engineering.advisor import advise
 from scripts.synapse_lib.data_engineering.design import propose_model
 from scripts.synapse_lib.data_engineering.guard import DdlGuard, GuardRejected
+from scripts.synapse_lib.data_engineering.modeling import detect_hierarchies, refine
 from scripts.synapse_lib.data_engineering.morning import morning_report, schedule_command
 from scripts.synapse_lib.data_engineering.service import PromotionRefused, build_and_validate, check_promotion, latest_validation, plan, set_halt
 from scripts.synapse_lib.data_engineering.target import SqliteDialect, Target, load_policy
@@ -26,24 +28,72 @@ NOW = datetime(2026, 6, 30, tzinfo=timezone.utc)
 CLIENT_NAMES = ["Ana Souza", "Bruno Lima", "Carla Dias"]
 
 
-def build_source(path: Path, rows: int = 600, bad_share: float = 0.0, seed: int = 7) -> None:
+CITIES = {"Manaus": ["Norte", "norte "], "Belem": ["Norte", "norte "], "Curitiba": ["SUL", "Sul"], "Joinville": ["SUL", "Sul"],
+          "Recife": ["Leste"], "Salvador": ["Leste"], "Cuiaba": ["Oeste"], "Goiania": ["Oeste"]}
+SUPPLIERS = {"A": "Alfa", "B": "Alfa", "C": "Beta", "D": "Beta", "E": "Gama"}
+
+
+def build_source(path: Path, rows: int = 600, bad_share: float = 0.0, seed: int = 7, supplier_change: bool = False) -> None:
+    """supplier_change: product A moves from Alfa to Delta (one new SCD 2 version, new satellite rows)."""
     rng = random.Random(seed)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         path.unlink()
     connection = sqlite3.connect(path)
-    connection.execute("CREATE TABLE vendas (id INTEGER, data TEXT, regiao TEXT, produto TEXT, valor TEXT, quantidade INTEGER, nome_cliente TEXT)")
-    regions = ["Norte", "norte ", "SUL", "Sul", "Leste", "Oeste"]
+    connection.execute("CREATE TABLE vendas (id INTEGER, data TEXT, regiao TEXT, produto TEXT, valor TEXT, quantidade INTEGER, nome_cliente TEXT, "
+                       "cliente_id INTEGER, cidade TEXT, fornecedor TEXT)")
+    suppliers = {**SUPPLIERS, "A": "Delta"} if supplier_change else SUPPLIERS
     data = []
     for i in range(1, rows + 1):
         day = (NOW - timedelta(days=rng.randint(0, 20))).date().isoformat()
         value = f"{rng.uniform(10, 500):.2f}".replace(".", ",")
         if rng.random() < bad_share:
             value = "n/d"
-        data.append((i, day, rng.choice(regions), rng.choice(["A", "B", "C", "D", "E"]), value, rng.randint(1, 9), rng.choice(CLIENT_NAMES)))
-    connection.executemany("INSERT INTO vendas VALUES (?, ?, ?, ?, ?, ?, ?)", data)
+        city = rng.choice(sorted(CITIES))
+        product = rng.choice(["A", "B", "C", "D", "E"])
+        data.append((i, day, rng.choice(CITIES[city]), product, value, rng.randint(1, 9), rng.choice(CLIENT_NAMES),
+                     rng.randint(1, 60), city, suppliers[product]))
+    connection.executemany("INSERT INTO vendas VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", data)
     connection.commit()
     connection.close()
+
+
+def _phase_8b(work: Path, policy: dict[str, Any], quality_policy: dict[str, Any], model: dict[str, Any], dev: Target,
+              open_source: Any, source: dict[str, Any]) -> dict[str, bool]:
+    """Snowflake from detected hierarchy, SCD 2, a mart and the data vault, built and validated in dev."""
+    results: dict[str, bool] = {}
+    hierarchies = detect_hierarchies(dev, model)
+    refine(model, snowflake=[f"{h['child']}:{h['parent']}" for h in hierarchies], attributes=["dim_produto:fornecedor"], scd2=["dim_produto"],
+           marts=["comercial=valor,quantidade:dim_regiao,dim_cidade"], vault="on")
+    built = build_and_validate(work, policy, quality_policy, model, dev, open_source, now=NOW)
+    fact_columns = set(dev.columns_of("gold", "fact_vendas"))
+    city_columns = set(dev.columns_of("gold", "dim_cidade"))
+    mart_sum = dev.query(f'SELECT SUM("valor") FROM {dev.q("mart", "comercial_fact")}')[0][0]
+    gold_sum = dev.query(f'SELECT SUM("valor") FROM {dev.q("gold", "fact_vendas")}')[0][0]
+    results["snowflake_scd2_mart_and_vault_pass_12_gates"] = (
+        [(h["child"], h["parent"]) for h in hierarchies] == [("dim_cidade", "dim_regiao")]
+        and built["validation"]["passed"] and "regiao_key" not in fact_columns and "regiao_key" in city_columns
+        and abs(float(mart_sum) - float(gold_sum)) < 1e-6
+        and dev.query(f'SELECT COUNT(*) FROM {dev.q("vault", "hub_id")}')[0][0] == 600
+        and dev.query(f'SELECT COUNT(*) FROM {dev.q("vault", "link_vendas")}')[0][0] == 600
+    )
+    again = build_and_validate(work, policy, quality_policy, model, dev, open_source, now=NOW)
+    sat_before = dev.query(f'SELECT COUNT(*) FROM {dev.q("vault", "sat_vendas")}')[0][0]
+    versions_before = dev.query(f'SELECT COUNT(*) FROM {dev.q("gold", "dim_produto")} WHERE "produto_key" > 0')[0][0]
+    idem = next(g for g in again["validation"]["gates"] if g["gate"] == "idempotency")
+    build_source(work / "data" / "fornecedor.db", supplier_change=True)
+    changed = build_and_validate(work, policy, quality_policy, model, dev, lambda: open_source({**source, "path": "data/fornecedor.db"}), now=NOW)
+    versions = dev.query(f'SELECT "fornecedor" FROM {dev.q("gold", "dim_produto")} WHERE "produto" = {dev.dialect.param} ORDER BY "produto_key"', ["A"])
+    sat_after = dev.query(f'SELECT COUNT(*) FROM {dev.q("vault", "sat_vendas")}')[0][0]
+    hub_after = dev.query(f'SELECT COUNT(*) FROM {dev.q("vault", "hub_id")}')[0][0]
+    rows_a = dev.query(f'SELECT COUNT(*) FROM {dev.q("bronze", "vendas")} WHERE "_batch_id" = {dev.dialect.param} AND "produto" = {dev.dialect.param}',
+                       [changed["run"]["run_id"], "A"])[0][0]
+    results["scd2_versions_and_vault_history_are_insert_only"] = (
+        again["validation"]["passed"] and "same gold signature" in idem["detail"] and versions_before == 5
+        and changed["validation"]["passed"] and [v[0].upper() for v in versions] == ["ALFA", "DELTA"]
+        and hub_after == 600 and sat_after == sat_before + rows_a
+    )
+    return results
 
 
 def run_scenario(root: Path) -> dict[str, bool]:
@@ -77,7 +127,8 @@ def run_scenario(root: Path) -> dict[str, bool]:
             "cast_numeric" in transforms["valor"] and "parse_date" in transforms["data"] and "normalize_category" in transforms["regiao"]
             and cols["nome_cliente"]["sensitive"] and cols["nome_cliente"]["type"] == "text"
             and set(star["fact"]["measures"]) == {"valor", "quantidade"} and star["fact"]["date"] == "data"
-            and {d["column"] for d in star["dimensions"]} == {"regiao", "produto"}
+            and {d["column"] for d in star["dimensions"]} == {"regiao", "produto", "cidade"}
+            and {h["column"] for h in model["vault"]["hubs"]} == {"id", "cliente_id"} and not model["vault"]["enabled"]
         )
 
         dry = plan(policy, model, "sqlite", "dev", report["tables"][0]["row_count"])
@@ -96,6 +147,8 @@ def run_scenario(root: Path) -> dict[str, bool]:
         idem = next(g for g in second["validation"]["gates"] if g["gate"] == "idempotency")
         batches = dev.query(f'SELECT COUNT(DISTINCT "_batch_id") FROM {dev.q("bronze", "vendas")}')[0][0]
         results["rerun_is_idempotent_and_bronze_append_only"] = second["validation"]["passed"] and "same gold signature" in idem["detail"] and batches == 2
+
+        results.update(_phase_8b(work, policy, quality_policy, model, dev, open_source, source))
 
         build_source(work / "data" / "suja.db", bad_share=0.06, seed=11)
         dirty_source = {**source, "path": "data/suja.db"}

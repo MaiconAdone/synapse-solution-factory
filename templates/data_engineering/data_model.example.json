@@ -1,5 +1,5 @@
 {
-  "schema": "synapse-data-model.v1",
+  "schema": "synapse-data-model.v2",
   "instructions": "Gerado por python scripts/synapse_data.py quality + python scripts/synapse_de.py design. Rascunho ate o usuario confirmar no chat grao, dimensoes e poda (synapse_de.py confirm). Toda transformacao tem motivo.",
   "project": "exemplo",
   "source": "erp_sqlserver",
@@ -13,15 +13,73 @@
       "row_count": 0,
       "historical": false,
       "columns": [
-        {"source": "valor", "name": "valor", "type": "numeric", "transforms": [{"name": "cast_numeric", "reason": "QA: numeric values stored as text"}], "sensitive": false, "prune": false, "prune_reason": null},
-        {"source": "regiao", "name": "regiao", "type": "text", "transforms": [{"name": "trim", "reason": "standard text hygiene"}, {"name": "normalize_category", "reason": "QA: categories differ only by case or spaces"}], "sensitive": false, "prune": false, "prune_reason": null}
+        {
+          "source": "valor",
+          "name": "valor",
+          "type": "numeric",
+          "transforms": [
+            {
+              "name": "cast_numeric",
+              "reason": "QA: numeric values stored as text"
+            }
+          ],
+          "sensitive": false,
+          "prune": false,
+          "prune_reason": null
+        },
+        {
+          "source": "regiao",
+          "name": "regiao",
+          "type": "text",
+          "transforms": [
+            {
+              "name": "trim",
+              "reason": "standard text hygiene"
+            },
+            {
+              "name": "normalize_category",
+              "reason": "QA: categories differ only by case or spaces"
+            }
+          ],
+          "sensitive": false,
+          "prune": false,
+          "prune_reason": null
+        }
       ]
     }
   ],
   "star": {
-    "fact": {"name": "fact_vendas", "from": "vendas", "measures": ["valor"], "date": null},
-    "dimensions": [{"name": "dim_regiao", "column": "regiao", "reason": "category with 5 values in the QA sample"}],
+    "fact": {
+      "name": "fact_vendas",
+      "from": "vendas",
+      "measures": [
+        "valor"
+      ],
+      "date": null
+    },
+    "dimensions": [
+      {
+        "name": "dim_regiao",
+        "column": "regiao",
+        "reason": "category with 5 values in the QA sample",
+        "attributes": [],
+        "parents": [],
+        "scd": 1
+      }
+    ],
     "grain": "one row per row of vendas in silver",
     "date_dimension": false
+  },
+  "marts": [],
+  "vault": {
+    "enabled": false,
+    "reason": "off: few tables; turn on in chat if history and lineage per business key matter",
+    "hubs": [],
+    "links": [],
+    "satellites": [],
+    "skipped": []
+  },
+  "proposals": {
+    "hierarchies": []
   }
 }

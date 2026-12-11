@@ -266,7 +266,7 @@ class EvalService:
         return self._response("data_layers", self._passed(results), metrics, {"required_pass_rate": 1.0}, results)
 
     def run_data_engineering_eval(self, cases_path: str = "evals/data_engineering_cases.jsonl") -> dict[str, Any]:
-        """Synthetic source -> QA -> advise -> design -> plan -> build dev -> 12 gates -> promote, with planted failures."""
+        """Synthetic source -> QA -> advise -> design -> plan -> build dev -> 12 gates -> snowflake/SCD 2/marts/vault -> promote, with planted failures."""
         cases = self._load_jsonl(cases_path)
         outcome = run_data_engineering_scenario(self.root)
         results = [

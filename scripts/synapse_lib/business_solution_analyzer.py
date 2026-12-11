@@ -624,11 +624,12 @@ class BusinessSolutionAnalyzer:
             "phase": policy["phase"],
             "policy_path": "config/data_engineering_policy.json",
             "spec_path": policy["spec_path"],
-            "flow": "data QA -> advise -> design (draft) -> confirm in chat -> plan -> build dev + 12 gates -> promote staging (approval) -> prod (named approver)",
-            "patterns_now": sorted(name for name, spec in policy["patterns"].items() if spec["phase"] == policy["phase"]),
+            "flow": "data QA -> advise -> design (draft) -> build dev -> suggest/refine (snowflake, SCD 2, marts, vault) -> confirm in chat -> plan -> build dev + 12 gates -> promote staging (approval) -> prod (named approver)",
+            "patterns_now": sorted(name for name, spec in policy["patterns"].items() if spec["phase"] <= policy["phase"]),
             "build_engines": policy["build_engines"],
             "commands": ["python scripts/synapse_de.py advise --source <id>", "python scripts/synapse_de.py design --project <p> --source <id> --target <t>"],
-            "pending_user_decisions": ["confirm_pattern", "confirm_platform", "target_database_and_writer_login", "confirm_grain_and_dimensions", "confirm_pruning", "load_window"],
+            "pending_user_decisions": ["confirm_pattern", "confirm_platform", "target_database_and_writer_login", "confirm_grain_and_dimensions", "confirm_pruning",
+                                       "confirm_hierarchies_and_scd2", "confirm_marts", "confirm_vault", "load_window"],
             "rule": policy["rule"],
         }
 

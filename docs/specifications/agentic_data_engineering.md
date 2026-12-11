@@ -23,8 +23,10 @@ Metricas de sucesso da 8a:
 - Reexecucao idempotente: mesma entrada, mesmo hash de saida.
 - Eval sintetico ponta a ponta passando em 100% no CI.
 
-Fora da 8a: Snowflake schema, Data Marts e Data Vault 2.0 (8b); Data Lake, Delta Lake e
-Lakehouse (8c); CDC por consulta e streaming em micro-lotes (8d). Nuvem fica fora.
+Fase 8b (entregue): Snowflake schema, SCD tipo 2, Data Marts e Data Vault 2.0, e destinos
+SQL Server e MySQL (secao 16). Proximas: Data Lake, Delta Lake e Lakehouse (8c); CDC por
+consulta e streaming em micro-lotes (8d); Oracle quando houver instancia local para validar.
+Nuvem fica fora.
 
 ## 2. Principios (dos 7 videos de referencia)
 
@@ -103,17 +105,25 @@ licenca; a recomendacao lista as alternativas descartadas e o motivo. Saida na s
 - Fontes: `config/data_sources.json`, sempre somente leitura (sem mudanca).
 - Destino: `config/data_targets.json` (modelo em `templates/data_engineering/data_targets.example.json`), com
   credenciais so como nomes de variaveis de ambiente e login com permissao apenas no banco
-  de destino. Esquemas por ambiente: `<proj>_<env>_bronze|silver|gold|quarantine` e
+  de destino. Esquemas por ambiente: `<proj>_<env>_bronze|silver|gold|quarantine`, mais
+  `<proj>_<env>_vault` e `<proj>_<env>_mart` quando o modelo usa vault ou marts, e
   `<proj>_meta` (execucoes, objetos criados, rejeicoes e parada).
-- Guard de DDL (le o SQL, nao confia no gerador): so CREATE SCHEMA/TABLE/INDEX, INSERT,
+- Guard de DDL (le o SQL, nao confia no gerador): so CREATE SCHEMA/TABLE/INDEX/VIEW, INSERT,
   DELETE, SELECT e COPY FROM STDIN dentro desses esquemas; DROP TABLE so em dev e so em
-  objetos criados pelo mecanismo; TRUNCATE, UPDATE, GRANT, ALTER SYSTEM, DROP SCHEMA e
-  multiplos comandos sao recusados.
+  objetos criados pelo mecanismo; DROP VIEW em qualquer ambiente, tambem so em views criadas
+  pelo mecanismo (views nao guardam dados); TRUNCATE, UPDATE, GRANT, ALTER SYSTEM, DROP
+  SCHEMA e multiplos comandos sao recusados.
 - Modelo: `config/data_models/<projeto>.json` (modelo em
   `templates/data_engineering/data_model.example.json`), rascunho ate `confirm`.
 
-Construcao na 8a: PostgreSQL (instalado) e SQLite (testes e evals). Os demais motores
-locais entram pela camada de dialeto nas fases seguintes.
+Construcao: PostgreSQL (8a), SQL Server e MySQL 8+ (8b) e SQLite (testes e evals), pela
+camada de dialeto (`scripts/synapse_lib/data_engineering/dialects.py`). Todos usam aspas
+duplas nos identificadores (SQL Server com QUOTED_IDENTIFIER ON, padrao do ODBC; MySQL com
+ANSI_QUOTES na sessao), entao o guard le a mesma sintaxe. No SQL Server, esquemas e tabelas
+sao criados depois de consultar o catalogo (nao ha IF NOT EXISTS). No MySQL cada esquema do
+projeto e um banco: o login precisa de CREATE e escrita so nesses bancos. SQL Server e MySQL
+estao validados pelo plano (dry-run com guard) e por testes do SQL gerado; o primeiro build
+real fica para depois que a fabrica estiver completa.
 
 ## 7. Limites rigidos e parada global
 
@@ -142,7 +152,7 @@ locais entram pela camada de dialeto nas fases seguintes.
 
 - Fato: tabela com medidas, datas e referencias; grao declarado e confirmado pelo usuario.
 - Dimensoes: entidades e categorias; chave substituta; membro "desconhecido" (-1) para
-  referencia nula; SCD tipo 1 na 8a (tipo 2 na 8b).
+  referencia nula; SCD tipo 1 por padrao e tipo 2 nas dimensoes marcadas no chat (secao 16).
 - Dimensao de datas gerada.
 - Relacoes: chaves declaradas ou inferidas pelo catalogo (inferidas exigem confirmacao).
 
@@ -152,12 +162,16 @@ locais entram pela camada de dialeto nas fases seguintes.
 2. guard de DDL (so operacoes e esquemas permitidos);
 3. conciliacao de contagem fonte x Bronze;
 4. conciliacao de somas das medidas Bronze x Gold;
-5. unicidade da chave de cada dimensao;
-6. integridade fato -> dimensao (sem orfao; nulo vira membro -1);
+5. unicidade da chave de cada dimensao (SCD 2: chave e valor+versao), dependencia de
+   atributos e pais em relacao ao valor, chaves hash do vault unicas;
+6. integridade fato -> dimensao (sem orfao; nulo vira membro -1), filho -> pai no Snowflake,
+   link e satelite -> hub no vault;
 7. taxa de quarentena abaixo do limite;
 8. atualidade dentro da janela (respeitando `historical_tables`);
-9. idempotencia (reexecucao gera o mesmo hash);
-10. replay de um lote antigo reproduz o resultado;
+9. idempotencia (a mesma entrada duas vezes seguidas gera o mesmo hash e nenhuma linha nova
+   no vault ou no SCD 2; a comparacao e com a execucao construida anterior, porque SCD 2 e
+   vault guardam historia);
+10. replay de um lote antigo reproduz o resultado (inclusive as chaves hash do vault);
 11. justificativa presente em cada mudanca proposta;
 12. cotas e parada global respeitadas.
 
@@ -183,6 +197,9 @@ Dados reais: GCB 57,1 -> 92,2; SAT 49,5 -> 73,9; SANT 54,9 -> 74,6.
 python scripts/synapse_data.py quality --source <id>                       # QA antes de tudo
 python scripts/synapse_de.py advise  --source <id> [--explain]                # orientador
 python scripts/synapse_de.py design  --project <p> --source <id> --target <t> # modelo (rascunho)
+python scripts/synapse_de.py suggest --project <p>                           # hierarquias na silver de dev
+python scripts/synapse_de.py refine  --project <p> --snowflake dim_filho:dim_pai --attribute dim:coluna \
+                                     --scd2 dim --mart nome=medida,...:dim_x,... --vault on   # volta a rascunho
 python scripts/synapse_de.py confirm --project <p> --approver "<nome>"       # apos confirmar no chat
 python scripts/synapse_de.py plan    --project <p> --env dev                  # dry-run guardado
 python scripts/synapse_de.py build   --project <p>                            # dev + 12 portoes
@@ -198,10 +215,43 @@ Como as fases anteriores: politica em `config/`, modulos em
 `scripts/synapse_lib/data_engineering/`, eval sintetico ponta a ponta, componente do
 harness, gate no CI/CD de todos os universos com dados, QA (tipos e criterios), analisador
 (secao `data_architecture`), fabrica (heranca nos projetos gerados), manifest, validador e
-livros: Kimball & Ross (The Data Warehouse Toolkit), Reis & Housley (Fundamentals of Data
-Engineering); Linstedt & Olschimke (Data Vault 2.0) entra na 8b.
+registro de livros: implementacao propria (`config/book_registry.json`, entradas
+`agentic-data-engineering` e `data-vault-snowflake-marts`), sem livro de referencia registrado.
 
 ## 15. Decisoes por projeto (perguntar no chat)
 
 Padrao e plataforma, grao e dimensoes, colunas a podar, janela de carga, banco de destino
-e login de escrita (nomes das variaveis de ambiente).
+e login de escrita (nomes das variaveis de ambiente). Na 8b: hierarquias Snowflake e
+atributos, dimensoes SCD 2, marts (areas, medidas e dimensoes) e se o vault fica ligado.
+
+## 16. Fase 8b: Snowflake, SCD 2, Data Marts e Data Vault 2.0
+
+Nenhum portao novo: os 12 portoes passaram a cobrir as novas estruturas (secao 10).
+
+- Snowflake: depois do primeiro build em dev, `suggest` procura dependencias funcionais
+  entre as colunas das dimensoes na Silver (cada valor do filho tem um unico pai e o filho
+  tem mais valores); para cada filho, o pai mais proximo vai para `proposals.hierarchies`.
+  O usuario confirma no chat e `refine --snowflake dim_filho:dim_pai` aplica: o filho guarda
+  a chave do pai e o fato referencia so o nivel mais baixo.
+- Atributos: `refine --attribute dim:coluna` guarda na dimensao colunas que dependem do
+  valor (estrela desnormalizada); a dependencia e checada a cada execucao (portao 5).
+- SCD 2: `refine --scd2 dim` (precisa de ao menos um atributo; sem pai Snowflake na 8b). Sem
+  UPDATE: cada mudanca de atributo insere uma versao nova (chave maior, `_valid_from`); a
+  versao atual e a de maior chave e o fato aponta para ela na carga. O fim de vigencia e
+  derivado (proxima versao). Tabela persistente: em dev, se o modelo muda as colunas, ela e
+  recriada; em staging/prod a mudanca falha no contrato de esquema.
+- Data Marts: views sobre a Gold no esquema `<proj>_<env>_mart`, uma view de fato
+  (`<mart>_fact`, so as chaves e medidas da area) e uma por dimensao. O desenho propoe marts
+  por area de negocio (palavras-chave em `modeling.marts.areas`, minimo de 2 dimensoes);
+  `refine --mart nome=medidas:dimensoes` cria ou troca, `--drop-mart` remove. As views sao
+  recriadas a cada execucao, depois da Gold. O portao 4 confere as somas de cada mart.
+- Data Vault 2.0: camada `vault` ao lado da Silver, so insercao. Hubs nas colunas com cara de
+  identificador (nao sensiveis), link por tabela com dois ou mais hubs, satelite por tabela
+  no hub-chave com as colunas descritivas. Chaves hash SHA-256 (decisao do usuario) sobre os
+  valores normalizados (trim + maiusculas, partes unidas por `||`), calculadas no Python ao
+  gravar a Silver (colunas `_hk_*`, `_lk_*` e `_hd_*`), entao todo dialeto guarda as mesmas
+  chaves. Chave de negocio nula vira a chave zero (registro fantasma). Satelite so ganha linha
+  quando o hashdiff muda. O desenho liga o vault quando ha muitas tabelas sem relacoes
+  declaradas; nos demais casos ele vem desligado e `refine --vault on` liga.
+- Qualquer `refine` devolve o modelo a rascunho e muda o hash do modelo: confirme de novo no
+  chat antes de promover.

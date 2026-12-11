@@ -38,12 +38,15 @@ def advise(report: dict[str, Any], source: dict[str, Any], policy: dict[str, Any
 
     def rec(pattern: str, why: str) -> dict[str, Any]:
         phase = patterns[pattern]["phase"]
-        return {"pattern": pattern, "phase": phase, "available_now": phase == policy["phase"], "evidence": why}
+        return {"pattern": pattern, "phase": phase, "available_now": phase <= policy["phase"], "evidence": why}
 
     recommended = [rec("medallion", "every source needs an immutable raw copy (bronze), treated data (silver) and modeled data (gold)")]
     if p["measure_tables"]:
         recommended.append(rec("star_schema", f"{p['measure_tables']} table(s) with numeric measures for facts; categories become dimensions"))
     candidates = []
+    if p["measure_tables"]:
+        candidates.append(rec("snowflake_schema", "hierarchies between categories are found in dev silver after the first build (synapse_de.py suggest); "
+                                                "confirm each one in chat"))
     if p["tables_with_rows"] >= limits["vault_min_tables"] and p["relationships"] == 0:
         candidates.append(rec("data_vault_2", f"{p['tables_with_rows']} tables and no declared relationships: hubs/links keep history and lineage"))
     if p["tables_with_rows"] >= limits["marts_min_tables"]:
@@ -63,13 +66,17 @@ def advise(report: dict[str, Any], source: dict[str, Any], policy: dict[str, Any
         platform, why = "duckdb_parquet_delta", f"{p['total_rows']:,} rows exceed the single-server comfort zone"
     else:
         platform, why = "postgresql", f"{p['total_rows']:,} rows fit one PostgreSQL server; open source, no license"
-    alternatives = [
-        {"platform": name, "phase": spec["phase"], "why_not_now": "client already licenses it? then prefer it (phase " + spec["phase"] + ")" if name in {"sqlserver", "oracle", "mysql"} else spec["fits"]}
-        for name, spec in platforms.items() if name != platform
-    ]
+    def alternative_reason(name: str, spec: dict[str, Any]) -> str:
+        if spec["build"]:
+            return f"buildable now: {spec['fits']}; prefer it if the client already licenses and operates it"
+        return f"phase {spec['phase']}: {spec['fits']}"
+
+    alternatives = [{"platform": name, "phase": spec["phase"], "build_available": spec["build"], "why_not_now": alternative_reason(name, spec)}
+                    for name, spec in platforms.items() if name != platform]
     if source.get("engine") in platforms and source.get("engine") != platform:
-        alternatives.insert(0, {"platform": source["engine"], "phase": platforms[source["engine"]]["phase"],
-                                "why_not_now": "same engine as the source: fewer skills to learn; confirm licensing and isolation from the operational server"})
+        alternatives = [a for a in alternatives if a["platform"] != source["engine"]]
+        alternatives.insert(0, {"platform": source["engine"], "phase": platforms[source["engine"]]["phase"], "build_available": platforms[source["engine"]]["build"],
+                                "why_not_now": "same engine as the source: fewer skills to learn; use a separate database and writer login, never the operational one"})
     return {
         "source": source.get("id"),
         "profile": p,

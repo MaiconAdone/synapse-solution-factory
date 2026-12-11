@@ -1,8 +1,8 @@
-"""Builder: streams the read-only source into bronze -> silver/quarantine and builds the gold star.
+"""Builder: streams the read-only source into bronze -> silver/quarantine, loads the vault and builds gold and marts.
 
-Bronze is append-only (one batch per run). Silver and gold are rebuilt from the run's
-batch. Every statement goes through the DDL guard; limits, quarantine rate and the
-global halt are checked after each batch.
+Bronze, vault and SCD 2 dimensions are append-only. Silver, SCD 1 dimensions and the fact
+are rebuilt from the run's batch; marts are views. Every statement goes through the DDL
+guard; limits, quarantine rate and the global halt are checked after each batch.
 """
 
 from __future__ import annotations
@@ -14,11 +14,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from scripts.synapse_lib.data_engineering import vault
 from scripts.synapse_lib.data_engineering.design import model_hash
+from scripts.synapse_lib.data_engineering.gold import fact_dimensions, gold_objects, mart_views
 from scripts.synapse_lib.data_engineering.target import Target
 from scripts.synapse_lib.data_engineering.transforms import TransformFailed, row_hash, silver_row
 
 BRONZE_META = [("_batch_id", "text"), ("_source", "text"), ("_ingested_at", "text"), ("_row_hash", "text")]
+SILVER_META = [("_row_hash", "text"), ("_batch_id", "text")]
 QUARANTINE = [("_row_hash", "text"), ("_batch_id", "text"), ("rule", "text"), ("column_name", "text"), ("reason", "text"), ("raw", "text")]
 FINGERPRINT_MOD = 2**61 - 1
 
@@ -31,38 +34,14 @@ def live_columns(table: dict[str, Any], confirmed: bool) -> list[dict[str, Any]]
     return [c for c in table["columns"] if not (confirmed and c.get("prune"))]
 
 
-def gold_statements(target: Target, model: dict[str, Any]) -> list[tuple[str, list[tuple[str, str]], str | None]]:
-    """(table, columns, load SQL) for every gold object; the unknown member (-1) is inserted separately."""
-    star = model.get("star")
-    if not star:
-        return []
-    fact = star["fact"]
-    silver = target.q("silver", fact["from"])
-    d = target.dialect
-    out: list[tuple[str, list[tuple[str, str]], str | None]] = []
-    for dim in star["dimensions"]:
-        col = dim["column"]
-        out.append((dim["name"], [(f"{col}_key", "integer"), (col, "text")],
-                    f'INSERT INTO {target.q("gold", dim["name"])} ("{col}_key", "{col}") '
-                    f'SELECT ROW_NUMBER() OVER (ORDER BY v), v FROM (SELECT DISTINCT CAST("{col}" AS TEXT) AS v FROM {silver} WHERE "{col}" IS NOT NULL) d'))
-    if fact.get("date"):
-        key = d.date_key(f'"{fact["date"]}"')
-        out.append(("dim_date", [("date_key", "integer"), ("year", "integer"), ("month", "integer"), ("day", "integer"), ("quarter", "integer")],
-                    f'INSERT INTO {target.q("gold", "dim_date")} ("date_key", "year", "month", "day", "quarter") '
-                    f"SELECT k, k / 10000, (k / 100) % 100, k % 100, ((k / 100) % 100 - 1) / 3 + 1 "
-                    f'FROM (SELECT DISTINCT {key} AS k FROM {silver} WHERE "{fact["date"]}" IS NOT NULL) d'))
-    columns: list[tuple[str, str]] = [(f'{dim["column"]}_key', "integer") for dim in star["dimensions"]]
-    select = [f'COALESCE(d{i}."{dim["column"]}_key", -1)' for i, dim in enumerate(star["dimensions"])]
-    joins = [f'LEFT JOIN {target.q("gold", dim["name"])} d{i} ON d{i}."{dim["column"]}" = CAST(s."{dim["column"]}" AS TEXT)' for i, dim in enumerate(star["dimensions"])]
-    if fact.get("date"):
-        columns.append(("date_key", "integer"))
-        date_column = 's."' + fact["date"] + '"'
-        select.append(f"COALESCE({d.date_key(date_column)}, -1)")
-    columns += [(m, "numeric") for m in fact["measures"]] + [("_row_hash", "text")]
-    select += [f's."{m}"' for m in fact["measures"]] + ['s."_row_hash"']
-    names = ", ".join(f'"{name}"' for name, _ in columns)
-    out.append((fact["name"], columns, f'INSERT INTO {target.q("gold", fact["name"])} ({names}) SELECT {", ".join(select)} FROM {silver} s {" ".join(joins)}'))
-    return out
+def silver_columns(model: dict[str, Any], table: dict[str, Any], confirmed: bool) -> list[tuple[str, str]]:
+    """Typed silver columns, the vault hash keys staged for the table, then lineage."""
+    live = live_columns(table, confirmed)
+    return [(c["name"], c["type"]) for c in live] + vault.silver_extra(model, table, [c["name"] for c in live]) + SILVER_META
+
+
+def layers_in_use(policy: dict[str, Any], model: dict[str, Any]) -> list[str]:
+    return list(policy["core_layers"]) + (["vault"] if vault.enabled(model) else []) + (["mart"] if model.get("marts") else [])
 
 
 class Builder:
@@ -81,7 +60,11 @@ class Builder:
     def _table(self, layer: str, name: str, columns: list[tuple[str, str]], keep: bool) -> None:
         """keep=True: append-only (bronze). Otherwise rebuilt: DROP in dev (own objects), DELETE elsewhere."""
         exists = f"{self.target.schema(layer)}.{name}" in self.target.owned
-        self.target.create_table(layer, name, columns, replace=not keep)
+        replace = not keep
+        if keep and exists and layer in {"gold", "vault"} and self.target.env == "dev":
+            have = set(self.target.columns_of(layer, name))  # model changed the table (e.g. SCD 1 -> 2): rebuild it, dev only
+            replace = bool(have) and have != {column for column, _ in columns}
+        self.target.create_table(layer, name, columns, replace=replace)
         if exists and not keep and self.target.env != "dev":
             self.target.execute(f"DELETE FROM {self.target.q(layer, name)}")
 
@@ -93,8 +76,9 @@ class Builder:
             "model_confirmed": self.confirmed, "trigger": trigger, "started": started, "tables": {}, "rows_read": 0,
             "fingerprint": 0, "status": "running",
         }
+        load_ts = datetime.now(timezone.utc)
         try:
-            self.target.ensure_schemas()
+            self.target.ensure_schemas(layers_in_use(self.policy, self.model))
             if self._halted():
                 raise BuildStopped("halt is active")
             source = self.open_source()
@@ -103,13 +87,16 @@ class Builder:
                     record["tables"][table["name"]] = self._load_table(source, table, run_id, record, clock0)
             finally:
                 source.close()
-            for name, columns, load in gold_statements(self.target, self.model):
-                self._table("gold", name, columns, keep=False)
-                if name != self.model["star"]["fact"]["name"]:
-                    unknown = [-1, "(desconhecido)"] if name != "dim_date" else [-1, None, None, None, None]
-                    self.target.insert_rows("gold", name, [c for c, _ in columns], [unknown])
-                if load:
-                    self.target.execute(load)
+            self._vault(load_ts, run_id)
+            self.target.drop_views("mart")  # views depend on gold tables rebuilt below
+            for obj in gold_objects(self.target, self.model, load_ts):
+                self._table("gold", obj["name"], obj["columns"], keep=obj["persistent"])
+                if obj["unknown"] is not None and not (obj["persistent"] and self._has_unknown(obj)):
+                    self.target.insert_rows("gold", obj["name"], [c for c, _ in obj["columns"]], [obj["unknown"]])
+                for sql, params in obj["loads"]:
+                    self.target.execute(sql, params)
+            for view in mart_views(self.target, self.model):
+                self.target.create_view("mart", view["name"], view["select"])
             self.target.commit()
             record["gold_signature"] = self.gold_signature()
             record["status"] = "built"
@@ -126,18 +113,30 @@ class Builder:
         self._record(record)
         return record
 
+    def _has_unknown(self, obj: dict[str, Any]) -> bool:
+        key = obj["columns"][0][0]
+        return bool(self.target.query(f'SELECT COUNT(*) FROM {self.target.q("gold", obj["name"])} WHERE "{key}" = -1')[0][0])
+
+    def _vault(self, load_ts: datetime, run_id: str) -> None:
+        live = {t["name"]: silver_columns(self.model, t, self.confirmed) for t in self.model["tables"]}
+        for obj in vault.vault_objects(self.target, self.model, live, load_ts, run_id):
+            self._table("vault", obj["name"], obj["columns"], keep=True)
+            for sql, params in obj["loads"]:
+                self.target.execute(sql, params)
+
     def _load_table(self, source: Any, table: dict[str, Any], run_id: str, record: dict[str, Any], clock0: float) -> dict[str, int]:
         all_cols = table["columns"]
         live = live_columns(table, self.confirmed)
         self._table("bronze", table["name"], [(c["name"], "text") for c in all_cols] + BRONZE_META, keep=True)
-        self._table("silver", table["name"], [(c["name"], c["type"]) for c in live] + [("_row_hash", "text"), ("_batch_id", "text")], keep=False)
+        self._table("silver", table["name"], silver_columns(self.model, table, self.confirmed), keep=False)
         self._table("quarantine", table["name"], QUARANTINE, keep=True)
         self.target.commit()
         stats = {"read": 0, "bronze": 0, "silver": 0, "quarantine": 0}
         remaining = int(self.limits["max_source_rows_per_run"]) - record["rows_read"]
         ingested = datetime.now(timezone.utc).isoformat()
         bronze_names = [c["name"] for c in all_cols] + [name for name, _ in BRONZE_META]
-        silver_names = [c["name"] for c in live] + ["_row_hash", "_batch_id"]
+        live_names = [c["name"] for c in live]
+        silver_names = [name for name, _ in silver_columns(self.model, table, self.confirmed)]
         quarantine_names = [name for name, _ in QUARANTINE]
         for columns, rows in source.iter_batches(table["source_table"], int(self.limits["batch_rows"]), remaining + 1):
             if stats["read"] + len(rows) > remaining:
@@ -152,7 +151,8 @@ class Builder:
                 bronze.append([None if v is None else str(v) for v in raw] + [run_id, self.model["source"], ingested, digest])
                 try:
                     out = silver_row(all_cols, values, self.confirmed)
-                    silver.append([self.target.dialect.adapt(c["type"], v) for c, v in zip(live, out)] + [digest, run_id])
+                    keys = vault.extra_values(self.model, table, live_names, dict(zip(live_names, out)))
+                    silver.append([self.target.dialect.adapt(c["type"], v) for c, v in zip(live, out)] + keys + [digest, run_id])
                 except TransformFailed as failure:
                     quarantine.append([digest, run_id, failure.rule, failure.column, str(failure), json.dumps(values, default=str, ensure_ascii=False)])
             self.target.insert_rows("bronze", table["name"], bronze_names, bronze)
@@ -178,13 +178,13 @@ class Builder:
     def gold_signature(self) -> list[str]:
         star = self.model.get("star")
         if not star:
-            return []
+            return vault.counts(self.target, self.model)
         fact = star["fact"]
-        parts = ["COUNT(*)"] + [f'SUM("{m}")' for m in fact["measures"]] + [f'SUM("{d["column"]}_key")' for d in star["dimensions"]]
+        parts = ["COUNT(*)"] + [f'SUM("{m}")' for m in fact["measures"]] + [f'SUM("{d["column"]}_key")' for d in fact_dimensions(star)]
         if fact.get("date"):
             parts.append('SUM("date_key")')
         row = self.target.query(f'SELECT {", ".join(parts)} FROM {self.target.q("gold", fact["name"])}')[0]
-        return [_normal(value) for value in row]
+        return [_normal(value) for value in row] + vault.counts(self.target, self.model)
 
     def _record(self, record: dict[str, Any]) -> None:
         try:

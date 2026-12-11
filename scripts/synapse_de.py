@@ -1,7 +1,11 @@
-"""Agentic data engineering (config/data_engineering_policy.json), phase 8a.
+"""Agentic data engineering (config/data_engineering_policy.json), phase 8b.
 
     python scripts/synapse_de.py advise   --source <id> [--low-latency] [--explain]
     python scripts/synapse_de.py design   --project <p> --source <id> --target <t> [--table <t> ...]
+    python scripts/synapse_de.py suggest  --project <p>                         # hierarquias (snowflake) na silver de dev
+    python scripts/synapse_de.py refine   --project <p> [--snowflake dim_filho:dim_pai] [--attribute dim:coluna]
+                                          [--scd2 dim] [--scd1 dim] [--mart nome=medida,...:dim_x,...] [--drop-mart nome]
+                                          [--vault on|off]                      # volta o modelo para rascunho
     python scripts/synapse_de.py confirm  --project <p> --approver "<nome>"     # depois de confirmar no chat
     python scripts/synapse_de.py plan     --project <p> [--env dev]             # dry-run, nao escreve
     python scripts/synapse_de.py build    --project <p>                         # dev: carga + 12 portoes
@@ -23,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.synapse_lib.data_engineering import (  # noqa: E402
-    PromotionRefused, Target, TargetError, advise, build_and_validate, check_promotion, latest_validation, load_model, load_policy,
+    PromotionRefused, Target, TargetError, advise, detect_hierarchies, refine, build_and_validate, check_promotion, latest_validation, load_model, load_policy,
     load_target, morning_report, plan, propose_model, save_model, schedule_command, set_halt,
 )
 from scripts.synapse_lib.data_engineering.advisor import explain_with_llm  # noqa: E402
@@ -72,7 +76,7 @@ def _jsonl(relative: str, last: int) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Synapse agentic data engineering (phase 8a).")
+    parser = argparse.ArgumentParser(description="Synapse agentic data engineering (phase 8b).")
     sub = parser.add_subparsers(dest="command", required=True)
     a = sub.add_parser("advise")
     a.add_argument("--source", required=True)
@@ -84,6 +88,13 @@ def main() -> int:
     d.add_argument("--target", required=True)
     d.add_argument("--table", action="append")
     d.add_argument("--force", action="store_true")
+    sg = sub.add_parser("suggest")
+    sg.add_argument("--project", required=True)
+    rf = sub.add_parser("refine")
+    rf.add_argument("--project", required=True)
+    for flag in ("--snowflake", "--attribute", "--scd2", "--scd1", "--mart", "--drop-mart"):
+        rf.add_argument(flag, action="append")
+    rf.add_argument("--vault", choices=("on", "off"))
     c = sub.add_parser("confirm")
     c.add_argument("--project", required=True)
     c.add_argument("--approver", required=True)
@@ -132,7 +143,29 @@ def main() -> int:
             model = propose_model(args.project, _source(args.source), args.target, _report(args.source), policy, hints, args.table)
             path = save_model(ROOT, policy, model)
             _print({"model": path.relative_to(ROOT).as_posix(), "status": model["status"], "tables": len(model["tables"]), "star": model["star"],
-                    "next": "revise o modelo e confirme no chat grao, dimensoes e poda; depois: synapse_de.py confirm"})
+                    "marts": model["marts"], "vault": {k: model["vault"][k] for k in ("enabled", "reason")} | {"hubs": [h["name"] for h in model["vault"]["hubs"]]},
+                    "next": "revise o modelo e confirme no chat grao, dimensoes, poda, marts e vault; depois: synapse_de.py confirm"})
+            return 0
+        if args.command == "suggest":
+            model = load_model(ROOT, policy, args.project)
+            target = _target(policy, model, "dev")
+            try:
+                found = detect_hierarchies(target, model)
+            finally:
+                target.close()
+            model.setdefault("proposals", {})["hierarchies"] = found
+            save_model(ROOT, policy, model)
+            _print({"project": args.project, "hierarchies": found,
+                    "next": "confirme no chat; depois: synapse_de.py refine --project <p> --snowflake dim_filho:dim_pai"})
+            return 0
+        if args.command == "refine":
+            model = load_model(ROOT, policy, args.project)
+            refine(model, snowflake=args.snowflake, attributes=args.attribute, scd2=args.scd2, scd1=args.scd1, marts=args.mart,
+                   drop_marts=args.drop_mart, vault=args.vault)
+            save_model(ROOT, policy, model)
+            _print({"project": args.project, "status": model["status"], "dimensions": (model.get("star") or {}).get("dimensions", []),
+                    "marts": model.get("marts", []), "vault_enabled": (model.get("vault") or {}).get("enabled", False),
+                    "next": "confirme no chat; depois: synapse_de.py confirm"})
             return 0
         if args.command == "confirm":
             model = load_model(ROOT, policy, args.project)
