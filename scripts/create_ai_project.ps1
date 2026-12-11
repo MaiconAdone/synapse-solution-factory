@@ -11,6 +11,9 @@
     [string]$SuccessMetric = "",
     [string]$AvailableSources = "",
     [string]$RiskLevel = "",
+    # Modulos (config/universes.json): data_engineering, analytics, ml, ai, chatbot.
+    # Quando informado, prevalece sobre -TipoProjeto; combinacao fora dos atalhos vira o universo "custom".
+    [string]$Modulos = "",
     [switch]$SkipValidation,
     [switch]$SkipActivation,
     [switch]$LocalMemoryOnly,
@@ -56,7 +59,8 @@ $CreationDate = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 . (Join-Path $PSScriptRoot 'project_factory\ProjectFactory.Common.ps1')
 . (Join-Path $PSScriptRoot 'project_factory\ProjectFactory.Content.ps1')
 
-$ProjectUniverse = Resolve-ProjectUniverse $TipoProjeto
+$ProjectUniverse = if ([string]::IsNullOrWhiteSpace($Modulos)) { Resolve-ProjectUniverse $TipoProjeto } else { Resolve-ProjectModules $Modulos }
+$ProjectModules = @($ProjectUniverse.modules)
 $TipoProjetoOriginal = $TipoProjeto
 $TipoProjeto = $ProjectUniverse.project_type
 
@@ -130,9 +134,20 @@ function Copy-Template {
         ".swarm",
         "chatEditingSessions",
         "workspaceStorage",
-        "History"
+        "History",
+        "data_models",
+        "studio",
+        "brand"
     )
     $SkipFiles = @(
+        # Local configs of the Synapse (client sources, targets, Studio accounts) never go to a project.
+        "data_sources.json",
+        "data_targets.json",
+        "studio_users.json",
+        # Synapse Studio operates the factory from the Synapse side; projects do not carry it.
+        "synapse_studio.py",
+        "studio_policy.json",
+        "studio.md",
         "CLAUDE.md",
         "Dockerfile",
         "docker-compose.yml",
@@ -199,6 +214,17 @@ function Configure-RuntimeManifest {
     }
 
     $RuntimeManifest = Get-Content $RuntimeManifestPath -Raw | ConvertFrom-Json
+    # Synapse Studio stays in the Synapse (it operates the factory); projects do not carry it.
+    $RuntimeManifest.PSObject.Properties.Remove("studio")
+    $QaPolicyPath = Join-Path $Destino "config\qa_policy.json"
+    if (Test-Path $QaPolicyPath) {
+        $QaPolicyText = [System.IO.File]::ReadAllText($QaPolicyPath)
+        $QaPolicyText = $QaPolicyText -replace '\s*"scripts/synapse_lib/studio",', ''
+        [System.IO.File]::WriteAllText($QaPolicyPath, $QaPolicyText, [System.Text.UTF8Encoding]::new($false))
+    }
+    if ($RuntimeManifest.assistant_channels) {
+        $RuntimeManifest.assistant_channels.authorized_user_request_channels = @($RuntimeManifest.assistant_channels.authorized_user_request_channels | Where-Object { $_ -ne "Synapse Studio" })
+    }
     $RuntimeManifest.project.name = $NomeProjeto
     $RuntimeManifest.project.type = $TipoProjeto
     $RuntimeManifest.project | Add-Member -NotePropertyName "universe" -NotePropertyValue $ProjectUniverse.universe -Force
@@ -419,6 +445,7 @@ function Create-AssistantInheritanceArtifacts {
 - Limite respostas normalmente a 512 tokens de saida.
 - Use ``synapse-peers`` para trocar resumos curtos entre Codex e Claude antes de repetir contexto.
 - Este projeto pertence ao universo ``$($ProjectUniverse.universe)`` e herda somente os artefatos de solucao aplicaveis.
+- Modulos contratados: ``$($ProjectModules -join ', ')`` (``config/project_universe.json``); jornada e regras em ``docs/specifications/solution_modules.md``. Para incluir um modulo, confirme no chat e recrie a composicao pela fabrica do Synapse.
 - Antes de criar ou implementar qualquer funcionalidade, siga ``config/business_solution_analysis.json`` e ``docs/briefings/business_solution_analysis.md``.
 - Se o problema de negocio mudar, atualize a analise com ``scripts/analyze_business_solution.py`` no Synapse antes de alterar arquitetura, testes ou evals.
 - A caixa de dialogo e o fluxo principal; tasks sao atalhos opcionais, nao requisito.
@@ -825,7 +852,7 @@ function Create-ProjectStructure {
     if ($ProjectUniverse.rag_enabled) {
         $Paths += "artifacts\rag_indexes"
     }
-    if ($ProjectUniverse.universe -eq "chatbolt") {
+    if ($ProjectUniverse.chatbot_enabled) {
         $Paths += @(
             "docs\specifications\chatbot",
             "docs\runbooks\chatbot",
@@ -853,10 +880,16 @@ function Create-ProjectArtifacts {
   "universe_label": "$($ProjectUniverse.label)",
   "solution_focus": "$($ProjectUniverse.solution_focus)",
   "description": "$($ProjectUniverse.description)",
+  "modules": [$(($ProjectModules | ForEach-Object { '"' + $_ + '"' }) -join ', ')],
   "capabilities": {
     "ml": $($ProjectUniverse.ml_enabled.ToString().ToLowerInvariant()),
     "ai": $($ProjectUniverse.ai_enabled.ToString().ToLowerInvariant()),
     "rag": $($ProjectUniverse.rag_enabled.ToString().ToLowerInvariant()),
+    "analytics": $($ProjectUniverse.analytics_enabled.ToString().ToLowerInvariant()),
+    "data_engineering": $($ProjectUniverse.data_engineering_enabled.ToString().ToLowerInvariant()),
+    "agents": $($ProjectUniverse.agents_enabled.ToString().ToLowerInvariant()),
+    "chatbot": $($ProjectUniverse.chatbot_enabled.ToString().ToLowerInvariant()),
+    "data_access": true,
     "data_treatment": true,
     "cost_aware_model_routing": true,
     "governed_model_routing": true,
@@ -972,7 +1005,7 @@ changes, and keep outputs actionable for the selected universe.
 "@
     Write-TextFile (Join-Path $Destino "prompts\project_assistant.md") $ProjectPrompt
 
-    if ($ProjectUniverse.universe -eq "chatbolt") {
+    if ($ProjectUniverse.chatbot_enabled) {
         $ChatbotPrompt = @"
 ---
 id: $ProjectSlug-chatbot-assistant
@@ -1528,8 +1561,8 @@ def test_repeated_trials_separate_capability_from_reliability():
 
 
 def test_runtime_guard_and_agent_eval_gate_for_runtime_agents():
-    universe = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["universe"]
-    if universe not in {"ia", "chatbolt", "hybrid"}:
+    capabilities = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["capabilities"]
+    if not capabilities.get("ai"):
         return  # ML and analytics universes ship models or dashboards, not runtime agents
     from scripts.synapse_lib.agent_harness import AgentRunGuard, run_agent_eval
 
@@ -1545,8 +1578,8 @@ def test_runtime_guard_and_agent_eval_gate_for_runtime_agents():
 
 
 def test_mcp_gateway_routes_tools_through_the_runtime_guard():
-    universe = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["universe"]
-    if universe not in {"ia", "chatbolt", "hybrid"}:
+    capabilities = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["capabilities"]
+    if not capabilities.get("ai"):
         return
     from scripts.synapse_lib.agent_harness import AgentRunGuard
     from scripts.synapse_lib.mcp_gateway import ToolGateway
@@ -1620,7 +1653,8 @@ def test_local_cicd_plan_matches_universe_and_eval_suites():
     assert plan["environments"] == ["dev", "staging", "prod"] and plan["prod_approvers"]
     for mode in plan["evals"]:
         assert mode in (ROOT / "scripts/run_evals.py").read_text(encoding="utf-8")
-    assert plan["drift_active"] == (universe in {"ml", "hybrid"})
+    capabilities = json.loads((ROOT / "config/project_universe.json").read_text(encoding="utf-8-sig"))["capabilities"]
+    assert plan["drift_active"] == bool(capabilities.get("ml"))
 
 
 def test_drift_monitor_flags_shifted_distribution(tmp_path):
@@ -1914,7 +1948,7 @@ def test_solution_runtime_agents_follow_the_blueprint_contract():
         Write-TextFile (Join-Path $Destino "tests\test_ai_contract.py") $AiContractTest
     }
 
-    if ($ProjectUniverse.universe -eq "chatbolt") {
+    if ($ProjectUniverse.chatbot_enabled) {
         $ChatbotContractTest = @"
 from pathlib import Path
 import json
@@ -1992,7 +2026,7 @@ def test_kpis_reconcile_and_charts_follow_the_design_rules():
             "tests/test_business_transformation_contract.py",
             $(if ($ProjectUniverse.ml_enabled) { "tests/test_ml_contract.py" }),
             $(if ($ProjectUniverse.ai_enabled) { "tests/test_ai_contract.py" }),
-            $(if ($ProjectUniverse.universe -eq "chatbolt") { "tests/test_chatbot_contract.py" }),
+            $(if ($ProjectUniverse.chatbot_enabled) { "tests/test_chatbot_contract.py" }),
             $(if ($ProjectUniverse.analytics_enabled) { "tests/test_analytics_contract.py" })
         ) | Where-Object { $_ }) {
             if ($RelativePath -notin $RequiredPaths) {
@@ -2004,6 +2038,28 @@ def test_kpis_reconcile_and_charts_follow_the_design_rules():
     }
 
     Write-Host "Camada tests/ criada para o universo $($ProjectUniverse.label)." -ForegroundColor Green
+}
+
+function Initialize-ProjectModules {
+    # A custom composition is registered in the project's config/universes.json and
+    # wired into every universe-keyed policy (CI/CD evals, harness, roles, books).
+    if ($ProjectUniverse.universe -ne "custom") {
+        return
+    }
+    $Wiring = "import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); " +
+        "from scripts.synapse_lib.module_wiring import wire_custom; " +
+        "print(json.dumps(wire_custom(Path(sys.argv[1]), sys.argv[2].split(','))['written']))"
+    Push-Location $Destino
+    try {
+        & python -c $Wiring $Destino ($ProjectModules -join ',') | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            throw "Falha ao registrar os modulos do projeto (exit $LASTEXITCODE)."
+        }
+    }
+    finally {
+        Pop-Location
+    }
+    Write-Host "Modulos do projeto registrados: $($ProjectModules -join ', ')." -ForegroundColor Green
 }
 
 function Create-BusinessSolutionAnalysis {
@@ -2020,6 +2076,7 @@ function Create-BusinessSolutionAnalysis {
         "--project-root=$Destino" `
         "--project-name=$NomeProjeto" `
         "--universe=$($ProjectUniverse.universe)" `
+        "--modules=$($ProjectModules -join ',')" `
         "--project-goal=$GoalForAnalysis" `
         "--business-problem=$BusinessProblem" `
         "--solution-focus=$FocusForAnalysis" `
@@ -2306,7 +2363,7 @@ function Create-Runbooks {
     ) -join $NewLine
     Write-TextFile -Path (Join-Path $Destino "docs\checklists\agent_certification.md") -Content $AgentCertification
 
-    if ($ProjectUniverse.universe -eq "chatbolt") {
+    if ($ProjectUniverse.chatbot_enabled) {
         $ChatbotOperations = @"
 # Chatbot Operations Runbook - $NomeProjeto
 
@@ -2768,6 +2825,7 @@ function Run-ProjectValidation {
         "scripts\synapse_lib\data_engineering\lake.py",
         "scripts\synapse_lib\data_engineering\doctor.py",
         "scripts\synapse_lib\data_engineering\incremental.py",
+        "scripts\synapse_lib\module_wiring.py",
         "scripts\synapse_lib\data_engineering\stream.py",
         "evals\incremental_cases.jsonl",
         "requirements-lake.txt",
@@ -3193,6 +3251,7 @@ try {
     Create-EnvironmentFiles
     Create-ProjectStructure
     Create-ProjectArtifacts
+    Initialize-ProjectModules
     Create-BusinessSolutionAnalysis
     Create-ProjectTests
     Create-AssistantInheritanceArtifacts

@@ -3,11 +3,19 @@
 Fabrica enterprise de solucoes de IA/ML. O Synapse e o plano de controle e a
 unica fabrica de projetos: a partir de um briefing feito no chat, ele analisa o
 problema de negocio, escolhe a arquitetura e gera um projeto de solucao
-governado para um de quatro universos: **ML**, **IA**, **Chatbolt** ou
-**ML + IA (Hibrido)**.
+governado. O Synapse funciona como acelerador para empresas de medio porte, na
+jornada **Engenharia de Dados -> Analise e Visualizacao -> ML -> IA (RAG e
+agentes) -> Chatbot**: o cliente contrata todos os modulos (universo
+**Completo**) ou so parte deles. Os universos **ML**, **IA**, **Chatbolt**,
+**ML + IA (Hibrido)**, **Analise e Visualizacao** e **Engenharia de Dados** sao
+atalhos de modulos; qualquer outra combinacao vira o universo `custom`
+([modulos de solucao](docs/specifications/solution_modules.md)).
 
-- Canais oficiais de dialogo: **VS Code Chat**, **Claude Code** e **Codex**,
-  todos ligados a mesma Solution Factory, memoria compartilhada e governanca.
+- Duas entradas para a mesma fabrica: o chat (**Claude Code** desktop, e tambem
+  **VS Code Chat** e **Codex**) e o **Synapse Studio**, interface web local para o
+  time conduzir a jornada completa ou so os modulos contratados
+  (`python scripts/synapse_studio.py serve`, [spec](docs/specifications/studio.md)).
+  Todas ligadas a mesma Solution Factory, memoria compartilhada e governanca.
 - Um unico assistente por tarefa, com governanca de agentes e roteamento de
   modelos por custo.
 - Sem backend, frontend ou chaves de API: roda como scripts locais; Claude Code
@@ -78,7 +86,7 @@ campo faltante, sem inventar:
 |-------|---------------------|
 | Objetivo | `-ProjectGoal` |
 | Problema de negocio | `-BusinessProblem` |
-| Universo | `-TipoProjeto` (`ML`, `IA`, `Chatbolt`, `ML + IA (Hibrido)`) |
+| Universo | `-TipoProjeto` (`ML`, `IA`, `Chatbolt`, `ML + IA (Hibrido)`, `Analise e Visualizacao`, `Engenharia de Dados`, `Completo`) ou `-Modulos` (`data_engineering,analytics,ml,ai,chatbot`, qualquer subconjunto) |
 | Metrica de sucesso / criterio de aceite | `-SuccessMetric` |
 | Dados ou fontes disponiveis | `-AvailableSources` |
 | Nivel de risco | `-RiskLevel` |

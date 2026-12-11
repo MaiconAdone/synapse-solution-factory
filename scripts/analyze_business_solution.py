@@ -15,6 +15,7 @@ def main() -> int:
     parser.add_argument("--project-root", default="")
     parser.add_argument("--project-name", required=True)
     parser.add_argument("--universe", required=True)
+    parser.add_argument("--modules", default="", help="comma separated modules (config/universes.json); overrides --universe")
     parser.add_argument("--project-goal", default="")
     parser.add_argument("--business-problem", default="")
     parser.add_argument("--solution-focus", default="")
@@ -39,6 +40,7 @@ def main() -> int:
         available_data_or_knowledge_sources=args.available_sources,
         risk_level=args.risk_level,
         data_quality_report=args.data_quality_report or None,
+        modules=args.modules or None,
     )
     analysis["project"] = args.project_name
     analysis["source"] = "scripts/analyze_business_solution.py"
@@ -52,6 +54,7 @@ def main() -> int:
                     "status": analysis["status"],
                     "requested_universe": analysis["requested_universe"],
                     "recommended_universe": analysis["recommended_universe"],
+                    "modules": analysis["modules"],
                     "architecture_decision": analysis["architecture_decision"],
                     "solution_stack": analysis["solution_stack"],
                 },

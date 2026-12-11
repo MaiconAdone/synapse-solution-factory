@@ -1,0 +1,98 @@
+{
+  "schema": "synapse-studio-policy.v1",
+  "owner": "orchestration-manager",
+  "purpose": "Synapse Studio: local web interface, second entry point of the factory (the first is the Claude Code desktop chat). It runs the full journey or individual modules through the same CLIs, with team login, role-based permissions, named approvers and an audit log. It never adds logic of its own: every action is a fixed command of the factory or of the generated project.",
+  "spec_path": "docs/specifications/studio.md",
+  "reference_implementation": {
+    "package": "scripts/synapse_lib/studio",
+    "cli": "scripts/synapse_studio.py",
+    "tests": "tests/test_studio.py"
+  },
+  "server": {
+    "default_host": "127.0.0.1",
+    "default_port": 8765,
+    "lan_requires_tls": true,
+    "session_ttl_minutes": 480,
+    "max_login_attempts": 5,
+    "lockout_minutes": 15,
+    "max_body_bytes": 65536,
+    "job_output_tail_chars": 6000,
+    "job_timeout_seconds": 3600
+  },
+  "users": {
+    "file": "config/studio_users.json",
+    "kept_out_of_git": true,
+    "password_min_length": 12,
+    "hash": "pbkdf2_sha256",
+    "iterations": 390000,
+    "rule": "Accounts are created only by the CLI (python scripts/synapse_studio.py user add), with the password typed by the person; the file keeps salted hashes, never passwords."
+  },
+  "audit_log": "artifacts/studio/audit.jsonl",
+  "projects_root_env": "SYNAPSE_PROJECTS_ROOT",
+  "projects_root_default": "~/Documents/Projetos",
+  "roles": {
+    "viewer": ["view", "ask"],
+    "operator": ["view", "ask", "create_project", "run"],
+    "approver": ["view", "ask", "create_project", "run", "approve"],
+    "admin": ["view", "ask", "create_project", "run", "approve", "audit"]
+  },
+  "approvals": {
+    "approver_is_the_logged_user": true,
+    "prod_requires_named_approver_from": "config/cicd_policy.json approvers.prod",
+    "rule": "Approvals carry the display name of the logged user, never a typed name; prod also needs that name in the CI/CD named approvers."
+  },
+  "briefing": {
+    "required_fields": ["name", "goal", "problem", "metric", "sources", "risk"],
+    "risk_levels": ["baixo", "medio", "alto", "critico"],
+    "rule": "Same minimum briefing as the chat channels; a project is never created with invented fields."
+  },
+  "journey": [
+    {"id": "briefing", "label": "Briefing e analise (ADR)", "evidence": [{"path": "config/business_solution_analysis.json", "field": "status", "equals": "analyzed"}], "actions": []},
+    {"id": "data_quality", "label": "QA de dados", "evidence": [{"glob": "artifacts/data_quality/**/quality_report.json"}], "actions": ["data_quality", "recommend"]},
+    {"id": "data_engineering", "label": "Engenharia de Dados", "module": "data_engineering", "evidence": [{"glob": "artifacts/data_engineering/runs.jsonl"}], "actions": ["de_advise", "de_design", "de_confirm", "de_build", "de_promote_staging"]},
+    {"id": "analytics", "label": "Analise e Visualizacao", "module": "analytics", "evidence": [{"path": "artifacts/analytics/dashboard.html"}], "actions": ["analytics_validate", "analytics_dashboard", "analytics_powerbi"]},
+    {"id": "ml", "label": "ML", "module": "ml", "evidence": [{"glob": "artifacts/models/*"}], "actions": ["eval_ml"]},
+    {"id": "ai", "label": "IA (RAG e agentes)", "module": "ai", "evidence": [{"glob": "artifacts/rag_indexes/*"}, {"path": "config/solution_agents.json"}], "actions": ["eval_agent", "eval_rag"]},
+    {"id": "chatbot", "label": "Chatbot", "module": "chatbot", "evidence": [{"glob": "artifacts/rag_indexes/*"}, {"path": "config/chatbot_config.yaml"}], "actions": ["eval_agent"]},
+    {"id": "qa", "label": "QA e UAT", "evidence": [{"path": "qa/qa_plan.json", "field": "status", "equals": "approved"}], "actions": ["qa_plan_approve"]},
+    {"id": "cicd", "label": "CI/CD e promocao", "evidence": [{"jsonl_last": "artifacts/cicd/runs.jsonl", "field": "passed", "equals": true}], "actions": ["ci", "promote_staging", "promote_prod"]}
+  ],
+  "actions": {
+    "harness_audit": {"label": "Auditar harness", "permission": "run", "argv": ["{python}", "scripts/audit_harness.py"]},
+    "data_quality": {"label": "QA de dados da fonte", "permission": "run", "argv": ["{python}", "scripts/synapse_data.py", "quality", "--source", "{source}"]},
+    "recommend": {"label": "Recomendar pela evidencia", "permission": "run", "argv": ["{python}", "scripts/synapse_data.py", "recommend", "--source", "{source}"]},
+    "de_advise": {"label": "Orientar arquitetura de dados", "permission": "run", "argv": ["{python}", "scripts/synapse_de.py", "advise", "--source", "{source}"]},
+    "de_design": {"label": "Desenhar Medalhao + Star", "permission": "run", "argv": ["{python}", "scripts/synapse_de.py", "design", "--project", "{project}", "--source", "{source}", "--target", "{target}"]},
+    "de_confirm": {"label": "Confirmar modelo de dados", "permission": "approve", "argv": ["{python}", "scripts/synapse_de.py", "confirm", "--project", "{project}", "--approver", "{approver}"]},
+    "de_build": {"label": "Construir em dev (12 portoes)", "permission": "run", "argv": ["{python}", "scripts/synapse_de.py", "build", "--project", "{project}"]},
+    "de_promote_staging": {"label": "Promover dados para staging", "permission": "approve", "argv": ["{python}", "scripts/synapse_de.py", "promote", "--project", "{project}", "--to", "staging", "--approver", "{approver}"]},
+    "analytics_validate": {"label": "Validar KPIs", "permission": "run", "argv": ["{python}", "scripts/synapse_analytics.py", "validate"]},
+    "analytics_dashboard": {"label": "Gerar dashboard HTML", "permission": "run", "argv": ["{python}", "scripts/synapse_analytics.py", "dashboard"]},
+    "analytics_powerbi": {"label": "Gerar kit Power BI", "permission": "run", "argv": ["{python}", "scripts/synapse_analytics.py", "powerbi"]},
+    "eval_ml": {"label": "Evals de ML", "permission": "run", "argv": ["{python}", "scripts/run_evals.py", "ml"]},
+    "eval_agent": {"label": "Evals de agentes", "permission": "run", "argv": ["{python}", "scripts/run_evals.py", "agent"]},
+    "eval_rag": {"label": "Evals de RAG", "permission": "run", "argv": ["{python}", "scripts/run_evals.py", "rag"]},
+    "qa_plan_approve": {"label": "Aprovar plano de QA", "permission": "approve", "argv": ["{python}", "scripts/synapse_qa.py", "plan", "--approve", "--approver", "{approver}"]},
+    "ci": {"label": "Rodar CI", "permission": "run", "argv": ["{python}", "scripts/synapse_ci.py", "ci", "--no-build"]},
+    "promote_staging": {"label": "Promover para staging", "permission": "approve", "argv": ["{python}", "scripts/synapse_ci.py", "promote", "--env", "staging", "--approver", "{approver}"]},
+    "promote_prod": {"label": "Promover para prod", "permission": "approve", "prod": true, "argv": ["{python}", "scripts/synapse_ci.py", "promote", "--env", "prod", "--approver", "{approver}"]}
+  },
+  "parameters": {
+    "source": "^[A-Za-z0-9_-]{1,64}$",
+    "target": "^[A-Za-z0-9_-]{1,64}$",
+    "project": "^[A-Za-z0-9_-]{1,64}$"
+  },
+  "assistant": {
+    "profile": "standard",
+    "task_type": "implementation",
+    "agent_id": "synapse-studio-assistant",
+    "max_question_chars": 2000,
+    "rule": "Questions go through the LlmGateway (tier, budget, cost trace, secret and personal data blocking); the context is the project's journey summary, never datasets or credentials."
+  },
+  "autonomy": {
+    "agent_alone": ["view journey", "answer questions", "run dev actions requested by an operator"],
+    "approval": ["confirm data model", "approve QA plan", "promote to staging"],
+    "named_approver": ["promote to prod"],
+    "forbidden": ["create accounts from the web", "free-form commands", "show passwords, hashes or tokens"]
+  }
+}

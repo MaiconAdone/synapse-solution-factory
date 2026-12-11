@@ -276,7 +276,7 @@ def test_roles_per_universe_exist():
     roles = load("config/roles.json")
     ids = {role["id"] for role in roles["roles"]}
 
-    assert set(roles["by_universe"]) == {"ml", "ia", "chatbolt", "hybrid"}
+    assert set(roles["by_universe"]) == {"ml", "ia", "chatbolt", "hybrid", "analytics", "data_engineering", "complete"}
     for universe, role_ids in roles["by_universe"].items():
         assert role_ids and set(role_ids) <= ids, universe
     assert set(roles["business_transformation_roles"]) <= ids
@@ -358,6 +358,7 @@ DECLARED_RUNTIME_PATHS = {
     "config/data_sources.json",
     "config/operations.json",
     "config/data_targets.json",
+    "config/studio_users.json",  # Studio accounts, created by `synapse_studio.py user add`, kept out of Git
     "config/data_models/<projeto>.json",
 }
 

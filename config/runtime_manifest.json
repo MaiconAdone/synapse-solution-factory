@@ -111,6 +111,29 @@
     "cli": "python scripts/synapse_data.py recommend --source <id>",
     "eval_command": "python scripts/run_evals.py recommendation"
   },
+  "studio": {
+    "enabled": true,
+    "policy": "config/studio_policy.json",
+    "spec_path": "docs/specifications/studio.md",
+    "package": "scripts/synapse_lib/studio",
+    "cli": "python scripts/synapse_studio.py serve",
+    "users": "python scripts/synapse_studio.py user add --username <u> --name <nome> --role viewer|operator|approver|admin",
+    "default_url": "http://127.0.0.1:8765",
+    "lan_requires_tls": true,
+    "generated_projects_carry_it": false
+  },
+  "solution_modules": {
+    "enabled": true,
+    "registry": "config/universes.json",
+    "spec_path": "docs/specifications/solution_modules.md",
+    "journey": ["data_engineering", "analytics", "ml", "ai", "chatbot"],
+    "presets": ["ml", "ia", "hybrid", "chatbolt", "analytics", "data_engineering", "complete"],
+    "custom_universe": "custom",
+    "composition": "scripts/synapse_lib/universes.py",
+    "wiring": "scripts/synapse_lib/module_wiring.py",
+    "factory_parameter": "create_ai_project.ps1 -Modulos data_engineering,analytics,ml,ai,chatbot",
+    "analyzer_parameter": "analyze_business_solution.py --modules"
+  },
   "data_engineering": {
     "policy_file": "config/data_engineering_policy.json",
     "builder": "scripts/synapse_lib/data_engineering/build.py",
@@ -229,7 +252,8 @@
     "authorized_user_request_channels": [
       "VS Code Chat",
       "Claude Code",
-      "Codex"
+      "Codex",
+      "Synapse Studio"
     ],
     "content_collection_rule": "Goals, constraints, files, decisions, approvals and missing briefing fields for corporate solution creation must be collected or confirmed through assistant chat channels before using tasks, scripts or tools.",
     "shared_solution_factory_access": {

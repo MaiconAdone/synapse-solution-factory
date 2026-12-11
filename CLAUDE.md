@@ -21,9 +21,11 @@ Anthropic API ou Claude Agent SDK.
   sem exigir navegador. Se precisar de mais informacao, pergunte direto ao
   usuario e aguarde a resposta antes de criar ou implementar a solucao.
 - Canais autorizados para conteudo solicitado pelo usuario: VS Code Chat,
-  Claude Code e Codex. Objetivos, restricoes, arquivos, decisoes,
+  Claude Code, Codex e o Synapse Studio (interface web local, Fase 9b,
+  `docs/specifications/studio.md`). Objetivos, restricoes, arquivos, decisoes,
   aprovacoes e lacunas de briefing devem ser coletados ou confirmados por esses
-  chats antes de usar tasks, scripts, navegador ou ferramentas.
+  canais antes de usar tasks, scripts, navegador ou ferramentas. O Studio exige
+  o mesmo briefing minimo e so executa acoes da lista de `config/studio_policy.json`.
 - Todos os canais devem acessar a mesma Solution Factory do Synapse:
   memoria compartilhada, `config/llm_solution_factory_policy.json`,
   `config/ai_framework_selection.json`, analisador de solucoes, governanca,
@@ -191,6 +193,31 @@ Ao criar projeto novo, confirme ou infira o universo:
 - IA: LLMs, agents, RAG, MCP, tool calling, memoria, guardrails.
 - Chatbolt: chatbot, RAG quando houver conhecimento confiavel, handoff, memoria de sessao e guardrails.
 - ML + IA (Hibrido): modelos preditivos mais LLM/RAG/agents.
+- Analise e Visualizacao: KPIs, dashboards e kit Power BI.
+- Engenharia de Dados: Medalhao + Star Schema, lakehouse e carga incremental.
+- Completo: todos os modulos, do inicio ao fim.
+
+Modulos de solucao (Fase 9a, `docs/specifications/solution_modules.md`): o
+Synapse e um acelerador para empresas de medio porte na jornada Engenharia de
+Dados -> Analise e Visualizacao -> ML -> IA (RAG e agentes) -> Chatbot. Cada
+universo e um atalho de modulos; o cliente pode contratar todos ou qualquer
+subconjunto (`create_ai_project.ps1 -Modulos data_engineering,analytics,chatbot`,
+analisador com `--modules`). Combinacao fora dos atalhos vira o universo
+`custom`, ligado nas politicas do projeto por `scripts/synapse_lib/module_wiring.py`.
+Confirme no chat quais modulos o cliente contrata. No codigo, decida pela
+capacidade (`ml`, `ai`, `rag`, `agents`, `chatbot`, `analytics`,
+`data_engineering`), nunca pelo nome do universo.
+
+Synapse Studio (Fase 9b, `config/studio_policy.json`,
+`docs/specifications/studio.md`): segunda entrada da fabrica, uma interface web
+local para o time (`python scripts/synapse_studio.py serve`, padrao
+`http://127.0.0.1:8765`; pela rede so com TLS). Contas so pelo CLI
+(`user add`, cada pessoa digita a propria senha; hashes em
+`config/studio_users.json`, fora do Git). Perfis viewer, operator, approver e
+admin; aprovacoes assinam com o usuario logado e prod exige o aprovador
+nomeado. Acoes so da lista da politica (sem comando livre), em jobs com
+auditoria em `artifacts/studio/audit.jsonl`. "Pergunte a IA" passa pelo
+`LlmGateway`. O Studio fica no Synapse; os projetos gerados nao o carregam.
 
 Em todos os universos:
 

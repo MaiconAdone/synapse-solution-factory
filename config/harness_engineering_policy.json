@@ -7,7 +7,9 @@
     "ia",
     "chatbolt",
     "hybrid",
-    "analytics"
+    "analytics",
+    "data_engineering",
+    "complete"
   ],
   "spec_path": "docs/specifications/harness_engineering.md",
   "reference_implementation": {
@@ -52,7 +54,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -67,7 +71,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -90,7 +96,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -105,7 +113,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -117,7 +127,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -130,7 +141,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -142,7 +154,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -157,7 +170,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -170,7 +185,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -184,7 +200,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -197,7 +214,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -210,7 +228,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -225,7 +244,8 @@
       "applies_to": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -241,7 +261,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -257,7 +279,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -273,7 +297,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -290,7 +316,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -303,7 +331,8 @@
         "evals/analytics_cases.jsonl"
       ],
       "applies_to": [
-        "analytics"
+        "analytics",
+        "complete"
       ]
     },
     {
@@ -319,7 +348,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -336,7 +367,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -354,7 +387,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -370,7 +405,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     },
     {
@@ -382,7 +419,8 @@
       ],
       "applies_to": [
         "ml",
-        "hybrid"
+        "hybrid",
+        "complete"
       ]
     },
     {
@@ -397,7 +435,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ]
     }
   ],

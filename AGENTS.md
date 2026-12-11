@@ -37,9 +37,11 @@
   O assistente deve perguntar no proprio chat qualquer informacao faltante;
   nao exigir navegador ou task para completar briefing.
 - Canais autorizados para conteudo solicitado pelo usuario: VS Code Chat,
-  Claude Code e Codex. Objetivos, restricoes, arquivos, decisoes,
+  Claude Code, Codex e o Synapse Studio (interface web local, Fase 9b,
+  `docs/specifications/studio.md`). Objetivos, restricoes, arquivos, decisoes,
   aprovacoes e lacunas de briefing devem ser coletados ou confirmados por esses
-  chats antes de usar tasks, scripts, navegador ou ferramentas.
+  canais antes de usar tasks, scripts, navegador ou ferramentas. O Studio exige
+  o mesmo briefing minimo e so executa acoes da lista de `config/studio_policy.json`.
 - Todos os canais devem acessar a mesma Solution Factory do Synapse:
   memoria compartilhada, `config/llm_solution_factory_policy.json`,
   `config/ai_framework_selection.json`, analisador de solucoes, governanca,
@@ -70,6 +72,10 @@
 - Depois do QA de dados, recomende pela evidencia (`python scripts/synapse_data.py recommend --source <id>`,
   `config/solution_recommendation_policy.json`) e confirme o universo no chat; mantenha os dados
   monitorados com `python scripts/synapse_ops.py run` (`config/operations_policy.json`).
+- Modulos de solucao (`docs/specifications/solution_modules.md`): jornada Engenharia de Dados ->
+  Analise e Visualizacao -> ML -> IA (RAG e agentes) -> Chatbot; o cliente contrata todos (universo
+  `complete`) ou qualquer subconjunto (`create_ai_project.ps1 -Modulos ...`, universo `custom`).
+  Confirme os modulos no chat; no codigo decida pela capacidade, nunca pelo nome do universo.
 - Engenharia de dados agentica (`config/data_engineering_policy.json`, `python scripts/synapse_de.py`):
   orientar pelo QA, desenhar Medalhao + Star, confirmar o modelo no chat, construir em dev e
   validar nos 12 portoes; staging com aprovacao, prod com aprovador nomeado; fontes so leitura.

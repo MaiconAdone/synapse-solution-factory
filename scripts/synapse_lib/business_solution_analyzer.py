@@ -8,11 +8,9 @@ from scripts.synapse_lib.ai_framework_selector import AiFrameworkSelector
 from scripts.synapse_lib.fine_tuning_service import AdaptationAdvisor
 from scripts.synapse_lib.knowledge_strategy import KnowledgeGraphRequirements, KnowledgeStrategyPlanner
 from scripts.synapse_lib.rag_scalability import RagScalabilityPlanner, RagScaleRequirements
+from scripts.synapse_lib import module_wiring
 from scripts.synapse_lib import universes as universe_registry
 
-AI_UNIVERSES = universe_registry.ids_with("ai")
-ML_UNIVERSES = universe_registry.ids_with("ml")
-ANALYTICS_UNIVERSES = universe_registry.ids_with("analytics")
 AI_TEMPLATE_PREFIXES = ("templates/rag/", "templates/fine_tuning/", "templates/knowledge_graph/", "templates/mcp/", "templates/agents/")
 
 
@@ -27,6 +25,7 @@ class BusinessSolutionAnalyzer:
         self.ml_foundations_path = self.root / "config" / "ml_foundations_policy.json"
         self.ml_foundations_policy = self._load_ml_foundations_policy()
         self.technology_selector = AiFrameworkSelector()
+        self._custom: dict[str, Any] | None = None
         self.harness_policy = self._load_optional_json("config/harness_engineering_policy.json")
         self.runtime_manifest = self._load_optional_json("config/runtime_manifest.json")
         self.transformation_contract = self._load_optional_json("config/business_transformation.json")
@@ -42,6 +41,7 @@ class BusinessSolutionAnalyzer:
         available_data_or_knowledge_sources: str | None = None,
         risk_level: str | None = None,
         data_quality_report: str | None = None,
+        modules: str | list[str] | None = None,
     ) -> dict[str, Any]:
         text = self._normalize(
             " ".join(
@@ -59,16 +59,25 @@ class BusinessSolutionAnalyzer:
         ml_match = self._best_match(text, self.catalog["ml_archetypes"])
         ai_match = self._ai_archetype_match(text)
         domain_match = self._best_match(text, self.catalog["domains"])
-        requested = self._normalize_universe(requested_universe or solution_focus or "hybrid")
+        # Modules (config/universes.json) pick a preset or a custom composition.
+        composition = universe_registry.compose(modules, self.root) if modules else None
+        self._custom = composition if composition and composition["universe"] == universe_registry.CUSTOM else None
+        if composition:
+            requested = composition["universe"]
+        else:
+            requested = self._normalize_universe(requested_universe or solution_focus or "hybrid")
+            composition = universe_registry.compose(universe_registry.universe_modules(requested, self.root), self.root)
         recommended = self._recommend_universe(requested, ml_match, ai_match)
+        if recommended != requested and self._covers(requested, recommended):
+            recommended = requested
         # The universe the user chose is the one the factory generates, so every
         # artifact, test, eval and role below follows it. A different
         # recommendation is advisory and must be confirmed in the chat.
         effective = requested
         stack = self._solution_stack(effective, ml_match, ai_match)
-        technology_selection = self.technology_selector.select(text, universe=effective)
+        technology_selection = self.technology_selector.select(text, universe=self._as_preset(effective))
         technology_layer = technology_selection.get("technology_layer", {})
-        if effective not in AI_UNIVERSES:
+        if not self._has(effective, "ai"):
             technology_layer = self._strip_ai_templates(technology_layer)
 
         has_business_problem = bool((business_problem or "").strip())
@@ -86,6 +95,8 @@ class BusinessSolutionAnalyzer:
             "requested_universe": requested,
             "recommended_universe": recommended,
             "effective_universe": effective,
+            "modules": composition["modules"],
+            "module_labels": composition["labels"],
             "universe_confirmation": confirmation,
             "data_driven_recommendation": data_driven,
             "operations": self._operations(),
@@ -342,7 +353,7 @@ class BusinessSolutionAnalyzer:
         return json.loads(self.ml_foundations_path.read_text(encoding="utf-8-sig"))
 
     def _ml_foundations(self, universe: str, ml_match: dict[str, Any]) -> dict[str, Any]:
-        active = universe in ML_UNIVERSES and bool(self.ml_foundations_policy)
+        active = self._has(universe, "ml") and bool(self.ml_foundations_policy)
         ml_id = ml_match["item"].get("id", "classification_scoring")
         guidance = self.ml_foundations_policy.get("algorithm_guidance", {}).get(ml_id, {})
         return {
@@ -367,7 +378,7 @@ class BusinessSolutionAnalyzer:
         if requested in universe_registry.universe_ids(self.root) and max(ml_score, ai_score) == 0:
             # Strong analysis/visualization signals with no ML/AI need point to the simplest solution.
             analytics = self._best_match(self._last_text, self.catalog.get("analytics_archetypes", []))
-            return "analytics" if requested not in ANALYTICS_UNIVERSES and analytics["score"] >= 2 else requested
+            return "analytics" if not self._has(requested, "analytics") and analytics["score"] >= 2 else requested
         if ml_score > 0 and ai_score > 0:
             return "hybrid"
         if ml_score > ai_score:
@@ -378,27 +389,34 @@ class BusinessSolutionAnalyzer:
 
     def _solution_stack(self, universe: str, ml_match: dict[str, Any], ai_match: dict[str, Any]) -> list[str]:
         stack = ["data_treatment", "tests", "evals", "governance"]
-        if universe in ANALYTICS_UNIVERSES:
+        if self._has(universe, "data_engineering"):
+            stack.extend(["data_quality", "data_layers", "medallion_star_schema", "incremental_loads"])
+        if self._has(universe, "analytics"):
             stack.extend(["data_quality", "data_layers", "kpis", "dashboards", "powerbi_kit"])
-        if universe in ML_UNIVERSES:
+        if self._has(universe, "ml"):
             stack.extend(["mlops", *ml_match["item"].get("techniques", [])])
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             ai_id = ai_match["item"].get("id")
-            if universe == "chatbolt" or ai_id in {"chatbot", "chatbot_rag_agent"}:
+            if self._has(universe, "chatbot") or ai_id in {"chatbot", "chatbot_rag_agent"}:
                 stack.append("chatbot")
-            if universe in {"ia", "hybrid"} or ai_id in {"rag", "chatbot_rag_agent"}:
+            if self._has(universe, "agents") or ai_id in {"rag", "chatbot_rag_agent"}:
                 stack.append("rag")
-            if universe in {"ia", "hybrid"} or ai_id in {"agent", "chatbot_rag_agent"}:
+            if self._has(universe, "agents") or ai_id in {"agent", "chatbot_rag_agent"}:
                 stack.append("agents")
             stack.extend(["guardrails", "token_cost_control", "local_llm_routing"])
         return list(dict.fromkeys(stack))
 
     def _architecture_decision(self, universe: str, stack: list[str]) -> str:
-        if universe in ANALYTICS_UNIVERSES:
+        if universe in {"complete", universe_registry.CUSTOM}:
+            labels = self._custom["labels"] if self._custom else [item["label"] for item in universe_registry.modules(self.root)]
+            return "Create a composed project along the journey (" + " -> ".join(labels) + "): every module shares read-only data access, data quality, data contracts, tests, evals, governance and cost policy."
+        if universe == "data_engineering":
+            return "Create a data engineering project: read-only sources, data quality, Medallion + Star Schema (Snowflake, SCD 2, Data Marts, Data Vault 2.0 on demand), local lakehouse and incremental loads validated by 12 gates."
+        if self._has(universe, "analytics"):
             return "Create an analysis and visualization project: read-only data access, data quality, curated layers, KPIs reconciled against SQL and dashboards (local HTML and Power BI kit) that follow data visualization rules."
         if universe == "ml":
             return "Create an MLOps project focused on structured data, baseline modeling, experiment tracking, model card, monitoring, and deterministic release tests."
-        if universe == "chatbolt":
+        if self._has(universe, "chatbot"):
             return "Create a conversational AI project with chatbot UX, RAG grounding when knowledge is needed, guardrails, handoff policy, and conversation evals."
         if universe == "ia":
             return "Create an AI project with RAG and/or governed agents, tool boundaries, MCP-ready integration, cost controls, and prompt/RAG/tool evals."
@@ -407,9 +425,9 @@ class BusinessSolutionAnalyzer:
     def _data_strategy(self, universe: str, ml_match: dict[str, Any]) -> dict[str, Any]:
         return {
             "data_contract_required": True,
-            "baseline_required": universe in ML_UNIVERSES,
+            "baseline_required": self._has(universe, "ml"),
             "monitoring_required": True,
-            "primary_metrics": ml_match["item"].get("metrics", []) if universe in ML_UNIVERSES else ["groundedness", "task_success_rate", "cost_per_task"],
+            "primary_metrics": ml_match["item"].get("metrics", []) if self._has(universe, "ml") else ["groundedness", "task_success_rate", "cost_per_task"],
         }
 
     def _test_strategy(self, universe: str) -> list[str]:
@@ -419,23 +437,23 @@ class BusinessSolutionAnalyzer:
             "tests/test_data_contract.py",
             "tests/test_harness_contract.py",
         ]
-        if universe in ML_UNIVERSES:
+        if self._has(universe, "ml"):
             tests.append("tests/test_ml_contract.py")
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             tests.append("tests/test_ai_contract.py")
-        if universe == "chatbolt":
+        if self._has(universe, "chatbot"):
             tests.append("tests/test_chatbot_contract.py")
-        if universe in ANALYTICS_UNIVERSES:
+        if self._has(universe, "analytics"):
             tests.append("tests/test_analytics_contract.py")
         return tests
 
     def _eval_strategy(self, universe: str, ml_match: dict[str, Any], ai_match: dict[str, Any]) -> list[str]:
         evals = ["evals/project_cases.jsonl", "evals/quality_gates.yaml"]
-        if universe in ANALYTICS_UNIVERSES:
+        if self._has(universe, "analytics"):
             evals.append("evals/analytics_cases.jsonl using KPI reconciliation, chart consistency and design rules")
-        if universe in ML_UNIVERSES:
+        if self._has(universe, "ml"):
             evals.append(f"evals/ml_cases.jsonl using {', '.join(ml_match['item'].get('metrics', []))}")
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             evals.extend(
                 [
                     "evals/prompt_cases.jsonl",
@@ -444,7 +462,7 @@ class BusinessSolutionAnalyzer:
                     "evals/tool_workflow_cases.jsonl using pass^k over repeated trials",
                 ]
             )
-        if universe == "chatbolt":
+        if self._has(universe, "chatbot"):
             evals.append("evals/chatbot_cases.jsonl")
         return evals
 
@@ -489,12 +507,12 @@ class BusinessSolutionAnalyzer:
 
     def _templates_for_universe(self, universe: str, templates: list[str]) -> list[str]:
         # RAG, knowledge graph and fine-tuning templates are removed from ML projects by the factory.
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             return templates
         return [item for item in templates if not item.startswith(AI_TEMPLATE_PREFIXES)]
 
     def _solution_agents(self, universe: str, stack: list[str]) -> dict[str, Any]:
-        if universe not in AI_UNIVERSES:
+        if not self._has(universe, "ai"):
             return {"active": False, "reason": "ML universe ships models, not runtime agents."}
         multiagent = "rag" in stack and "agents" in stack
         return {
@@ -512,7 +530,7 @@ class BusinessSolutionAnalyzer:
         }
 
     def _rag_scalability(self, universe: str, text: str) -> dict[str, Any]:
-        if universe not in AI_UNIVERSES:
+        if not self._has(universe, "ai"):
             return {"active": False, "reason": "No retrieval layer in the ML universe."}
         # Only explicit mentions are used; everything else stays a pending user decision.
         requirements = RagScaleRequirements(
@@ -550,7 +568,7 @@ class BusinessSolutionAnalyzer:
         }
 
     def _knowledge_strategy(self, universe: str, text: str) -> dict[str, Any]:
-        if universe not in AI_UNIVERSES:
+        if not self._has(universe, "ai"):
             return {"active": False, "reason": "No retrieval or knowledge graph layer in the ML universe."}
         # RAG stays the default; a graph is planned only on explicit relationship/entity signals.
         requirements = KnowledgeGraphRequirements(
@@ -574,13 +592,13 @@ class BusinessSolutionAnalyzer:
         }
 
     def _model_adaptation(self, universe: str, text: str) -> dict[str, Any]:
-        if universe not in AI_UNIVERSES:
+        if not self._has(universe, "ai"):
             return {
                 "active": False,
                 "recommended_stage": "not_applicable",
-                "reason": "Classical ML training is governed by config/ml_foundations_policy.json." if universe in ML_UNIVERSES else "No model training or adaptation in this universe.",
+                "reason": "Classical ML training is governed by config/ml_foundations_policy.json." if self._has(universe, "ml") else "No model training or adaptation in this universe.",
             }
-        advice = AdaptationAdvisor().recommend(text, universe)
+        advice = AdaptationAdvisor().recommend(text, self._as_preset(universe))
         advice["policy_path"] = "config/fine_tuning_policy.json"
         advice["spec_path"] = "docs/specifications/fine_tuning.md"
         advice["release_gate_command"] = "python scripts/fine_tuning_release.py --candidate <release_candidate.json>"
@@ -589,12 +607,12 @@ class BusinessSolutionAnalyzer:
     def _harness_engineering(self, universe: str) -> dict[str, Any]:
         components = [
             component["id"]
-            for component in self.harness_policy.get("components", [])
+            for component in self._policy("config/harness_engineering_policy.json", self.harness_policy).get("components", [])
             if universe in component.get("applies_to", [])
         ]
         eval_harness = self.harness_policy.get("eval_harness", {})
         runtime = {}
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             runtime = {
                 "runtime_guard": "scripts/synapse_lib/agent_harness.py",
                 "tool_registry": "config/tool_registry.json",
@@ -663,7 +681,7 @@ class BusinessSolutionAnalyzer:
 
         path = (self.root / report_path).resolve()
         report = json.loads(path.read_text(encoding="utf-8"))
-        result = recommend(report_signals(report, policy), policy, problem.strip() or None, universe)
+        result = recommend(report_signals(report, policy), policy, problem.strip() or None, self._as_preset(universe))
         result["active"] = True
         result["data_quality_report"] = report_path
         result["policy_path"] = "config/solution_recommendation_policy.json"
@@ -672,7 +690,7 @@ class BusinessSolutionAnalyzer:
     def _analytics(self, universe: str, text: str) -> dict[str, Any]:
         policy = self._load_optional_json("config/analytics_policy.json")
         match = self._best_match(text, self.catalog.get("analytics_archetypes", []))
-        active = universe in ANALYTICS_UNIVERSES
+        active = self._has(universe, "analytics")
         if not policy or (not active and match["score"] == 0):
             return {"active": False, "reason": "no analysis/visualization capability or signals"}
         return {
@@ -781,21 +799,56 @@ class BusinessSolutionAnalyzer:
         path = self.root / relative_path
         if not path.exists():
             return {}
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        return self._policy(relative_path, json.loads(path.read_text(encoding="utf-8-sig")))
+
+    def _policy(self, relative_path: str, data: dict[str, Any]) -> dict[str, Any]:
+        """A custom composition sees every universe-keyed policy with ``custom`` wired in memory."""
+        if not self._custom or not data:
+            return data
+        return module_wiring.wired(relative_path, data, universe_registry.CUSTOM, self._custom)
+
+    def _capabilities(self, universe: str) -> dict[str, Any]:
+        if universe == universe_registry.CUSTOM and self._custom:
+            return dict(self._custom["capabilities"])
+        try:
+            return dict(universe_registry.get(universe, self.root)["capabilities"])
+        except KeyError:
+            return {}
+
+    def _has(self, universe: str, capability: str) -> bool:
+        return bool(self._capabilities(universe).get(capability))
+
+    def _covers(self, universe: str, other: str) -> bool:
+        wanted = {key for key, value in self._capabilities(other).items() if value}
+        return bool(wanted) and wanted <= {key for key, value in self._capabilities(universe).items() if value}
+
+    def _as_preset(self, universe: str) -> str:
+        """Closest original preset, for catalogs keyed by the original universes."""
+        if universe in module_wiring.ORIGINAL:
+            return universe
+        if self._has(universe, "ml") and self._has(universe, "ai"):
+            return "hybrid"
+        if self._has(universe, "agents"):
+            return "ia"
+        if self._has(universe, "chatbot"):
+            return "chatbolt"
+        if self._has(universe, "ml"):
+            return "ml"
+        return "analytics" if self._has(universe, "analytics") else universe
 
     def _required_artifacts(self, universe: str, ml_match: dict[str, Any], ai_match: dict[str, Any]) -> list[str]:
         artifacts = ["docs/briefings/business_solution_analysis.md", "config/business_solution_analysis.json"]
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             artifacts.append("config/ai_framework_selection.json")
-        if universe in ML_UNIVERSES:
+        if self._has(universe, "ml"):
             artifacts.extend(["config/ml_foundations_policy.json", "docs/specifications/ml_foundations.md"])
             artifacts.extend(ml_match["item"].get("required_artifacts", []))
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             # Chatbot artifacts are generated only for the Chatbolt universe.
             artifacts.extend(
                 artifact
                 for artifact in ai_match["item"].get("required_artifacts", [])
-                if universe == "chatbolt" or "chatbot" not in artifact
+                if self._has(universe, "chatbot") or "chatbot" not in artifact
             )
             artifacts.append("config/solution_agents.json")
             artifacts.extend(
@@ -823,7 +876,7 @@ class BusinessSolutionAnalyzer:
             "Agent architecture: use bounded tools, persistent context, human approval, tests, and rollback for coding actions.",
             "Harness engineering (Building LLMs for Production, Building Applications with AI Agents, Cybernetics): budgets, stop conditions, repeated-trial evals and feedback loops around every agent.",
         ]
-        if universe in AI_UNIVERSES:
+        if self._has(universe, "ai"):
             alignment.extend(
                 [
                     "Scalable RAG (LLM Engineer's Handbook, AI Engineering, Introduction to Algorithms): sized vector indexes, hybrid retrieval with rank fusion, versioned reindexing and retrieval gates.",

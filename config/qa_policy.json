@@ -98,6 +98,8 @@
         "scripts/synapse_lib/qa",
         "scripts/synapse_lib/data_layers",
         "scripts/synapse_lib/universes.py",
+        "scripts/synapse_lib/module_wiring.py",
+        "scripts/synapse_lib/studio",
         "scripts/synapse_lib/analytics",
         "scripts/synapse_lib/recommendation",
         "scripts/synapse_lib/operations",

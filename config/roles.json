@@ -123,6 +123,34 @@
       "integration-automation",
       "security-compliance",
       "observability-ops"
+    ],
+    "data_engineering": [
+      "orchestration-manager",
+      "product-strategy",
+      "data-engineering",
+      "testing-qa",
+      "documentation"
+    ],
+    "complete": [
+      "orchestration-manager",
+      "product-strategy",
+      "data-engineering",
+      "testing-qa",
+      "documentation",
+      "data-science",
+      "machine-learning",
+      "llm-engineering",
+      "rag-engineering",
+      "integration-automation",
+      "security-compliance",
+      "observability-ops"
+    ],
+    "analytics": [
+      "orchestration-manager",
+      "product-strategy",
+      "data-engineering",
+      "testing-qa",
+      "documentation"
     ]
   },
   "business_transformation_roles": [

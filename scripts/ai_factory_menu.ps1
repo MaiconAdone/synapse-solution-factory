@@ -42,12 +42,17 @@ function Read-ProjectUniverse {
     Write-Host "3. ML + IA (Hibrido)"
     Write-Host "4. Chatbolt"
     Write-Host "5. Analise e Visualizacao"
+    Write-Host "6. Engenharia de Dados"
+    Write-Host "7. Completo (todos os modulos)"
+    Write-Host "Para combinar modulos, use: create_ai_project.ps1 -Modulos data_engineering,analytics,ml,ai,chatbot"
     $Escolha = Read-Host "Escolha o universo [3]"
     switch ($Escolha) {
         "1" { return "ML" }
         "2" { return "IA" }
         "4" { return "Chatbolt" }
         "5" { return "Analise e Visualizacao" }
+        "6" { return "Engenharia de Dados" }
+        "7" { return "Completo (todos os modulos)" }
         default { return "ML + IA (Hibrido)" }
     }
 }

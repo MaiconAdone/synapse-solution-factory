@@ -186,6 +186,7 @@ def test_llm_solution_factory_policy_guides_all_dialog_assistants():
         "VS Code Chat",
         "Claude Code chat/terminal",
         "Codex chat",
+        "Synapse Studio (interface web local)",
     ]
     assert "goals, constraints, files, decisions, approvals" in policy["dialog_first"]["content_collection_rule"]
     assert "VS Code tasks" in policy["dialog_first"]["non_primary_channels"]
@@ -368,7 +369,7 @@ def test_codex_data_treatment_dialog_is_available_in_vscode_tasks():
     )
     project_type_input = next(item for item in tasks["inputs"] if item["id"] == "projectType")
     assert project_type_input["type"] == "pickString"
-    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt", "Analise e Visualizacao"]
+    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt", "Analise e Visualizacao", "Engenharia de Dados", "Completo (todos os modulos)"]
     assert "tratamento de dados" in factory_task["detail"]
     assert "Codex: Tratar dados" in labels
     assert "AI Factory: Anexar foto ou arquivo ao projeto" in labels
@@ -409,11 +410,11 @@ def test_vscode_factory_task_enables_complete_bundle_for_every_universe():
     project_type_input = next(item for item in tasks["inputs"] if item["id"] == "projectType")
     script = _read_factory_sources(root)
 
-    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt", "Analise e Visualizacao"]
+    assert project_type_input["options"] == ["ML", "IA", "ML + IA (Hibrido)", "Chatbolt", "Analise e Visualizacao", "Engenharia de Dados", "Completo (todos os modulos)"]
     assert "-ActiveAgentLimit" not in factory_task["args"]
     registry = json.loads((root / "config" / "universes.json").read_text(encoding="utf-8-sig"))
     assert all(item["capabilities"]["data_treatment"] is True for item in registry["universes"])
-    assert "data_treatment_enabled = [bool]$Universe.capabilities.data_treatment" in script
+    assert "data_treatment_enabled = [bool]$Caps.data_treatment" in script
     for capability in (
         "cost_aware_model_routing = $true",
         "prompts/codex_data_treatment_dialog.md",

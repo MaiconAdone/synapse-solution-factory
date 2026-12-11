@@ -2,7 +2,7 @@
   "schema": "synapse-fine-tuning-policy.v1",
   "owner": "synapse",
   "purpose": "Decide when a solution should adapt model weights instead of prompts or retrieval, and gate every fine-tuning run behind dataset quality, baseline evals, privacy review and human approval.",
-  "applies_to_universes": ["ia", "chatbolt", "hybrid"],
+  "applies_to_universes": ["ia", "chatbolt", "hybrid", "complete"],
   "not_applicable_reason_for_ml": "Classical ML training is governed by config/ml_foundations_policy.json; this policy covers LLM, embedding and reranker adaptation.",
   "spec_path": "docs/specifications/fine_tuning.md",
   "reference_implementation": {

@@ -55,6 +55,12 @@ def test_resolve_project_universe_maps_capabilities(requested, expected_universe
     assert not [key for key in result if key.startswith("swarm")]
 
 
+def test_resolve_project_universe_accepts_every_registry_project_type():
+    registry = json.loads((ROOT / "config" / "universes.json").read_text(encoding="utf-8"))
+    for universe in registry["universes"]:
+        assert _resolve(universe["project_type"])["universe"] == universe["id"]
+
+
 def test_resolve_project_universe_rejects_unknown_universe():
     completed = subprocess.run(
         [

@@ -2,7 +2,7 @@
   "schema": "synapse-rag-scalability-policy.v1",
   "owner": "synapse",
   "purpose": "Turn RAG from a bootstrap pipeline into a governed, scalable retrieval system: sized vector storage, hybrid retrieval, versioned indexes, tenant-safe filtering, caching, and retrieval evals before release.",
-  "applies_to_universes": ["ia", "chatbolt", "hybrid"],
+  "applies_to_universes": ["ia", "chatbolt", "hybrid", "complete"],
   "spec_path": "docs/specifications/scalable_rag_vector_db.md",
   "reference_implementation": {
     "vector_store": "scripts/synapse_lib/vector_store.py",

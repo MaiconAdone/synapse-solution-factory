@@ -17,7 +17,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "evals before optimization; product metrics; cost/latency tradeoffs; RAG vs fine-tuning; dataset engineering; feedback loops",
       "applied_in": [
@@ -36,7 +38,8 @@
       ],
       "universes": [
         "ml",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "data contracts, baselines, model cards, monitoring, drift and continual learning",
       "applied_in": [
@@ -59,7 +62,8 @@
       ],
       "universes": [
         "ml",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "hypothesis spaces, bias/variance, probabilistic modeling, estimation, regularization, kernels, SVMs, feature selection",
       "applied_in": [
@@ -79,7 +83,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "linear algebra, probability, optimization, similarity, confidence intervals and hypothesis checks as engineering practice",
       "applied_in": [
@@ -99,7 +104,8 @@
       "universes": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "prompt contracts, examples, structured outputs and regression cases",
       "applied_in": [
@@ -118,7 +124,8 @@
       "universes": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "feature/ingestion pipelines into vector databases, SFT, preference alignment, parameter-efficient training, LLMOps",
       "applied_in": [
@@ -137,7 +144,8 @@
       "universes": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "tokenization, embeddings, attention, fine-tuning for classification and instructions, evaluation",
       "applied_in": [
@@ -155,7 +163,8 @@
       "universes": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "reliability, monitoring, guardrails, fallbacks and release readiness",
       "applied_in": [
@@ -176,7 +185,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "correctness, complexity, graphs, queues, caches and the search structures behind ANN indexes",
       "applied_in": [
@@ -198,7 +208,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "problem representation (semantic nets), search, planning and explainable decomposition",
       "applied_in": [
@@ -219,7 +231,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "small specialized processes synthesized by an orchestrator",
       "applied_in": [
@@ -239,7 +253,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "operational state signals (confidence, risk, blocked, needs approval) as controls, not emotions",
       "applied_in": [
@@ -259,7 +275,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "feedback signals, control loops, stability and human intervention thresholds",
       "applied_in": [
@@ -277,7 +295,8 @@
       "universes": [
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "explicit tools, practical agent roles, planning, execution and traceability",
       "applied_in": [
@@ -297,7 +316,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "stateful workflows, graph orchestration and MCP integration boundaries",
       "applied_in": [
@@ -317,7 +338,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "agent design, single vs multi-agent decisions, evaluation and improvement loops",
       "applied_in": [
@@ -339,7 +362,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "orchestrator-specialist, critic gates, A2A contracts, tool gateway, model router, lifecycle callbacks",
       "applied_in": [
@@ -360,7 +385,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "objective-driven agents, controlled autonomy and human-agent collaboration",
       "applied_in": [
@@ -379,7 +406,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "AI as the operational layer connecting data, decisions and scalable processes",
       "applied_in": [
@@ -398,7 +426,8 @@
         "ml",
         "ia",
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "transformation portfolios, adoption, operating-model change and value measurement",
       "applied_in": [
@@ -418,7 +447,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "persistent context, MCP, reusable workflows, validation hooks and controlled execution",
       "applied_in": [
@@ -435,7 +466,8 @@
         "voice"
       ],
       "universes": [
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "evaluate ASR with word accuracy, domain vocabulary and representative speech cases",
       "applied_in": [
@@ -452,7 +484,8 @@
         "voice"
       ],
       "universes": [
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "separate wake, listening, recognition, confirmation and recovery states",
       "applied_in": [
@@ -470,7 +503,8 @@
       ],
       "universes": [
         "chatbolt",
-        "hybrid"
+        "hybrid",
+        "complete"
       ],
       "lessons": "intent success, collect only needed context, improve from observed failures",
       "applied_in": [
@@ -492,7 +526,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "look at the data before modeling; resistant summaries; fences at 1.5 and 3 interquartile ranges for outside and far-out values",
       "applied_in": [
@@ -514,7 +550,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "data types and distributions, missing data, sampling and its limits, robust estimates and percentiles",
       "applied_in": [
@@ -534,7 +572,9 @@
         "ia",
         "chatbolt",
         "hybrid",
-        "analytics"
+        "analytics",
+        "data_engineering",
+        "complete"
       ],
       "lessons": "data loading from databases, cleaning and preparation (missing data, duplicates, type conversion, string normalization)",
       "applied_in": [
@@ -552,7 +592,8 @@
         "data_visualization"
       ],
       "universes": [
-        "analytics"
+        "analytics",
+        "complete"
       ],
       "lessons": "chart type by data type, bars start at zero, avoid 3D and dual axes, direct labeling, limited categories and a single accent color",
       "applied_in": [
@@ -570,7 +611,8 @@
         "business"
       ],
       "universes": [
-        "analytics"
+        "analytics",
+        "complete"
       ],
       "lessons": "takeaway titles that state the message, declutter, sorted bars, emphasis with one accent color and context before the chart",
       "applied_in": [
@@ -899,6 +941,30 @@
         "scripts/synapse_lib/data_engineering/incremental.py",
         "scripts/synapse_lib/data_engineering/build.py",
         "scripts/synapse_lib/data_engineering/stream.py"
+      ]
+    },
+    {
+      "id": "solution-modules-composition",
+      "decision": "Phase 9a turns universes into presets of solution modules along the mid-size company journey (data engineering, analytics and visualization, ML, AI with RAG and agents, chatbot); a client takes every module or any subset, any non-preset set becomes the custom universe wired into every universe-keyed policy of the generated project, and code decides by capability instead of universe name",
+      "basis": "Synapse engineering decision (decisions confirmed by the user in chat)",
+      "applied_in": [
+        "config/universes.json",
+        "scripts/synapse_lib/universes.py",
+        "scripts/synapse_lib/module_wiring.py",
+        "scripts/project_factory/ProjectFactory.Common.ps1",
+        "scripts/synapse_lib/business_solution_analyzer.py"
+      ]
+    },
+    {
+      "id": "studio-web-entry-point",
+      "decision": "Phase 9b adds Synapse Studio, a standard-library local web interface as the second entry point of the factory (the first is the Claude Code desktop chat): team accounts with salted PBKDF2 hashes created only by the CLI, viewer/operator/approver/admin roles, approvals signed by the logged user with the named approver for prod, a fixed action list run as audited background jobs without a shell, the journey computed from real evidence per contracted module, AI questions through the LlmGateway, and TLS required for network access",
+      "basis": "Synapse engineering decision (decisions confirmed by the user in chat)",
+      "applied_in": [
+        "config/studio_policy.json",
+        "scripts/synapse_lib/studio/app.py",
+        "scripts/synapse_lib/studio/auth.py",
+        "scripts/synapse_lib/studio/journey.py",
+        "scripts/synapse_studio.py"
       ]
     }
   ]

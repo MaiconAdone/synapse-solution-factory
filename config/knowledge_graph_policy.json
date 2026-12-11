@@ -2,7 +2,7 @@
   "schema": "synapse-knowledge-graph-policy.v1",
   "owner": "ai_architect",
   "purpose": "Decide per project and per question between vector RAG, a Knowledge Graph and hybrid GraphRAG, and govern graph schema, entity resolution, graph stores and graph retrieval gates.",
-  "applies_to_universes": ["ia", "chatbolt", "hybrid"],
+  "applies_to_universes": ["ia", "chatbolt", "hybrid", "complete"],
   "spec_path": "docs/specifications/knowledge_graph_graphrag.md",
   "reference_implementation": {
     "strategy_planner": "scripts/synapse_lib/knowledge_strategy.py",

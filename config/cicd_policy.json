@@ -2,7 +2,7 @@
   "schema": "synapse-cicd-policy.v1",
   "owner": "devops",
   "purpose": "Local CI/CD with no cloud or containers: validate, test, gate by evals, build a versioned bundle, promote dev -> staging -> prod with smoke checks, no-regression comparison, human approval for prod, automatic rollback and drift monitoring feeding retraining requests.",
-  "applies_to_universes": ["ml", "ia", "chatbolt", "hybrid", "analytics"],
+  "applies_to_universes": ["ml", "ia", "chatbolt", "hybrid", "analytics", "data_engineering", "complete"],
   "spec_path": "docs/specifications/cicd_local.md",
   "reference_implementation": {
     "pipeline": "scripts/synapse_lib/cicd.py",
@@ -33,7 +33,9 @@
     "ia": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "rag", "retrieval", "graph", "agent", "fine_tuning"],
     "chatbolt": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "rag", "retrieval", "graph", "agent", "fine_tuning"],
     "hybrid": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"],
-    "analytics": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "analytics"]
+    "analytics": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "analytics"],
+    "data_engineering": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental"],
+    "complete": ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "analytics", "ml", "ml_qa", "rag", "retrieval", "graph", "agent", "fine_tuning"]
   },
   "optional_evals": {
     "voice": "evals/voice_agent_cases.jsonl",
@@ -69,7 +71,9 @@
       "ia": ["agent"],
       "chatbolt": ["agent"],
       "hybrid": ["ml", "agent"],
-      "analytics": ["analytics"]
+      "analytics": ["analytics"],
+      "data_engineering": ["data_engineering"],
+      "complete": ["analytics", "ml", "agent"]
     },
     "fastapi_health": "optional: runs only when fastapi is installed"
   },
@@ -82,7 +86,7 @@
     "reports_dir": "artifacts/cicd/reports"
   },
   "drift": {
-    "applies_to_universes": ["ml", "hybrid"],
+    "applies_to_universes": ["ml", "hybrid", "complete"],
     "metric": "population_stability_index",
     "psi_threshold": 0.2,
     "psi_warning": 0.1,

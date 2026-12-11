@@ -15,7 +15,9 @@
         "IA",
         "ML + IA (Hibrido)",
         "Chatbolt",
-        "Analise e Visualizacao"
+        "Analise e Visualizacao",
+        "Engenharia de Dados",
+        "Completo (todos os modulos)"
       ],
       "default": "ML + IA (Hibrido)"
     },

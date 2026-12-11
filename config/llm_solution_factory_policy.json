@@ -14,7 +14,8 @@
     "authorized_user_request_channels": [
       "VS Code Chat",
       "Claude Code chat/terminal",
-      "Codex chat"
+      "Codex chat",
+      "Synapse Studio (interface web local)"
     ],
     "content_collection_rule": "All user-provided goals, constraints, files, decisions, approvals, and missing business context for corporate solution creation must be requested and confirmed through these assistant chat channels.",
     "non_primary_channels": [
@@ -116,6 +117,17 @@
     "hybrid": [
       "Combine MLOps and AI engineering only when the business problem needs prediction plus knowledge or action.",
       "Share data contracts, governance, tests, evals, observability, and cost policy across both sides."
+    ],
+    "complete": [
+      "Use MLOps architecture with data contract, baseline, feature pipeline, model card, local registry artifacts, monitoring, drift checks, tests, and evals.",
+      "Map experience, task, performance measure, hypothesis space, assumptions, estimation objective, validation strategy, regularization, and feature transformations before choosing algorithms.",
+      "Use math/statistics metrics appropriate to the business problem before optimizing models.",
+      "Use AI engineering architecture with RAG, MCP/tool boundaries, agents when action is required, guardrails, token cost controls, local model routing, tests, and evals.",
+      "Prefer RAG for trusted knowledge and agents for multi-step execution.",
+      "Combine MLOps and AI engineering only when the business problem needs prediction plus knowledge or action.",
+      "Share data contracts, governance, tests, evals, observability, and cost policy across both sides.",
+      "Use chatbot architecture for conversation, RAG for trusted answers, handoff policy, session memory, guardrails, safety evals, and chatbot-specific tests.",
+      "Do not treat chatbot, RAG, and agent as the same pattern."
     ]
   },
   "assistant_contracts": {

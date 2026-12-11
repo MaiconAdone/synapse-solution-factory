@@ -34,7 +34,7 @@ def test_analytics_universe_is_registered():
     assert universes.resolve("Analise e Visualizacao") == "analytics"
     assert universes.resolve("dashboard") == "analytics"
     assert "analytics" in universes.ids_with("analytics")
-    assert set(universes.ids_with("analytics")) == {"analytics"}
+    assert set(universes.ids_with("analytics")) == {"analytics", "complete"}
 
 
 def test_eval_scenario_passes_every_check():

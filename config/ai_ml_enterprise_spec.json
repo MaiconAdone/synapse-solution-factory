@@ -77,7 +77,8 @@
   "ai_framework_selection": {
     "enabled_for_universes": [
       "ia",
-      "hybrid"
+      "hybrid",
+      "complete"
     ],
     "catalog_path": "config/ai_framework_selection.json",
     "required_frameworks": [

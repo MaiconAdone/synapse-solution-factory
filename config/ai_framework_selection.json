@@ -5,7 +5,8 @@
     "applies_to_universes": [
       "ia",
       "hybrid",
-      "chatbolt"
+      "chatbolt",
+      "complete"
     ],
     "codex_analyzes_request_first": true,
     "sdd_required_before_implementation": true,

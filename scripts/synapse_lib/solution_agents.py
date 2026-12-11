@@ -16,7 +16,6 @@ from typing import Any
 
 from scripts.synapse_lib import universes as universe_registry
 
-AI_UNIVERSES = universe_registry.ids_with("ai")
 MODEL_TIERS = {"economy", "balanced", "strong"}
 PENDING = "pending_user_confirmation"
 
@@ -69,8 +68,13 @@ def _base_blueprint(
 def build_solution_agents(analysis: dict[str, Any], root: Path) -> dict[str, Any]:
     """Derive single-agent-first blueprints from the analysis; never invents tools."""
     universe = analysis.get("effective_universe") or analysis.get("requested_universe", "hybrid")
-    if universe not in AI_UNIVERSES:
-        raise ValueError("solution agents apply only to ia, chatbolt and hybrid universes")
+    try:
+        modules = universe_registry.universe_modules(universe, root)
+    except KeyError:  # custom composition registered only in the generated project
+        modules = list(analysis.get("modules") or [])
+    capabilities = universe_registry.compose(modules, root)["capabilities"]
+    if not capabilities.get("ai"):
+        raise ValueError("solution agents apply only to universes with the IA or Chatbot module")
     stack = set(analysis.get("solution_stack", []))
     goal = analysis.get("dialog_context", {}).get("project_goal") or PENDING
     risk = analysis.get("dialog_context", {}).get("risk_level", "")
@@ -78,7 +82,7 @@ def build_solution_agents(analysis: dict[str, Any], root: Path) -> dict[str, Any
     profiles = _load(root, "config/cost_optimization_policy.json").get("request_profiles", {})
     budget = int(profiles.get("standard", {}).get("token_budget", 4000))
     agent_evals = ["evals/tool_workflow_cases.jsonl", "evals/prompt_cases.jsonl"]
-    if universe == "chatbolt":
+    if capabilities.get("chatbot"):
         agent_evals.append("evals/chatbot_cases.jsonl")
 
     orchestrator = _base_blueprint(

@@ -2,7 +2,7 @@
   "schema": "synapse-ml-foundations-policy.v1",
   "source": "Conceptual synthesis from the user-provided local PDF 'Foundations of Machine Learning - Lecture Notes'; no book text is copied.",
   "purpose": "Turn classical ML foundations into operational gates for Synapse ML and hybrid solution design.",
-  "applies_to_universes": ["ml", "hybrid"],
+  "applies_to_universes": ["ml", "hybrid", "complete"],
   "required_reasoning_gates": [
     {
       "id": "learning_problem_mapping",

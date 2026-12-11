@@ -1,6 +1,6 @@
 {
   "schema": "synapse-universes.v1",
-  "purpose": "Single source of truth for project universes and their capabilities. The analyzer, harness, CI/CD, solution agents, book registry and project factory read this file instead of hardcoding universe lists.",
+  "purpose": "Single source of truth for project universes and their capabilities. The analyzer, harness, CI/CD, solution agents, book registry and project factory read this file instead of hardcoding universe lists. Universes are presets of solution modules; a project may also compose any set of modules (universe 'custom').",
   "default_universe": "hybrid",
   "capabilities": {
     "ml": "classical/predictive ML: features, training, baseline, model card, drift",
@@ -8,7 +8,10 @@
     "rag": "retrieval layer (vector RAG, knowledge graph)",
     "data_treatment": "statistical data treatment and data contracts",
     "data_access": "read-only connectors to company databases",
-    "analytics": "descriptive/diagnostic analysis, KPIs and dashboards (HTML local and Power BI kit)"
+    "analytics": "descriptive/diagnostic analysis, KPIs and dashboards (HTML local and Power BI kit)",
+    "data_engineering": "agentic data engineering: Medallion + Star Schema, Data Vault, lakehouse, incremental loads and CDC by query",
+    "agents": "governed runtime agents with tool calling through the MCP gateway",
+    "chatbot": "conversational assistant with session memory, handoff and conversation evals"
   },
   "universes": [
     {
@@ -26,9 +29,16 @@
         "rag": false,
         "data_treatment": true,
         "data_access": true,
-        "analytics": false
+        "analytics": false,
+        "data_engineering": true,
+        "agents": false,
+        "chatbot": false
       },
-      "description": "Projeto focado em Machine Learning, dados, features, treino, avaliacao, monitoramento e producao."
+      "description": "Projeto focado em Machine Learning, dados, features, treino, avaliacao, monitoramento e producao.",
+      "modules": [
+        "data_engineering",
+        "ml"
+      ]
     },
     {
       "id": "ia",
@@ -47,9 +57,16 @@
         "rag": true,
         "data_treatment": true,
         "data_access": true,
-        "analytics": false
+        "analytics": false,
+        "data_engineering": true,
+        "agents": true,
+        "chatbot": false
       },
-      "description": "Projeto focado em LLMs, agentes, RAG, tool calling, MCP, memoria, guardrails e observabilidade de IA."
+      "description": "Projeto focado em LLMs, agentes, RAG, tool calling, MCP, memoria, guardrails e observabilidade de IA.",
+      "modules": [
+        "data_engineering",
+        "ai"
+      ]
     },
     {
       "id": "hybrid",
@@ -71,9 +88,17 @@
         "rag": true,
         "data_treatment": true,
         "data_access": true,
-        "analytics": false
+        "analytics": false,
+        "data_engineering": true,
+        "agents": true,
+        "chatbot": false
       },
-      "description": "Projeto hibrido que combina ML, LLMs, agentes, RAG, automacao, observabilidade e producao."
+      "description": "Projeto hibrido que combina ML, LLMs, agentes, RAG, automacao, observabilidade e producao.",
+      "modules": [
+        "data_engineering",
+        "ml",
+        "ai"
+      ]
     },
     {
       "id": "chatbolt",
@@ -93,9 +118,16 @@
         "rag": true,
         "data_treatment": true,
         "data_access": true,
-        "analytics": false
+        "analytics": false,
+        "data_engineering": true,
+        "agents": false,
+        "chatbot": true
       },
-      "description": "Projeto focado em assistentes conversacionais, chatbots com RAG, MCP, memoria e guardrails."
+      "description": "Projeto focado em assistentes conversacionais, chatbots com RAG, MCP, memoria e guardrails.",
+      "modules": [
+        "data_engineering",
+        "chatbot"
+      ]
     },
     {
       "id": "analytics",
@@ -120,9 +152,191 @@
         "rag": false,
         "data_treatment": true,
         "data_access": true,
-        "analytics": true
+        "analytics": true,
+        "data_engineering": true,
+        "agents": false,
+        "chatbot": false
       },
-      "description": "Projeto focado em analise exploratoria e diagnostica, KPIs validados contra a fonte e dashboards (HTML local e kit Power BI) sobre dados curados."
+      "description": "Projeto focado em analise exploratoria e diagnostica, KPIs validados contra a fonte e dashboards (HTML local e kit Power BI) sobre dados curados.",
+      "modules": [
+        "data_engineering",
+        "analytics"
+      ]
+    },
+    {
+      "id": "data_engineering",
+      "label": "Engenharia de Dados",
+      "project_type": "enterprise-data-engineering-system",
+      "solution_focus": "data-engineering",
+      "aliases": [
+        "engenharia de dados",
+        "data engineering",
+        "dados",
+        "dw",
+        "data warehouse",
+        "lakehouse",
+        "pipeline de dados"
+      ],
+      "capabilities": {
+        "ml": false,
+        "ai": false,
+        "rag": false,
+        "data_treatment": true,
+        "data_access": true,
+        "analytics": false,
+        "data_engineering": true,
+        "agents": false,
+        "chatbot": false
+      },
+      "modules": [
+        "data_engineering"
+      ],
+      "description": "Projeto focado em engenharia de dados: acesso somente leitura, QA de dados, Medalhao + Star Schema, lakehouse e carga incremental."
+    },
+    {
+      "id": "complete",
+      "label": "Completo (todos os modulos)",
+      "project_type": "enterprise-complete-solution-system",
+      "solution_focus": "complete",
+      "aliases": [
+        "completo",
+        "complete",
+        "todos",
+        "todos os universos",
+        "todos os modulos",
+        "projeto completo",
+        "full",
+        "jornada completa"
+      ],
+      "capabilities": {
+        "ml": true,
+        "ai": true,
+        "rag": true,
+        "data_treatment": true,
+        "data_access": true,
+        "analytics": true,
+        "data_engineering": true,
+        "agents": true,
+        "chatbot": true
+      },
+      "modules": [
+        "data_engineering",
+        "analytics",
+        "ml",
+        "ai",
+        "chatbot"
+      ],
+      "description": "Jornada completa: engenharia de dados, analise e visualizacao, ML, IA com RAG e agentes, e chatbot."
+    }
+  ],
+  "base": {
+    "description": "Every project, whatever the modules: read-only data access, data quality, data layers, recommendation, operations and QA.",
+    "capabilities": [
+      "data_treatment",
+      "data_access"
+    ],
+    "evals": [
+      "data_quality",
+      "data_layers",
+      "recommendation",
+      "operations"
+    ]
+  },
+  "modules": [
+    {
+      "id": "data_engineering",
+      "label": "Engenharia de Dados",
+      "order": 1,
+      "preset": "data_engineering",
+      "capabilities": [
+        "data_engineering"
+      ],
+      "evals": [
+        "data_engineering",
+        "lakehouse",
+        "incremental"
+      ],
+      "smoke": [
+        "data_engineering"
+      ],
+      "description": "Medalhao + Star Schema, Snowflake, SCD 2, Data Marts, Data Vault 2.0, lakehouse local e carga incremental com CDC por consulta."
+    },
+    {
+      "id": "analytics",
+      "label": "Analise e Visualizacao",
+      "order": 2,
+      "preset": "analytics",
+      "capabilities": [
+        "analytics"
+      ],
+      "evals": [
+        "analytics"
+      ],
+      "smoke": [
+        "analytics"
+      ],
+      "description": "KPIs reconciliados com SQL, dashboard HTML local e kit Power BI."
+    },
+    {
+      "id": "ml",
+      "label": "ML",
+      "order": 3,
+      "preset": "ml",
+      "capabilities": [
+        "ml"
+      ],
+      "evals": [
+        "ml",
+        "ml_qa"
+      ],
+      "smoke": [
+        "ml"
+      ],
+      "description": "Features, treino, baseline, model card e drift."
+    },
+    {
+      "id": "ai",
+      "label": "IA (RAG e agentes)",
+      "order": 4,
+      "preset": "ia",
+      "capabilities": [
+        "ai",
+        "rag",
+        "agents"
+      ],
+      "evals": [
+        "rag",
+        "retrieval",
+        "graph",
+        "agent",
+        "fine_tuning"
+      ],
+      "smoke": [
+        "agent"
+      ],
+      "description": "LLMs pelo gateway, RAG, grafo de conhecimento, agentes governados e MCP."
+    },
+    {
+      "id": "chatbot",
+      "label": "Chatbot",
+      "order": 5,
+      "preset": "chatbolt",
+      "capabilities": [
+        "ai",
+        "rag",
+        "chatbot"
+      ],
+      "evals": [
+        "rag",
+        "retrieval",
+        "graph",
+        "agent",
+        "fine_tuning"
+      ],
+      "smoke": [
+        "agent"
+      ],
+      "description": "Assistente conversacional com RAG, memoria de sessao, handoff e guardrails."
     }
   ]
 }
