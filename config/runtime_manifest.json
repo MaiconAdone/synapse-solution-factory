@@ -117,6 +117,10 @@
     "gates": "scripts/synapse_lib/data_engineering/gates.py",
     "modeling": "scripts/synapse_lib/data_engineering/modeling.py",
     "vault": "scripts/synapse_lib/data_engineering/vault.py",
+    "lake": "scripts/synapse_lib/data_engineering/lake.py",
+    "doctor": "python scripts/synapse_de.py doctor --target <id>",
+    "lake_requirements": "requirements-lake.txt",
+    "lake_eval_command": "python scripts/run_evals.py lakehouse",
     "cli": "scripts/synapse_de.py",
     "eval_command": "python scripts/run_evals.py data_engineering"
   },

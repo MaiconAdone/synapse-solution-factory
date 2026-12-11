@@ -553,12 +553,16 @@ python .\scripts\synapse_ops.py run
 python .\scripts\synapse_ops.py schedule
 ```
 
-**Engenharia de Dados Agentica** (`config/data_engineering_policy.json`, Fases 8a e 8b): a partir
+**Engenharia de Dados Agentica** (`config/data_engineering_policy.json`, Fases 8a a 8c): a partir
 do QA de dados, agentes recomendam a arquitetura, desenham Medalhao (Bronze, Silver, Gold) com
 Star Schema, constroem em dev no destino aprovado (PostgreSQL, SQL Server ou MySQL) e validam em
 12 portoes deterministicos (conciliacao, quarentena, idempotencia, replay). Na 8b: hierarquias
 Snowflake detectadas na Silver de dev, SCD tipo 2 so por insercao, Data Marts como views sobre a
 Gold e Data Vault 2.0 (hubs, links e satelites com chaves SHA-256), tudo confirmado no chat.
+Na 8c: Data Lake, Delta Lake e Lakehouse locais (Delta + DuckDB, sem Spark), com pastas de
+CSV/Excel/JSON como fonte, time travel, compactacao e vacuum com aprovacao. Antes de construir
+no cliente, `python .\scripts\synapse_de.py doctor --target <id>` mostra o que instalar
+(lake: `pip install -r requirements-lake.txt`).
 Staging com aprovacao, producao com aprovador nomeado, parada global e fontes sempre somente leitura.
 
 ```powershell

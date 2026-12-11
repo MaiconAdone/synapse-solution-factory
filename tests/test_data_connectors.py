@@ -93,7 +93,7 @@ def test_postgres_casts_are_not_parameters():
 def test_template_sources_are_valid_and_credentials_cannot_be_inline():
     template = json.loads((ROOT / "templates/data_access/data_sources.example.json").read_text(encoding="utf-8-sig"))
     assert validate_sources(template, POLICY) == []
-    assert {source["engine"] for source in template["sources"]} == {"sqlserver", "postgresql", "oracle", "mysql", "firebird"}
+    assert {source["engine"] for source in template["sources"]} == {"sqlserver", "postgresql", "oracle", "mysql", "firebird", "files"}
     leaked = {"sources": [{"id": "x", "engine": "mysql", "password": "123", "allowed_tables": ["a"]}]}
     assert any("environment variables" in problem for problem in validate_sources(leaked, POLICY))
     bad_query = {"sources": [{"id": "y", "engine": "postgresql", "allowed_tables": ["a"], "named_queries": {"q": "DELETE FROM a"}}]}
@@ -304,7 +304,7 @@ def test_agent_tools_are_registered_read_only_and_dry_run_never_connects():
 
 def test_cli_engines_and_validate():
     engines = subprocess.run([sys.executable, "scripts/synapse_data.py", "engines"], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
-    assert engines.returncode == 0 and set(json.loads(engines.stdout)) == {"sqlserver", "postgresql", "oracle", "mysql", "firebird", "sqlite"}
+    assert engines.returncode == 0 and set(json.loads(engines.stdout)) == {"sqlserver", "postgresql", "oracle", "mysql", "firebird", "files", "sqlite"}
     validate = subprocess.run([sys.executable, "scripts/synapse_data.py", "validate"], cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
     if (ROOT / "config/data_sources.json").exists():  # local sources (kept out of Git) must be valid
         assert validate.returncode == 0 and json.loads(validate.stdout)["ok"] is True

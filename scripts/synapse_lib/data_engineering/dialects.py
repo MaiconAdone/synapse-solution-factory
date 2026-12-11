@@ -1,4 +1,5 @@
-"""SQL dialects of the writable targets: PostgreSQL, SQL Server, MySQL and SQLite (tests and evals).
+"""SQL dialects of the writable targets: PostgreSQL, SQL Server, MySQL, the lakehouse (DuckDB over
+Delta tables) and SQLite (tests and evals).
 
 Every dialect quotes identifiers with double quotes (SQL Server with QUOTED_IDENTIFIER ON, the
 ODBC default; MySQL with ANSI_QUOTES set on the session), so the DDL guard reads the same
@@ -141,6 +142,31 @@ class MySqlDialect(PostgresDialect):
         return f"CAST(DATE_FORMAT({expression}, '%Y%m%d') AS SIGNED)"
 
 
+class LakehouseDialect(PostgresDialect):
+    """DuckDB reads the Delta tables of the lake; writes go to Delta through the lake target."""
+
+    name = "lakehouse"
+    param = "?"
+    types = {"text": "VARCHAR", "numeric": "DECIMAL(38,10)", "integer": "BIGINT", "timestamp": "TIMESTAMP", "date": "DATE", "key": "VARCHAR"}
+
+    def text(self, expression: str) -> str:
+        return f"CAST({expression} AS VARCHAR)"
+
+    def idiv(self, left: str, right: str) -> str:
+        return f"{left} // {right}"
+
+    def date_key(self, expression: str) -> str:
+        return f"CAST(strftime({expression}, '%Y%m%d') AS INTEGER)"
+
+    def adapt(self, kind: str, value: Any) -> Any:
+        if value is None:
+            return None
+        if kind == "numeric":
+            return Decimal(str(value)).quantize(Decimal("1e-10"))  # Delta column is decimal(38,10)
+        return super().adapt(kind, value)
+
+
 DIALECTS: dict[str, type[PostgresDialect]] = {
     "postgresql": PostgresDialect, "sqlite": SqliteDialect, "sqlserver": SqlServerDialect, "mysql": MySqlDialect,
+    "lakehouse": LakehouseDialect,
 }

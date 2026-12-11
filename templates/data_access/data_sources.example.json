@@ -12,8 +12,13 @@
       "trust_server_certificate": false,
       "user_env": "ERP_DB_USER",
       "password_env": "ERP_DB_PASSWORD",
-      "allowed_tables": ["dbo.vendas", "dbo.clientes"],
-      "sensitive_columns": ["nome_cliente"],
+      "allowed_tables": [
+        "dbo.vendas",
+        "dbo.clientes"
+      ],
+      "sensitive_columns": [
+        "nome_cliente"
+      ],
       "optional_columns": [],
       "historical_tables": [],
       "pii_scan_exclude": [],
@@ -29,7 +34,9 @@
       "database": "<banco>",
       "user_env": "DW_DB_USER",
       "password_env": "DW_DB_PASSWORD",
-      "allowed_tables": ["analytics.*"]
+      "allowed_tables": [
+        "analytics.*"
+      ]
     },
     {
       "id": "crm_oracle",
@@ -39,7 +46,9 @@
       "service_name": "<servico>",
       "user_env": "CRM_DB_USER",
       "password_env": "CRM_DB_PASSWORD",
-      "allowed_tables": ["CRM.CONTRATOS"]
+      "allowed_tables": [
+        "CRM.CONTRATOS"
+      ]
     },
     {
       "id": "site_mysql",
@@ -49,7 +58,9 @@
       "database": "<banco>",
       "user_env": "SITE_DB_USER",
       "password_env": "SITE_DB_PASSWORD",
-      "allowed_tables": ["loja.pedidos"]
+      "allowed_tables": [
+        "loja.pedidos"
+      ]
     },
     {
       "id": "legado_firebird",
@@ -60,7 +71,23 @@
       "charset": "UTF8",
       "user_env": "LEGADO_DB_USER",
       "password_env": "LEGADO_DB_PASSWORD",
-      "allowed_tables": ["CLIENTES"]
+      "allowed_tables": [
+        "CLIENTES"
+      ]
+    },
+    {
+      "id": "planilhas_vendas",
+      "engine": "files",
+      "path": "D:/BancosLocais/arquivos/vendas",
+      "note": "pasta de CSV, Excel (.xlsx), JSON ou Parquet, so leitura; cada arquivo vira uma tabela (cada aba do Excel quando houver mais de uma). Instale antes: pip install -r requirements-lake.txt",
+      "allowed_tables": [
+        "vendas",
+        "clientes"
+      ],
+      "sensitive_columns": [
+        "nome_cliente",
+        "=email"
+      ]
     }
   ]
 }

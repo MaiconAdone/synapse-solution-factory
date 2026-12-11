@@ -100,6 +100,12 @@ class Builder:
             self.target.commit()
             record["gold_signature"] = self.gold_signature()
             record["status"] = "built"
+            publish = getattr(self.target, "publish_catalog", None)  # lakehouse: SQL entry point for people and BI
+            if publish is not None:
+                try:
+                    record["catalog"] = publish()
+                except Exception as error:  # noqa: BLE001 - the data is built; the catalog is reported
+                    record["catalog"] = {"published": False, "reason": f"{type(error).__name__}: {error}"[:300]}
         except BuildStopped as stop:
             self.target.rollback()
             record["status"], record["stopped_reason"] = "stopped", str(stop)

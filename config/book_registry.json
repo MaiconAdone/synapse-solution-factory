@@ -877,6 +877,18 @@
         "scripts/synapse_lib/data_engineering/vault.py",
         "scripts/synapse_lib/data_engineering/dialects.py"
       ]
+    },
+    {
+      "id": "local-lakehouse-delta-duckdb",
+      "decision": "Phase 8c builds the lake and the lakehouse locally without Spark or Java: every layer is a Delta table (delta-rs) in a folder outside the repository, DuckDB runs the same guarded SQL over pyarrow datasets, bronze is the raw zone partitioned by load date, a path guard confines writes, vacuum needs an approver and 30 days of retention, file folders (CSV, Excel, JSON, Parquet) are read-only sources, and a doctor command gives the install references of each target before building at a client",
+      "basis": "Synapse engineering decision (lakehouse and Delta Lake practice implemented with open-source local libraries; decisions confirmed by the user in chat)",
+      "applied_in": [
+        "config/data_engineering_policy.json",
+        "scripts/synapse_lib/data_engineering/lake.py",
+        "scripts/synapse_lib/data_engineering/doctor.py",
+        "scripts/synapse_lib/connectors/engines.py",
+        "requirements-lake.txt"
+      ]
     }
   ]
 }

@@ -61,6 +61,10 @@ Require-Path "scripts\synapse_lib\data_engineering\dialects.py"
 Require-Path "scripts\synapse_lib\data_engineering\gold.py"
 Require-Path "scripts\synapse_lib\data_engineering\vault.py"
 Require-Path "scripts\synapse_lib\data_engineering\modeling.py"
+Require-Path "scripts\synapse_lib\data_engineering\lake.py"
+Require-Path "scripts\synapse_lib\data_engineering\doctor.py"
+Require-Path "requirements-lake.txt"
+Require-Path "evals\lakehouse_cases.jsonl"
 Require-Path "scripts\synapse_de.py"
 Require-Path "templates\data_engineering\data_targets.example.json"
 Require-Path "templates\data_engineering\data_model.example.json"
@@ -264,6 +268,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py data_engineering | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de engenharia de dados agentica (evals/data_engineering_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py lakehouse | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate do lakehouse (evals/lakehouse_cases.jsonl) nao passou")
 }
 
 python scripts\run_evals.py operations | Out-Null

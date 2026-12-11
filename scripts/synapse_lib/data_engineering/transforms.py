@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -38,6 +38,11 @@ def _number(value: Any) -> Decimal | None:
         return None
 
 
+def _naive_utc(value: datetime) -> datetime:
+    """One representation for every source: UTC without tzinfo (a typed date and the same date as text are equal)."""
+    return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+
 def apply(column: dict[str, Any], value: Any) -> Any:
     names = [t["name"] for t in column.get("transforms", [])]
     if value is None:
@@ -57,13 +62,13 @@ def apply(column: dict[str, Any], value: Any) -> Any:
         return number
     if kind == "timestamp":
         if isinstance(value, datetime):
-            return value
+            return _naive_utc(value)
         if isinstance(value, date):
             return datetime(value.year, value.month, value.day)
         parsed = _parse_date(value)
         if parsed is None:
             raise TransformFailed("parse_date", column["name"])
-        return parsed
+        return _naive_utc(parsed)
     return value if isinstance(value, str) else str(value)
 
 

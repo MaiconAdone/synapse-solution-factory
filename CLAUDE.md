@@ -336,7 +336,7 @@ Antes de chamar LLM:
   checados. `schedule` so mostra o comando do agendador; quem cria a tarefa e o
   usuario. Gates: `python scripts/run_evals.py recommendation|operations`.
 
-## Engenharia de Dados Agentica (Fases 8a e 8b)
+## Engenharia de Dados Agentica (Fases 8a a 8c)
 
 - `config/data_engineering_policy.json` e `docs/specifications/agentic_data_engineering.md`:
   depois do QA de dados, `python scripts/synapse_de.py advise --source <id>` recomenda
@@ -351,6 +351,12 @@ Antes de chamar LLM:
   dev, `suggest` detecta hierarquias (Snowflake) na Silver; `refine` aplica o que o usuario
   confirmou no chat (`--snowflake`, `--attribute`, `--scd2`, `--mart`, `--vault on|off`) e volta o
   modelo para rascunho. SCD 2 e Data Vault 2.0 so inserem (chaves SHA-256); marts sao views.
+- Fase 8c: destino `lakehouse` (Delta Lake + DuckDB numa pasta fora do repositorio; Bronze
+  particionada por `_load_date`), fontes `files` (CSV/Excel/JSON/Parquet, so leitura) e
+  `lake optimize|history|vacuum` (vacuum com `--approver` e 30 dias). Antes de construir no
+  cliente rode `python scripts/synapse_de.py doctor --target <id>`: ele lista as bibliotecas e
+  pecas de sistema do destino (lake: `pip install -r requirements-lake.txt`). Gate:
+  `python scripts/run_evals.py lakehouse`.
 
 ## Analise e Visualizacao (universo `analytics`)
 

@@ -141,8 +141,9 @@ def test_targets_reject_inline_credentials_and_unbuildable_engines(tmp_path):
 def test_analyzer_records_data_architecture():
     analysis = BusinessSolutionAnalyzer(ROOT).analyze(project_goal="dw de vendas", business_problem="consolidar dados", requested_universe="Analise e Visualizacao")
     section = analysis["data_architecture"]
-    assert section["active"] and section["phase"] == "8b" \
-        and {"medallion", "star_schema", "snowflake_schema", "data_marts", "data_vault_2"} <= set(section["patterns_now"]) and "lakehouse" not in section["patterns_now"]
+    assert section["active"] and section["phase"] == "8c" \
+        and {"medallion", "star_schema", "snowflake_schema", "data_marts", "data_vault_2", "data_lake", "delta_lake", "lakehouse"} <= set(section["patterns_now"]) \
+        and "cdc_by_query" not in section["patterns_now"] and "doctor" in section["before_building"]
 
 
 @pytest.mark.parametrize("args", [["schedule"], ["morning"], ["plan", "--project", "nao_existe"]])
@@ -167,7 +168,7 @@ def _star_model():
             "marts": [], "vault": {"enabled": False, "hubs": [], "links": [], "satellites": []}}
 
 
-@pytest.mark.parametrize("engine", ["postgresql", "sqlserver", "mysql", "sqlite"])
+@pytest.mark.parametrize("engine", ["postgresql", "sqlserver", "mysql", "lakehouse", "sqlite"])
 def test_plan_for_every_build_engine_is_guarded(engine):
     from scripts.synapse_lib.data_engineering import plan
     from scripts.synapse_lib.data_engineering.modeling import propose_vault, refine
@@ -180,7 +181,7 @@ def test_plan_for_every_build_engine_is_guarded(engine):
     sql = " ".join(item["sql"] for item in result["statements"])
     assert "CREATE VIEW" in sql and "hub_id" in sql and set(result["layers"]) >= {"vault", "mart"}
     expected = {"sqlserver": ("NVARCHAR(MAX)", "CONVERT(CHAR(8)"), "mysql": ("DIV", "DATE_FORMAT("), "postgresql": ("to_char(", "IF NOT EXISTS"),
-                "sqlite": ("strftime(", "IF NOT EXISTS")}[engine]
+                "sqlite": ("strftime(", "IF NOT EXISTS"), "lakehouse": ("k // 100", "AS VARCHAR")}[engine]
     assert all(token in sql for token in expected)
     if engine == "sqlserver":
         assert "IF NOT EXISTS" not in sql and "LIMIT" not in sql

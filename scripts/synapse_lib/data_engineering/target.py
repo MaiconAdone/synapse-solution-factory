@@ -73,6 +73,13 @@ def load_target(root: Path, target_id: str, policy: dict[str, Any]) -> dict[str,
         raise TargetError(f"target engine {spec.get('engine')} cannot be built in phase {policy['phase']}; allowed: {policy['build_engines']}")
     if any(key in spec for key in ("password", "user")):
         raise TargetError("credentials go only as environment variable names (user_env/password_env)")
+    if spec.get("engine") == "lakehouse":
+        if not spec.get("path"):
+            raise TargetError(f"target {target_id}: lakehouse needs 'path' (the lake folder)")
+        lake = Path(spec["path"])
+        lake = (lake if lake.is_absolute() else root / lake).resolve()
+        if lake == root.resolve() or root.resolve() in lake.parents:
+            raise TargetError("the lake folder must be outside the repository: client data never goes to Git")
     return spec
 
 
@@ -168,7 +175,7 @@ class Target:
         self.commit()
 
     def qualified_owned(self) -> set[str]:
-        rows = self.query(f"SELECT qualified FROM {self.q('meta', 'de_objects')} WHERE env = {self.dialect.param}", [self.env])
+        rows = self.query(f'SELECT "qualified" FROM {self.q("meta", "de_objects")} WHERE "env" = {self.dialect.param}', [self.env])
         return {row[0] for row in rows}
 
     def create_table(self, layer: str, table: str, columns: list[tuple[str, str]], replace: bool) -> None:
@@ -207,7 +214,7 @@ class Target:
 
     # --- halt ----------------------------------------------------------------------------------
     def halted(self) -> dict[str, Any] | None:
-        rows = self.query(f"SELECT active, by_whom, reason, at FROM {self.q('meta', 'de_halt')} ORDER BY at DESC")
+        rows = self.query(f'SELECT "active", "by_whom", "reason", "at" FROM {self.q("meta", "de_halt")} ORDER BY "at" DESC')
         if rows and rows[0][0]:
             return {"by": rows[0][1], "reason": rows[0][2], "at": rows[0][3]}
         return None

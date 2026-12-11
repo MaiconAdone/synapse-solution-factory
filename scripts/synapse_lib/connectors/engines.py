@@ -144,6 +144,61 @@ def _connect_sqlite(source: dict[str, Any], environ: dict[str, str], root: Path,
     return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=timeout)
 
 
+FILE_READERS = {".csv": "read_csv_auto", ".txt": "read_csv_auto", ".json": "read_json_auto", ".jsonl": "read_json_auto", ".parquet": "read_parquet"}
+
+
+class _FilesConnection:
+    """DuckDB in memory over a folder of files: one view per CSV/JSON/Parquet file, one table per Excel sheet.
+
+    The files are only read; the connection exposes cursor/rollback/close like the database drivers.
+    """
+
+    def __init__(self, duckdb: Any, folder: Path) -> None:
+        self.db = duckdb.connect()
+        names: set[str] = set()
+
+        def unique(stem: str) -> str:
+            base = "".join(ch if ch.isalnum() else "_" for ch in stem.lower()).strip("_") or "arquivo"
+            name, i = base, 2
+            while name in names:
+                name, i = f"{base}_{i}", i + 1
+            names.add(name)
+            return name
+
+        for path in sorted(folder.iterdir()):
+            suffix = path.suffix.lower()
+            literal = path.as_posix().replace("'", "''")
+            if suffix in FILE_READERS:
+                self.db.execute(f"CREATE VIEW \"{unique(path.stem)}\" AS SELECT * FROM {FILE_READERS[suffix]}('{literal}')")
+            elif suffix in {".xlsx", ".xlsm"}:
+                import pandas  # noqa: PLC0415 - openpyxl reads the workbook
+
+                sheets = pandas.read_excel(path, sheet_name=None, dtype=object)
+                for sheet, frame in sheets.items():
+                    name = unique(path.stem if len(sheets) == 1 else f"{path.stem}_{sheet}")
+                    self.db.register("_sheet", frame)
+                    self.db.execute(f'CREATE TABLE "{name}" AS SELECT * FROM _sheet')
+                    self.db.unregister("_sheet")
+
+    def cursor(self) -> Any:
+        return self.db.cursor()
+
+    def rollback(self) -> None:
+        return None  # nothing is ever written
+
+    def close(self) -> None:
+        self.db.close()
+
+
+def _connect_files(source: dict[str, Any], environ: dict[str, str], root: Path, timeout: int) -> Any:
+    duckdb = _import("duckdb", "duckdb (pip install -r requirements-lake.txt)")
+    folder = Path(source["path"])
+    folder = (folder if folder.is_absolute() else root / folder).resolve()
+    if not folder.is_dir():
+        raise ConnectorError(f"files source folder not found: {source['path']}")
+    return _FilesConnection(duckdb, folder)
+
+
 INFO_SCHEMA_COLUMNS = (
     "SELECT column_name, data_type, is_nullable FROM information_schema.columns "
     "WHERE table_schema = :schema AND table_name = :table ORDER BY ordinal_position"
@@ -199,6 +254,14 @@ ENGINES: dict[str, Engine] = {
         has_schemas=False,
         random_order="RAND()",
         sampled_select=lambda table, pct: f"SELECT * FROM {table} WHERE RAND() < {pct / 100:.6f}",
+    ),
+    "files": Engine(
+        "files", "qmark", lambda name: f'"{name}"', _connect_files, (), (),
+        lambda table, n: f"SELECT * FROM {table} LIMIT {int(n)}",
+        "SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema = 'main'",
+        INFO_SCHEMA_COLUMNS,
+        has_schemas=False,
+        sampled_select=lambda table, pct: f"SELECT * FROM {table} USING SAMPLE {pct:.4f} PERCENT (bernoulli)",
     ),
     "sqlite": Engine(
         "sqlite", "qmark", lambda name: f'"{name}"', _connect_sqlite, (), (),

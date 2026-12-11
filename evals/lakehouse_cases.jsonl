@@ -1,0 +1,11 @@
+{"id": "lk-001", "check": "files_source_profiled_and_lake_advised", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-002", "check": "lake_dev_build_passes_12_gates", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-003", "check": "bronze_is_parquet_partitioned_by_load_date", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-004", "check": "rerun_is_idempotent_on_delta", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-005", "check": "lakehouse_8b_structures_and_catalog", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-006", "check": "time_travel_and_write_log", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-007", "check": "optimize_compacts_bronze_files", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-008", "check": "vacuum_needs_approver_and_30_days", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-009", "check": "path_guard_blocks_outside_and_unsafe_removal", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-010", "check": "staging_promotion_on_lake", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-011", "check": "doctor_gives_install_references", "tags": ["data_engineering", "phase_8c", "lakehouse"]}

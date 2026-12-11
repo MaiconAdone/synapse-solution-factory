@@ -1,0 +1,5 @@
+# Lakehouse (Fase 8c) e fontes de arquivo: instale so nos projetos que usam o lake.
+# pip install -r requirements-lake.txt   |   referencias completas: python scripts/synapse_de.py doctor
+duckdb==2.0.1
+pyarrow==26.0.1
+deltalake==1.7.0

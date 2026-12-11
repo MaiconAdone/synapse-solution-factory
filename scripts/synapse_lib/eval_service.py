@@ -275,6 +275,26 @@ class EvalService:
         ]
         return self._response("data_engineering", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
 
+    def run_lakehouse_eval(self, cases_path: str = "evals/lakehouse_cases.jsonl") -> dict[str, Any]:
+        """Folder of files -> QA -> lakehouse on Delta -> 12 gates, catalog, time travel, optimize, vacuum rules, path guard, staging.
+
+        Skipped (passed, marked) only when the lake is not in use: requirements-lake.txt not installed and no lakehouse target.
+        """
+        from scripts.synapse_lib.data_engineering.lake_evaluation import dependencies_ready, run_lake_scenario, skipped_result  # noqa: PLC0415
+
+        cases = self._load_jsonl(cases_path)
+        if not dependencies_ready():
+            skip = skipped_result(self.root)
+            results = [EvalCaseResult(id=str(case["id"]), passed=skip["skipped"], checks={case["check"]: skip["skipped"]}) for case in cases]
+            response = self._response("lakehouse", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
+            return {**response, "skipped": skip["skipped"], "reason": skip["reason"]}
+        outcome = run_lake_scenario(self.root)
+        results = [
+            EvalCaseResult(id=str(case["id"]), passed=bool(outcome.get(case["check"])), checks={case["check"]: bool(outcome.get(case["check"]))})
+            for case in cases
+        ]
+        return self._response("lakehouse", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
+
     def run_operations_eval(self, cases_path: str = "evals/operations_cases.jsonl") -> dict[str, Any]:
         """Monitor over a changing synthetic source: alerts, improvement-loop cases, value-free history, printed schedule."""
         cases = self._load_jsonl(cases_path)

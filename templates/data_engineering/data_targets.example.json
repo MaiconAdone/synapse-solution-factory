@@ -31,6 +31,12 @@
       "note": "MySQL 8+: cada esquema do projeto vira um banco ({projeto}_{ambiente}_{camada}); o login precisa de CREATE e escrita so nesses bancos",
       "user_env": "SYN_DW_MYSQL_USER",
       "password_env": "SYN_DW_MYSQL_PASSWORD"
+    },
+    {
+      "id": "lake_local",
+      "engine": "lakehouse",
+      "path": "D:/BancosLocais/lake",
+      "note": "Delta Lake + DuckDB numa pasta FORA do repositorio (dados de cliente nunca vao ao Git). Sem credenciais. Instale antes: pip install -r requirements-lake.txt; confira com python scripts/synapse_de.py doctor --target lake_local"
     }
   ]
 }

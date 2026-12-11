@@ -35,7 +35,7 @@ def _norm(value: Any) -> str:
 
 
 def runs(target: Target) -> list[dict[str, Any]]:
-    rows = target.query(f"SELECT record FROM {target.q('meta', 'de_runs')} WHERE env = {target.dialect.param} ORDER BY at", [target.env])
+    rows = target.query(f'SELECT "record" FROM {target.q("meta", "de_runs")} WHERE "env" = {target.dialect.param} ORDER BY "at"', [target.env])
     return [json.loads(row[0]) for row in rows]
 
 
@@ -229,6 +229,7 @@ class GateRunner:
     def replay(self, record: dict[str, Any]) -> tuple[bool, str]:
         p = self.target.dialect.param
         checked = mismatched = 0
+        first_bad = ""
         for table in self.model["tables"]:
             columns = table["columns"]
             live = live_columns(table, self.confirmed)
@@ -254,7 +255,10 @@ class GateRunner:
                 stored = self.target.query(f'SELECT {silver_names} FROM {self.target.q("silver", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]])
                 if not stored or [_norm(v) for v in stored[0]] != expected:
                     mismatched += 1
-        return mismatched == 0, f"{checked} bronze rows replayed, {mismatched} mismatch(es)"
+                    if stored and not first_bad:
+                        replay_names = live_names + extra
+                        first_bad = next((replay_names[i] for i, (a, b) in enumerate(zip([_norm(v) for v in stored[0]], expected)) if a != b), "")
+        return mismatched == 0, f"{checked} bronze rows replayed, {mismatched} mismatch(es)" + (f"; first column: {first_bad}" if first_bad else "")
 
     def limits_and_justification(self, record: dict[str, Any]) -> tuple[bool, str]:
         limits = self.policy["limits"]

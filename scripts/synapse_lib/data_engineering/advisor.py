@@ -51,8 +51,11 @@ def advise(report: dict[str, Any], source: dict[str, Any], policy: dict[str, Any
         candidates.append(rec("data_vault_2", f"{p['tables_with_rows']} tables and no declared relationships: hubs/links keep history and lineage"))
     if p["tables_with_rows"] >= limits["marts_min_tables"]:
         candidates.append(rec("data_marts", f"{p['tables_with_rows']} tables: business areas get their own marts over gold"))
-    if p["long_text_columns"]:
-        candidates.append(rec("lakehouse", f"{p['long_text_columns']} long free-text column(s): files plus SQL in one lakehouse"))
+    if source.get("engine") == "files":
+        candidates.append(rec("data_lake", "the source is a folder of files: keep them as the raw zone (Parquet by load date) before modeling"))
+        candidates.append(rec("delta_lake", "Delta tables add versions (time travel), atomic writes and compaction to the lake files"))
+    if p["long_text_columns"] or source.get("engine") == "files":
+        candidates.append(rec("lakehouse", f"{p['long_text_columns']} long free-text column(s) or file sources: files plus SQL in one lakehouse"))
     if p["largest_table_rows"] >= limits["large_table_rows"] or needs_low_latency:
         reason = "low latency requested" if needs_low_latency else f"largest table has {p['largest_table_rows']:,} rows"
         candidates.append(rec("incremental_watermark", f"{reason}: load only what changed"))
@@ -82,7 +85,9 @@ def advise(report: dict[str, Any], source: dict[str, Any], policy: dict[str, Any
         "profile": p,
         "recommended": recommended,
         "candidates": candidates,
-        "platform": {"recommended": platform, "evidence": why, "build_available": platforms[platform]["build"], "alternatives": alternatives},
+        "platform": {"recommended": platform, "target_engine": platforms[platform].get("engine", platform), "evidence": why,
+                     "build_available": platforms[platform]["build"], "alternatives": alternatives,
+                     "before_building": "python scripts/synapse_de.py doctor --target <id> (install references of the chosen target)"},
         "pii": "masked at extraction; free-text PII stays masked in bronze and silver" if p["pii_in_free_text"] else "no free-text PII found",
         "pending_user_decisions": ["confirm_pattern", "confirm_platform", "confirm_grain_and_dimensions", "confirm_pruning", "load_window"],
         "rule": "advisory: confirm pattern and platform in chat before designing",

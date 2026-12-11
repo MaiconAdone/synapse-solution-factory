@@ -1,4 +1,4 @@
-"""Agentic data engineering (config/data_engineering_policy.json), phase 8b.
+"""Agentic data engineering (config/data_engineering_policy.json), phase 8c.
 
     python scripts/synapse_de.py advise   --source <id> [--low-latency] [--explain]
     python scripts/synapse_de.py design   --project <p> --source <id> --target <t> [--table <t> ...]
@@ -12,12 +12,16 @@
     python scripts/synapse_de.py promote  --project <p> --to staging|prod --approver "<nome>"
     python scripts/synapse_de.py status   [--last 10] | rejections [--last 20] | morning | schedule
     python scripts/synapse_de.py halt     --by "<quem>" --reason "..."  |  resume --approver "<nome>"
+    python scripts/synapse_de.py doctor   [--target <t>]                        # o que instalar antes de construir
+    python scripts/synapse_de.py lake     optimize|history|vacuum --project <p> [--env dev] [--layer gold --table fact_x]
+                                          [--retention-days 30 --approver "<nome>" --execute]   # vacuum: dry-run por padrao
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,7 +70,9 @@ def _open_source(source_id: str) -> Any:
 
 
 def _target(policy: dict[str, Any], model: dict[str, Any], env: str) -> Target:
-    return Target(load_target(ROOT, model["target"], policy), ROOT, model["project"], env, policy)
+    from scripts.synapse_lib.data_engineering.lake import open_target  # noqa: PLC0415
+
+    return open_target(load_target(ROOT, model["target"], policy), ROOT, model["project"], env, policy, dict(os.environ))
 
 
 def _jsonl(relative: str, last: int) -> list[dict[str, Any]]:
@@ -76,7 +82,7 @@ def _jsonl(relative: str, last: int) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Synapse agentic data engineering (phase 8b).")
+    parser = argparse.ArgumentParser(description="Synapse agentic data engineering (phase 8c).")
     sub = parser.add_subparsers(dest="command", required=True)
     a = sub.add_parser("advise")
     a.add_argument("--source", required=True)
@@ -118,6 +124,17 @@ def main() -> int:
     h.add_argument("--reason", required=True)
     r = sub.add_parser("resume")
     r.add_argument("--approver", required=True)
+    dr = sub.add_parser("doctor")
+    dr.add_argument("--target")
+    lk = sub.add_parser("lake")
+    lk.add_argument("action", choices=("optimize", "history", "vacuum"))
+    lk.add_argument("--project", required=True)
+    lk.add_argument("--env", default="dev")
+    lk.add_argument("--layer", default="gold")
+    lk.add_argument("--table")
+    lk.add_argument("--retention-days", type=int, default=30)
+    lk.add_argument("--approver", default="")
+    lk.add_argument("--execute", action="store_true", help="vacuum for real (default: dry-run)")
     args = parser.parse_args()
 
     policy = load_policy(ROOT)
@@ -214,12 +231,39 @@ def main() -> int:
         if args.command == "schedule":
             _print(schedule_command(ROOT, policy))
             return 0
+        if args.command == "doctor":
+            from scripts.synapse_lib.data_engineering.doctor import doctor  # noqa: PLC0415
+
+            spec = load_target(ROOT, args.target, policy) if args.target else None
+            result = doctor(policy, spec, dict(os.environ))
+            _print(result)
+            return 0 if result["ok"] else 1
+        if args.command == "lake":
+            from scripts.synapse_lib.data_engineering.lake import LakeTarget  # noqa: PLC0415
+
+            model = load_model(ROOT, policy, args.project)
+            target = _target(policy, model, args.env)
+            if not isinstance(target, LakeTarget):
+                target.close()
+                raise TargetError(f"target {model['target']} is not a lakehouse")
+            try:
+                if args.action == "optimize":
+                    _print({"optimized": target.optimize()})
+                elif args.action == "history":
+                    if not args.table:
+                        raise TargetError("history needs --table")
+                    _print(target.history(args.layer, args.table))
+                else:
+                    _print({"dry_run": not args.execute, "vacuum": target.vacuum(args.retention_days, args.approver, cicd.get("approvers", {}).get("prod", []), dry_run=not args.execute)})
+            finally:
+                target.close()
+            return 0
         if args.command == "halt":
             _print(set_halt(ROOT, policy, True, args.by, args.reason, cicd))
             return 0
         _print(set_halt(ROOT, policy, False, args.approver, "resume", cicd))
         return 0
-    except (TargetError, PromotionRefused, ValueError) as error:
+    except (TargetError, PromotionRefused, ValueError, PermissionError) as error:
         _print({"ok": False, "error": str(error)})
         return 2
 

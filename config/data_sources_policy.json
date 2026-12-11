@@ -44,6 +44,12 @@
       "paramstyle": "qmark",
       "read_only": "every transaction uses a read-only TPB (access mode READ) set on the connection, a user with SELECT grants only, and rollback after every query; needs fbclient from the Firebird install"
     },
+    "files": {
+      "driver_module": "duckdb",
+      "pip": "-r requirements-lake.txt",
+      "paramstyle": "qmark",
+      "read_only": "folder of CSV, JSON, Parquet and Excel files read by DuckDB in memory (views over the files, Excel copied to memory); nothing is written to the folder"
+    },
     "sqlite": {
       "driver_module": "sqlite3",
       "pip": null,

@@ -24,9 +24,10 @@ Metricas de sucesso da 8a:
 - Eval sintetico ponta a ponta passando em 100% no CI.
 
 Fase 8b (entregue): Snowflake schema, SCD tipo 2, Data Marts e Data Vault 2.0, e destinos
-SQL Server e MySQL (secao 16). Proximas: Data Lake, Delta Lake e Lakehouse (8c); CDC por
-consulta e streaming em micro-lotes (8d); Oracle quando houver instancia local para validar.
-Nuvem fica fora.
+SQL Server e MySQL (secao 16). Fase 8c (entregue): Data Lake, Delta Lake e Lakehouse locais,
+fontes de arquivo e referencias de instalacao (secao 17). Proximas: CDC por consulta e
+streaming em micro-lotes (8d); Oracle quando houver instancia local para validar. Nuvem fica
+fora.
 
 ## 2. Principios (dos 7 videos de referencia)
 
@@ -206,7 +207,10 @@ python scripts/synapse_de.py build   --project <p>                            # 
 python scripts/synapse_de.py promote --project <p> --to staging|prod --approver "<nome>"
 python scripts/synapse_de.py status | rejections | morning | schedule
 python scripts/synapse_de.py halt --by "<quem>" --reason "..." | resume --approver "<nome>"
+python scripts/synapse_de.py doctor [--target <t>]                           # o que instalar antes de construir
+python scripts/synapse_de.py lake optimize|history|vacuum --project <p> --env <e> [...]
 python scripts/run_evals.py data_engineering
+python scripts/run_evals.py lakehouse
 ```
 
 ## 14. Integracao com o Synapse
@@ -255,3 +259,53 @@ Nenhum portao novo: os 12 portoes passaram a cobrir as novas estruturas (secao 1
   declaradas; nos demais casos ele vem desligado e `refine --vault on` liga.
 - Qualquer `refine` devolve o modelo a rascunho e muda o hash do modelo: confirme de novo no
   chat antes de promover.
+
+## 17. Fase 8c: Data Lake, Delta Lake e Lakehouse (local)
+
+Sem Spark nem Java: Delta Lake pela biblioteca `deltalake` (delta-rs), consultas pelo DuckDB
+e Arrow pelo `pyarrow` (`requirements-lake.txt`). Destino `engine: "lakehouse"` em
+`config/data_targets.json`, com `path` numa pasta FORA do repositorio (o `load_target` recusa
+pasta dentro do projeto) e sem credenciais.
+
+- Lakehouse: cada camada e um conjunto de tabelas Delta em
+  `<lake>/<projeto>/<ambiente>/<camada>/<tabela>`, e o meta em `<lake>/<projeto>/meta`.
+  Modelo, comandos, Snowflake, SCD 2, marts, vault e os 12 portoes sao os mesmos dos outros
+  destinos: o SQL continua passando pelo guard de DDL e o destino lakehouse o traduz (INSERT
+  ... SELECT roda no DuckDB e o resultado e anexado ao Delta; DELETE vira delete do Delta;
+  DROP TABLE vira remocao da pasta, so em dev).
+- Data Lake (zona bruta): a Bronze e particionada por `_load_date` (arquivos Parquet por data
+  de carga). Fontes de arquivo: `engine: "files"` em `config/data_sources.json` le uma pasta de
+  CSV, Excel, JSON e Parquet, somente leitura (cada arquivo vira uma tabela; cada aba do Excel
+  quando houver mais de uma), com o mesmo QA, mascaramento e auditoria dos bancos.
+- Delta Lake: toda escrita e uma versao (time travel; `lake history`). `lake optimize` compacta
+  arquivos em qualquer ambiente. `lake vacuum` apaga arquivos antigos de vez: roda em dry-run
+  por padrao, exige `--approver` (aprovador nomeado em prod) e retencao minima de 30 dias.
+- Guard de caminhos: so escreve em `<lake>/<projeto>/<ambiente>/<camada>` e no meta; remocao so
+  em dev e so de tabelas criadas pelo mecanismo. Cada escrita fica no meta `de_writes`.
+- Catalogo: ao fim de cada execucao, `<lake>/<projeto>/<ambiente>/catalog.duckdb` recebe uma
+  view `delta_scan` por tabela e as views dos marts: e a porta SQL para pessoas e ferramentas
+  de BI. Precisa da extensao `delta` do DuckDB, baixada uma vez no primeiro uso; sem internet,
+  copie o arquivo da extensao e rode `INSTALL delta FROM '<arquivo>'`. Sem ela, a construcao
+  funciona e o registro da execucao informa que o catalogo nao foi publicado.
+- Sem transacao entre tabelas: cada escrita Delta e atomica, mas uma execucao que falha deixa
+  o lote parcial, que os portoes rejeitam.
+- Transformacao de datas: toda data vira UTC sem fuso, venha tipada ou como texto (mesmo valor e
+  mesma chave hash do vault em qualquer fonte).
+
+### Referencias de instalacao (antes de construir no cliente)
+
+`python scripts/synapse_de.py doctor [--target <id>]` confere, para o destino escolhido, os
+modulos Python, as pecas de sistema e as variaveis de credencial (so os nomes), e mostra os
+comandos. Nada e instalado pelo doctor. Fonte: `config/data_engineering_policy.json` -> `install`.
+
+| Destino | Python | Sistema |
+|---|---|---|
+| postgresql | `pip install "psycopg[binary]"` | banco de destino e login de escrita criados pelo DBA |
+| sqlserver | `pip install pyodbc` | ODBC Driver 18 for SQL Server; login com CREATE so no banco de destino |
+| mysql | `pip install PyMySQL` | MySQL 8+; login com CREATE e escrita so nos bancos `<projeto>_<ambiente>_<camada>` |
+| lakehouse | `pip install -r requirements-lake.txt` | pasta do lake fora do repositorio; extensao `delta` do DuckDB para o catalogo |
+| files (fonte) | `pip install -r requirements-lake.txt` | leitura da pasta de origem |
+
+Gate: `python scripts/run_evals.py lakehouse` (11 verificacoes). Ele so e pulado, e marcado
+como pulado, quando o lake nao esta em uso (bibliotecas ausentes e nenhum destino lakehouse
+declarado); destino declarado sem as bibliotecas falha.

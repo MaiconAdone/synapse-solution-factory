@@ -2,7 +2,7 @@
   "schema": "synapse-data-engineering-policy.v1",
   "owner": "data-engineering",
   "purpose": "Agentic data engineering: advise, design, build, validate, promote and operate a client's data architecture semi-autonomously. Agents propose, deterministic gates validate, hard limits contain, dev runs before staging and a named person releases production. Company sources stay read-only; only the approved target is written.",
-  "phase": "8b",
+  "phase": "8c",
   "spec_path": "docs/specifications/agentic_data_engineering.md",
   "reference_implementation": {
     "advisor": "scripts/synapse_lib/data_engineering/advisor.py",
@@ -12,6 +12,8 @@
     "modeling": "scripts/synapse_lib/data_engineering/modeling.py",
     "gold": "scripts/synapse_lib/data_engineering/gold.py",
     "vault": "scripts/synapse_lib/data_engineering/vault.py",
+    "lake": "scripts/synapse_lib/data_engineering/lake.py",
+    "doctor": "scripts/synapse_lib/data_engineering/doctor.py",
     "guard": "scripts/synapse_lib/data_engineering/guard.py",
     "build": "scripts/synapse_lib/data_engineering/build.py",
     "gates": "scripts/synapse_lib/data_engineering/gates.py",
@@ -26,13 +28,13 @@
     "models_dir": "config/data_models",
     "model_template": "templates/data_engineering/data_model.example.json"
   },
-  "build_engines": ["postgresql", "sqlserver", "mysql", "sqlite"],
+  "build_engines": ["postgresql", "sqlserver", "mysql", "lakehouse", "sqlite"],
   "advisable_platforms": {
     "postgresql": {"phase": "8a", "build": true, "fits": "warehouse and marts up to hundreds of millions of rows on one server"},
     "sqlserver": {"phase": "8b", "build": true, "fits": "clients already licensed on SQL Server; columnstore for large facts"},
     "mysql": {"phase": "8b", "build": true, "fits": "clients already on MySQL 8+; small and medium marts"},
     "oracle": {"phase": "later", "build": false, "fits": "clients already licensed on Oracle (no local instance to validate yet)"},
-    "duckdb_parquet_delta": {"phase": "8c", "build": false, "fits": "lake and lakehouse, files, very large scans on one machine"}
+    "duckdb_parquet_delta": {"phase": "8c", "build": true, "engine": "lakehouse", "fits": "lake and lakehouse, files, very large scans on one machine"}
   },
   "patterns": {
     "medallion": {"phase": "8a"},
@@ -75,6 +77,28 @@
     "data_vault": {"where": "vault layer next to silver, insert-only, fed by silver of the run", "hash": "sha256", "normalize": "trim + upper, parts joined with ||", "null_key": "0000000000000000000000000000000000000000000000000000000000000000",
       "hubs": "identifier-like columns (id_name_hints), not sensitive; the one with most values is the table key", "links": "one per table with two or more hubs", "satellites": "one per table on its key hub; descriptive columns; new row only when the hashdiff changes"}
   },
+  "lakehouse": {
+    "engine": "lakehouse",
+    "layout": "<lake>/<project>/<env>/<layer>/<table> (Delta tables) and <lake>/<project>/meta; the lake folder stays outside the repository",
+    "sql_engine": "DuckDB in memory over the Delta tables (pyarrow datasets, no extension needed to build)",
+    "raw_zone": "bronze is partitioned by _load_date: Parquet files per load date",
+    "catalog": "<lake>/<project>/<env>/catalog.duckdb, published after every run: one delta_scan view per table plus the mart views (needs the duckdb delta extension)",
+    "time_travel": "every Delta commit is a version: synapse_de.py lake history shows them; DeltaTable(path, version=n) reads one",
+    "optimize": {"allowed_in": ["dev", "staging", "prod"], "rule": "compacts small files; data and history are kept"},
+    "vacuum": {"min_retention_days": 30, "default": "dry-run", "rule": "deletes files older than the retention for good (time travel beyond it is lost): only by command, with --approver, named approver in prod"},
+    "path_guard": "writes only inside <lake>/<project>/<env>/<layer> and <lake>/<project>/meta; removal only in dev and only on tables the engine created; every write is logged in meta de_writes",
+    "no_transactions": "each Delta write is atomic but a run is not: a failed run leaves its partial batch, which the gates reject"
+  },
+  "install": {
+    "rule": "before building at a client, run python scripts/synapse_de.py doctor [--target <id>]: it checks every library and system piece of the chosen target and prints the install commands; drivers are installed only where the engine is used",
+    "postgresql": {"modules": ["psycopg"], "pip": "pip install \"psycopg[binary]\"", "system": ["PostgreSQL server; the DBA creates the target database and the writer login (only that database)"]},
+    "sqlserver": {"modules": ["pyodbc"], "pip": "pip install pyodbc", "system": ["Microsoft ODBC Driver 18 for SQL Server (winget install --id Microsoft.msodbcsql.18)", "target database and a login with CREATE SCHEMA/TABLE/VIEW only there"]},
+    "mysql": {"modules": ["pymysql"], "pip": "pip install PyMySQL", "system": ["MySQL 8+ (window functions)", "writer login with CREATE and write only on the <project>_<env>_<layer> databases"]},
+    "lakehouse": {"modules": ["duckdb", "pyarrow", "deltalake"], "pip": "pip install -r requirements-lake.txt", "requirements_file": "requirements-lake.txt",
+      "system": ["lake folder outside the repository with room for the data (Delta keeps versions until vacuum)", "duckdb delta extension for the published catalog: downloaded once on first use; offline, copy delta.duckdb_extension and run INSTALL delta FROM '<file>' in duckdb"]},
+    "files": {"modules": ["duckdb", "openpyxl"], "pip": "pip install -r requirements-lake.txt", "system": ["read access to the source folder"]},
+    "sqlite": {"modules": ["sqlite3"], "pip": null, "system": ["none (tests and evals)"]}
+  },
   "environments": ["dev", "staging", "prod"],
   "core_layers": ["bronze", "silver", "gold", "quarantine"],
   "layers": ["bronze", "silver", "gold", "quarantine", "vault", "mart"],
@@ -97,9 +121,9 @@
     "rule": "writes only inside the project schemas of the run environment and the meta schema; DROP TABLE only in dev and only on objects the engine created; DROP VIEW in any environment, only on views the engine created (views hold no data)"
   },
   "autonomy": {
-    "agent_alone": ["read sources", "data QA", "advise", "design draft", "plan (dry-run)", "build dev", "validate"],
+    "agent_alone": ["read sources", "data QA", "advise", "design draft", "plan (dry-run)", "build dev", "validate", "doctor", "lake optimize", "lake history", "lake vacuum dry-run"],
     "user_confirms_in_chat": ["pattern and platform", "grain and dimensions", "pruning dead columns", "snowflake hierarchies and attributes", "SCD type 2 dimensions", "data marts", "data vault", "model status confirmed"],
-    "approval": ["promote to staging", "reprocess history", "resume after halt"],
+    "approval": ["promote to staging", "reprocess history", "resume after halt", "lake vacuum (named approver in prod)"],
     "named_approver": ["promote to prod"],
     "forbidden": ["write to company sources", "DROP outside dev or outside own objects", "disable gates or limits"]
   },
