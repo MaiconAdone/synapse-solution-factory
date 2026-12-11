@@ -138,14 +138,28 @@ class ReadOnlyConnector:
         """Ad-hoc SELECT for humans (CLI); agents use catalog tools and named queries only."""
         return self._execute(self.guard.check(sql, self.allowed), params or {}, "adhoc", max_rows=max_rows)
 
-    def iter_batches(self, table: str, batch_rows: int, max_rows: int) -> Iterator[tuple[list[str], list[list[Any]]]]:
-        """Governed streaming read of a whole allowlisted table (data engineering loads).
+    def iter_batches(self, table: str, batch_rows: int, max_rows: int, columns: list[str] | None = None,
+                     watermark: str | None = None, since: Any = None) -> Iterator[tuple[list[str], list[list[Any]]]]:
+        """Governed streaming read of an allowlisted table (data engineering loads).
 
         Same guarantees as every other read: allowlist, SQL guard, read-only session, masking
         and one audit record; rows arrive in batches so millions of rows never sit in memory.
+        Incremental loads (phase 8d): `columns` reads only those columns (key scans) and
+        `watermark` reads rows with a non-null watermark >= `since` (all of them when None),
+        ordered by it so a load can stop at the row limit and resume from the last value.
         """
         check_identifier(table, self.allowed)
-        sql = self.guard.check(f"SELECT * FROM {self.engine.quote_table(table)}", self.allowed)
+        for name in [*(columns or []), *([watermark] if watermark else [])]:
+            if not re.match(r"^[A-Za-z_][\w$#]*$", name):
+                raise QueryRejected(f"invalid column identifier: {name!r}")
+        select = ", ".join(self.engine.quote(name) for name in columns) if columns else "*"
+        statement = f"SELECT {select} FROM {self.engine.quote_table(table)}"
+        bound: Any = None
+        if watermark:
+            column = self.engine.quote(watermark)
+            condition = f"{column} IS NOT NULL" + (f" AND {column} >= :since" if since is not None else "")
+            statement, bound = bind_parameters(f"{statement} WHERE {condition} ORDER BY {column}", {"since": since} if since is not None else {}, self.engine.paramstyle)
+        sql = self.guard.check(statement, self.allowed)
         connection = self._open()
         started = time.monotonic()
         cursor = self.engine.stream_cursor(connection)
@@ -153,14 +167,17 @@ class ReadOnlyConnector:
         try:
             for statement in self.engine.per_query_setup:
                 cursor.execute(statement)
-            cursor.execute(sql)
-            columns = [str(item[0]) for item in (cursor.description or [])]
+            if bound:
+                cursor.execute(sql, bound)
+            else:
+                cursor.execute(sql)
+            names = [str(item[0]) for item in (cursor.description or [])]
             while total < max_rows:
                 fetched = cursor.fetchmany(min(batch_rows, max_rows - total))
                 if not fetched:
                     break
                 total += len(fetched)
-                yield columns, [self._mask(columns, list(row)) for row in fetched]
+                yield names, [self._mask(names, list(row)) for row in fetched]
         finally:
             cursor.close()
             connection.rollback()  # read-only: nothing is ever committed

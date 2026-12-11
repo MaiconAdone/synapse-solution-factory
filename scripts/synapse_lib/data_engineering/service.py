@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from scripts.synapse_lib.data_engineering import vault
-from scripts.synapse_lib.data_engineering.build import BRONZE_META, QUARANTINE, Builder, layers_in_use, silver_columns
+from scripts.synapse_lib.data_engineering.build import QUARANTINE, Builder, bronze_columns, layers_in_use, silver_columns
 from scripts.synapse_lib.data_engineering.gold import gold_objects, mart_views
 from scripts.synapse_lib.data_engineering.design import model_hash, validate_model
 from scripts.synapse_lib.data_engineering.gates import GateRunner, runs
@@ -45,7 +45,7 @@ def plan(policy: dict[str, Any], model: dict[str, Any], engine: str, env: str, e
 
     load_ts = datetime.now(timezone.utc)
     for table in model["tables"]:
-        create("bronze", table["name"], [(c["name"], "text") for c in table["columns"]] + BRONZE_META)
+        create("bronze", table["name"], bronze_columns(table))
         create("silver", table["name"], silver_columns(model, table, confirmed))
         create("quarantine", table["name"], QUARANTINE)
     live = {t["name"]: silver_columns(model, t, confirmed) for t in model["tables"]}
@@ -55,6 +55,10 @@ def plan(policy: dict[str, Any], model: dict[str, Any], engine: str, env: str, e
     for obj in gold_objects(names, model, load_ts):
         create("gold", obj["name"], obj["columns"])
         statements += [sql for sql, _ in obj["loads"]]
+        if obj.get("upsert"):  # incremental fact: rows of the keys changed in the run
+            columns = ", ".join(f'"{c}"' for c, _ in obj["columns"])
+            statements += [f'DELETE FROM {names.q("gold", obj["name"])} WHERE "_key_hash" IN ({obj["upsert"]["keys_run"]})',
+                           f'INSERT INTO {names.q("gold", obj["name"])} ({columns}) {obj["upsert"]["select_run"]}']
     statements += [f'CREATE VIEW {names.q("mart", view["name"])} AS {view["select"]}' for view in mart_views(names, model)]
     owned = {f"{names.schema(layer)}.{t}" for layer in policy["layers"] for t in [*(x["name"] for x in model["tables"])]}
     guard = DdlGuard(policy, names.dialect, {names.schema(layer) for layer in policy["layers"]} | {names.meta}, env, owned)
@@ -73,6 +77,7 @@ def plan(policy: dict[str, Any], model: dict[str, Any], engine: str, env: str, e
         "guard_ok": all(item["guard"] == "ok" for item in checked),
         "pruning": "applied (model confirmed)" if confirmed else "not applied until the model is confirmed",
         "layers": layers_in_use(policy, model),
+        "loads": {t["name"]: t.get("load", {"mode": "full"}) for t in model["tables"]},
     }
 
 

@@ -25,7 +25,7 @@ needs_lake = pytest.mark.skipif(not dependencies_ready(), reason="pip install -r
 @needs_lake
 def test_lakehouse_end_to_end_scenario_passes_every_check():
     outcome = run_lake_scenario(ROOT)
-    assert len(outcome) == 11 and all(outcome.values()), [name for name, ok in outcome.items() if not ok]
+    assert len(outcome) == 12 and all(outcome.values()), [name for name, ok in outcome.items() if not ok]
 
 
 def test_lake_folder_must_be_outside_the_repository(tmp_path):

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.data_engineering.advisor import report_profile
+from scripts.synapse_lib.data_engineering.incremental import propose_load
 from scripts.synapse_lib.data_engineering.modeling import propose_marts, propose_vault, validate_extensions
 from scripts.synapse_lib.data_engineering.target import snake
 
@@ -58,7 +59,7 @@ def _table_model(table: dict[str, Any]) -> dict[str, Any]:
         columns.append({
             "source": name, "name": target, "type": kind, "transforms": transforms,
             "sensitive": bool(stats.get("sensitive")), "prune": bool(prune), "prune_reason": prune,
-            "sample_distinct": stats.get("sample_distinct"), "distinct": stats.get("distinct"),
+            "sample_distinct": stats.get("sample_distinct"), "distinct": stats.get("distinct"), "null_rate": stats.get("null_rate"),
         })
     return {"source_table": table["table"], "name": snake(table["table"].split(".")[-1]), "row_count": table.get("row_count", 0), "columns": columns}
 
@@ -110,6 +111,7 @@ def propose_model(project: str, source: dict[str, Any], target_id: str, report: 
     historical = {name.lower() for name in source.get("historical_tables", [])}
     for model in models:
         model["historical"] = model["source_table"].lower() in historical
+        model["load_proposal"] = propose_load(model, policy, id_hints)  # decided in chat: refine --load TABLE=proposal
     star = _star(models, policy, id_hints)
     profile, limits = report_profile(report), policy["advisor_thresholds"]
     vault_fit = profile["tables_with_rows"] >= limits["vault_min_tables"] and profile["relationships"] == 0

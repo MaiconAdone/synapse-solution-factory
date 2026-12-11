@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from scripts.synapse_lib.data_engineering.incremental import parse_load, validate_load
+
 NAME = re.compile(r"[a-z][a-z0-9_]{1,30}")
 
 
@@ -91,7 +93,8 @@ def detect_hierarchies(target: Any, model: dict[str, Any]) -> list[dict[str, Any
 
 
 def refine(model: dict[str, Any], *, snowflake: list[str] | None = None, attributes: list[str] | None = None, scd2: list[str] | None = None,
-           scd1: list[str] | None = None, marts: list[str] | None = None, drop_marts: list[str] | None = None, vault: str | None = None) -> dict[str, Any]:
+           scd1: list[str] | None = None, marts: list[str] | None = None, drop_marts: list[str] | None = None, vault: str | None = None,
+           load: list[str] | None = None) -> dict[str, Any]:
     """Apply chat decisions; any change returns the model to draft. Raises ValueError with the problems found."""
     star = model.get("star") or {"dimensions": [], "fact": {"measures": []}}
     by_name = {dim["name"]: dim for dim in star["dimensions"]}
@@ -127,6 +130,13 @@ def refine(model: dict[str, Any], *, snowflake: list[str] | None = None, attribu
         model["marts"] = [m for m in model.get("marts", []) if m["name"] not in set(drop_marts)]
     if vault in {"on", "off"}:
         model.setdefault("vault", {"hubs": [], "links": [], "satellites": []})["enabled"] = vault == "on"
+    for spec in load or []:  # TABLE=MODE[,watermark=COL][,key=C1+C2][,lookback=DAYS][,deletes=...] or TABLE=proposal
+        name, chosen = parse_load(spec, model)
+        table = next(t for t in model["tables"] if t["name"] == name)
+        if chosen["mode"] == "full":
+            table.pop("load", None)
+        else:
+            table["load"] = chosen
     problems = validate_extensions(model)
     if problems:
         raise ValueError("; ".join(problems))
@@ -136,8 +146,8 @@ def refine(model: dict[str, Any], *, snowflake: list[str] | None = None, attribu
 
 
 def validate_extensions(model: dict[str, Any]) -> list[str]:
-    """Snowflake, attributes, SCD, marts and vault rules (phase 8b)."""
-    problems: list[str] = []
+    """Snowflake, attributes, SCD, marts and vault rules (phase 8b) and incremental loads (phase 8d)."""
+    problems: list[str] = validate_load(model)
     star = model.get("star") or {"dimensions": [], "fact": {"measures": []}}
     by_name = {dim["name"]: dim for dim in star["dimensions"]}
     fact_table = next((t for t in model.get("tables", []) if t["name"] == star.get("fact", {}).get("from")), None)

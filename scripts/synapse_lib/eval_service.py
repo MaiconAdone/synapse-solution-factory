@@ -275,6 +275,18 @@ class EvalService:
         ]
         return self._response("data_engineering", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
 
+    def run_incremental_eval(self, cases_path: str = "evals/incremental_cases.jsonl") -> dict[str, Any]:
+        """Incremental loads (phase 8d): watermark, CDC by query, soft deletes, stable keys, backfill, reset and stream rules."""
+        from scripts.synapse_lib.data_engineering.incremental_evaluation import run_incremental_scenario  # noqa: PLC0415
+
+        cases = self._load_jsonl(cases_path)
+        outcome = run_incremental_scenario(self.root)
+        results = [
+            EvalCaseResult(id=str(case["id"]), passed=bool(outcome.get(case["check"])), checks={case["check"]: bool(outcome.get(case["check"]))})
+            for case in cases
+        ]
+        return self._response("incremental", self._passed(results), self._aggregate_results(results), {"required_pass_rate": 1.0}, results)
+
     def run_lakehouse_eval(self, cases_path: str = "evals/lakehouse_cases.jsonl") -> dict[str, Any]:
         """Folder of files -> QA -> lakehouse on Delta -> 12 gates, catalog, time travel, optimize, vacuum rules, path guard, staging.
 

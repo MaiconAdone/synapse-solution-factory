@@ -1,6 +1,7 @@
 # Engenharia de Dados Agentica (Fase 8)
 
-Status: Fase 8a implementada (orientador, motor agentico, Medalhao e Star Schema).
+Status: Fases 8a a 8d implementadas (orientador, motor agentico, Medalhao e Star Schema; Snowflake,
+SCD 2, marts e Data Vault; lakehouse; carga incremental, CDC por consulta e micro-lotes).
 Decisoes do usuario (chat, 2026-12-10): o destino sai de uma analise por cliente feita
 depois do QA de dados; o orientador recomenda so plataformas locais/on-premises
 (PostgreSQL, SQL Server, MySQL, Oracle, DuckDB + Parquet/Delta); entrega em fases;
@@ -25,9 +26,9 @@ Metricas de sucesso da 8a:
 
 Fase 8b (entregue): Snowflake schema, SCD tipo 2, Data Marts e Data Vault 2.0, e destinos
 SQL Server e MySQL (secao 16). Fase 8c (entregue): Data Lake, Delta Lake e Lakehouse locais,
-fontes de arquivo e referencias de instalacao (secao 17). Proximas: CDC por consulta e
-streaming em micro-lotes (8d); Oracle quando houver instancia local para validar. Nuvem fica
-fora.
+fontes de arquivo e referencias de instalacao (secao 17). Fase 8d (entregue): carga incremental
+por marca d'agua, CDC por consulta, exclusao logica e micro-lotes (secao 18). Proximo: Oracle
+quando houver instancia local para validar. Nuvem fica fora.
 
 ## 2. Principios (dos 7 videos de referencia)
 
@@ -209,8 +210,12 @@ python scripts/synapse_de.py status | rejections | morning | schedule
 python scripts/synapse_de.py halt --by "<quem>" --reason "..." | resume --approver "<nome>"
 python scripts/synapse_de.py doctor [--target <t>]                           # o que instalar antes de construir
 python scripts/synapse_de.py lake optimize|history|vacuum --project <p> --env <e> [...]
+python scripts/synapse_de.py refine --project <p> --load vendas=proposal | --load vendas=watermark,watermark=col,key=id,lookback=1,deletes=key_scan
+python scripts/synapse_de.py watermark --project <p> [--env dev] [--reset --table <t> --approver "<nome>" --reason "..."]
+python scripts/synapse_de.py stream --project <p> [--env dev|staging] [--interval 300] [--cycles N] [--approver "<nome>"]
 python scripts/run_evals.py data_engineering
 python scripts/run_evals.py lakehouse
+python scripts/run_evals.py incremental
 ```
 
 ## 14. Integracao com o Synapse
@@ -306,6 +311,52 @@ comandos. Nada e instalado pelo doctor. Fonte: `config/data_engineering_policy.j
 | lakehouse | `pip install -r requirements-lake.txt` | pasta do lake fora do repositorio; extensao `delta` do DuckDB para o catalogo |
 | files (fonte) | `pip install -r requirements-lake.txt` | leitura da pasta de origem |
 
-Gate: `python scripts/run_evals.py lakehouse` (11 verificacoes). Ele so e pulado, e marcado
-como pulado, quando o lake nao esta em uso (bibliotecas ausentes e nenhum destino lakehouse
-declarado); destino declarado sem as bibliotecas falha.
+Gate: `python scripts/run_evals.py lakehouse` (12 verificacoes, incluindo a carga incremental com
+o merge do Delta). Ele so e pulado, e marcado como pulado, quando o lake nao esta em uso
+(bibliotecas ausentes e nenhum destino lakehouse declarado); destino declarado sem as bibliotecas
+falha. As views do lakehouse leem os arquivos Parquet da versao atual do Delta com o leitor do
+proprio DuckDB.
+
+## 18. Fase 8d: carga incremental, CDC por consulta e micro-lotes
+
+Decisoes do usuario (chat, 2026-12-11): marca d'agua detectada pelo QA e confirmada por tabela;
+CDC por consulta sem o CDC nativo do banco; exclusao logica; backfill em fatias de ate 5 milhoes;
+Gold por upsert com janela de sobreposicao; micro-lotes locais em dev e staging; vale para todos
+os destinos (no lakehouse, o upsert usa o merge do Delta). Fonte: `config/data_engineering_policy.json`
+-> `incremental`.
+
+- Proposta: o `design` grava `load_proposal` por tabela a partir do perfil do QA (chave unica e nao
+  sensivel; coluna de alteracao sem nulos, pelo nome). A decisao e do usuario no chat:
+  `refine --load TABELA=proposal` ou `TABELA=watermark,watermark=col,key=id,lookback=1,deletes=key_scan`,
+  `TABELA=cdc,key=id` ou `TABELA=full`. Chave ou marca d'agua sensivel e recusada (chega mascarada).
+- Marca d'agua: le so linhas com marca >= ultimo valor menos a janela (padrao 1 dia), em ordem. O
+  valor fica no meta `de_watermarks` e so anda quando a execucao inteira foi gravada. Linhas sem
+  marca nao sao lidas: o orientador so propoe colunas sem nulos.
+- Backfill: acima de 5 milhoes de linhas a primeira carga continua em fatias (sem janela entre
+  fatias); `stream` roda as fatias em sequencia. Mais de 5 milhoes de linhas com a mesma marca para
+  a execucao.
+- CDC por consulta: le a tabela inteira (cabe no limite) e compara hash da chave e hash da linha:
+  insercoes, atualizacoes e exclusoes. Marca d'agua com `deletes=key_scan` le so as colunas da chave
+  (ate 10 milhoes) para achar exclusoes.
+- Silver guarda a versao atual por chave (`_key_hash`); linhas iguais sao ignoradas (nao vao a
+  Bronze). Exclusao na fonte vira `_deleted = 1` e `_changed_at` na Silver e na Gold: nada e apagado
+  fisicamente; os marts mostram so linhas vivas. Chave nula ou duplicada vai para a quarentena
+  (`null_key`, `duplicate_key`).
+- Upsert: delete + insert por chave na mesma transacao (nenhum UPDATE ou MERGE passa pelo guard);
+  no lakehouse, o merge do Delta (um commit atomico).
+- Gold: dimensoes SCD 1 mantem as chaves (valor novo ganha a proxima chave, atributo alterado
+  substitui a linha com a mesma chave); o fato recebe upsert das chaves alteradas na execucao e
+  aponta para a versao da dimensao vigente na carga. SCD 2 e Vault continuam so por insercao.
+- Portoes: Bronze = lidas - iguais + excluidas; Silver + quarentena = Bronze do lote; replay confere
+  as exclusoes; idempotencia: execucao sem mudanca na fonte deixa a Gold igual. A quarentena de 2% e
+  julgada sobre as linhas lidas a partir de 100 linhas; micro-lotes menores so informam a taxa.
+- Reset da marca d'agua: `watermark --reset` forca releitura completa (linhas iguais continuam
+  ignoradas); exige `--approver` e `--reason`, aprovador nomeado em prod.
+- Micro-lotes: `stream` roda cargas incrementais em loop (padrao 300 s, minimo 60 s), cada ciclo
+  com os 12 portoes; para com halt, portao reprovado ou Ctrl+C. So dev e staging (staging com
+  modelo confirmado e aprovador); prod so por promocao aprovada. Sem Kafka e sem servico: quem
+  agenda e o usuario.
+- Em dev, mudar a carga de uma tabela recria a Silver e a Gold dela; fora de dev, um layout diferente
+  para a execucao (refaca com o DBA).
+
+Gate: `python scripts/run_evals.py incremental` (12 verificacoes).

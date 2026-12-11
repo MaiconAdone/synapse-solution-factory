@@ -141,9 +141,10 @@ def test_targets_reject_inline_credentials_and_unbuildable_engines(tmp_path):
 def test_analyzer_records_data_architecture():
     analysis = BusinessSolutionAnalyzer(ROOT).analyze(project_goal="dw de vendas", business_problem="consolidar dados", requested_universe="Analise e Visualizacao")
     section = analysis["data_architecture"]
-    assert section["active"] and section["phase"] == "8c" \
-        and {"medallion", "star_schema", "snowflake_schema", "data_marts", "data_vault_2", "data_lake", "delta_lake", "lakehouse"} <= set(section["patterns_now"]) \
-        and "cdc_by_query" not in section["patterns_now"] and "doctor" in section["before_building"]
+    assert section["active"] and section["phase"] == "8d" \
+        and {"medallion", "star_schema", "snowflake_schema", "data_marts", "data_vault_2", "data_lake", "delta_lake", "lakehouse",
+             "incremental_watermark", "cdc_by_query", "streaming_micro_batch"} <= set(section["patterns_now"]) \
+        and "doctor" in section["before_building"] and "incremental_load_per_table" in section["pending_user_decisions"]
 
 
 @pytest.mark.parametrize("args", [["schedule"], ["morning"], ["plan", "--project", "nao_existe"]])

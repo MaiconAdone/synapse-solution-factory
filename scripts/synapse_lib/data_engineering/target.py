@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -89,7 +90,9 @@ class Target:
         "de_objects": [("qualified", "text"), ("env", "text"), ("at", "text")],
         "de_rejections": [("run_id", "text"), ("env", "text"), ("gate", "text"), ("detail", "text"), ("at", "text")],
         "de_halt": [("active", "integer"), ("by_whom", "text"), ("reason", "text"), ("at", "text")],
+        "de_watermarks": [("env", "text"), ("table_name", "text"), ("value", "text"), ("run_id", "text"), ("by_whom", "text"), ("at", "text")],
     }
+    KEY_CHUNK = 500  # keys per IN list (SQL Server accepts at most 2100 parameters)
 
     def __init__(self, spec: dict[str, Any], root: Path, project: str, env: str, policy: dict[str, Any],
                  environ: dict[str, str] | None = None, connect: Callable[..., Any] | None = None) -> None:
@@ -178,17 +181,55 @@ class Target:
         rows = self.query(f'SELECT "qualified" FROM {self.q("meta", "de_objects")} WHERE "env" = {self.dialect.param}', [self.env])
         return {row[0] for row in rows}
 
-    def create_table(self, layer: str, table: str, columns: list[tuple[str, str]], replace: bool) -> None:
+    def create_table(self, layer: str, table: str, columns: list[tuple[str, str]], replace: bool) -> bool:
+        """Returns True when the table was created (or recreated) now, i.e. it starts empty."""
         schema = self.meta if layer == "meta" else self.schema(layer)
         qualified = f"{schema}.{table}"
         if replace and self.env == "dev" and qualified in self.owned:
             self.execute(f"DROP TABLE IF EXISTS {self.q(layer, table)}")
         body = ", ".join(f'"{name}" {self.dialect.types[kind]}' for name, kind in columns)
-        if self.dialect.if_not_exists or not self.columns_of(layer, table):
+        created = not self.columns_of(layer, table)
+        if created:
             self.execute(self.dialect.create_table(self.q(layer, table), body))
         if layer != "meta" and qualified not in self.owned:
             self.insert_rows("meta", "de_objects", ["qualified", "env", "at"], [[qualified, self.env, _now()]])
             self.owned.add(qualified)
+        return created
+
+    def create_index(self, layer: str, table: str, column: str) -> None:
+        """Index for key lookups of incremental loads; call right after the table was created."""
+        digest = hashlib.sha256(f"{self.schema(layer)}.{table}.{column}".encode()).hexdigest()[:10]
+        self.execute(f'CREATE INDEX "ix_{table[:40]}_{digest}" ON {self.q(layer, table)} ("{column}")')
+
+    # --- incremental (phase 8d): lookups and upserts by key, no UPDATE or MERGE statement in SQL ----------
+    def lookup(self, layer: str, table: str, key: str, keys: list[str], columns: list[str]) -> dict[str, tuple[Any, ...]]:
+        found: dict[str, tuple[Any, ...]] = {}
+        picked = ", ".join(f'"{c}"' for c in [key, *columns])
+        for start in range(0, len(keys), self.KEY_CHUNK):
+            chunk = keys[start:start + self.KEY_CHUNK]
+            marks = ", ".join(self.dialect.param for _ in chunk)
+            for row in self.query(f'SELECT {picked} FROM {self.q(layer, table)} WHERE "{key}" IN ({marks})', chunk):
+                found[str(row[0])] = tuple(row[1:])
+        return found
+
+    def delete_keys(self, layer: str, table: str, key: str, keys: list[Any]) -> None:
+        for start in range(0, len(keys), self.KEY_CHUNK):
+            chunk = keys[start:start + self.KEY_CHUNK]
+            self.execute(f'DELETE FROM {self.q(layer, table)} WHERE "{key}" IN ({", ".join(self.dialect.param for _ in chunk)})', chunk)
+
+    def upsert_rows(self, layer: str, table: str, key: str, columns: list[str], rows: list[list[Any]]) -> None:
+        """Replace the rows of these keys (delete + insert in the same transaction)."""
+        if not rows:
+            return
+        position = columns.index(key)
+        self.delete_keys(layer, table, key, [row[position] for row in rows])
+        self.insert_rows(layer, table, columns, rows)
+
+    def upsert_select(self, layer: str, table: str, key: str, columns: list[str], select: str, keys_select: str, params: list[Any]) -> None:
+        """Replace the rows whose key comes out of keys_select with the rows of select (same parameters)."""
+        self.execute(f'DELETE FROM {self.q(layer, table)} WHERE "{key}" IN ({keys_select})', params)
+        names = ", ".join(f'"{c}"' for c in columns)
+        self.execute(f"INSERT INTO {self.q(layer, table)} ({names}) {select}", params)
 
     def create_view(self, layer: str, name: str, select: str) -> None:
         """Views hold no data: dropped and recreated on every run (own objects only, any environment)."""

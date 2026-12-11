@@ -4,11 +4,18 @@ SCD 1 dimensions are rebuilt from silver on every run. SCD 2 dimensions are inse
 a new version (higher key, _valid_from) only when an attribute changes, and the fact points
 to the current version. In a snowflake the fact references only the lowest level and the
 child dimension stores its parent key. Marts are views over gold: they hold no data.
+
+Incremental facts (phase 8d): SCD 1 dimensions keep their keys (new values get new keys,
+changed attributes replace the row with the same key), and the fact is upserted by the
+source key for the rows changed in the run; deleted rows stay with _deleted = 1 and the
+marts show only live rows. Facts point to the dimension version current at load time.
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+from scripts.synapse_lib.data_engineering.incremental import is_incremental
 
 UNKNOWN = "(desconhecido)"
 
@@ -73,6 +80,7 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
     silver = names.q("silver", fact["from"])
     d = names.dialect
     by_name = dimensions(star)
+    inc = incremental_fact(model)
     out: list[dict[str, Any]] = []
     for dim in ordered_dimensions(star):
         col, table = dim["column"], names.q("gold", dim["name"])
@@ -90,6 +98,10 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
                         "persistent": True, "unknown": [-1, UNKNOWN, *([None] * len(attrs)), None]})
             continue
         parents = dim.get("parents", [])
+        if inc:  # stable keys: merged in Python against the grouped silver (see merge_scd1)
+            out.append({"name": dim["name"], "kind": "dimension", "columns": columns, "loads": [], "persistent": True, "merge": dim["name"],
+                        "unknown": [-1, UNKNOWN, *([None] * len(attrs)), *([-1] * len(parents))]})
+            continue
         joins = "".join(f' LEFT JOIN {names.q("gold", p)} p{i} ON p{i}."{by_name[p]["column"]}" = d.p_{i}' for i, p in enumerate(parents))
         select = (f"ROW_NUMBER() OVER (ORDER BY d.v), d.v{''.join(f', d.a_{i}' for i in range(len(attrs)))}"
                   f"""{''.join(f', COALESCE(p{i}."{by_name[p]["column"]}_key", -1)' for i, p in enumerate(parents))}""")
@@ -120,6 +132,15 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
         fact_select.append(f"COALESCE({d.date_key('s.' + _q(fact['date']))}, -1)")
     fact_columns += [(m, "numeric") for m in fact["measures"]] + [("_row_hash", "text")]
     fact_select += [f's."{m}"' for m in fact["measures"]] + ['s."_row_hash"']
+    if inc:
+        fact_columns += [("_key_hash", "key"), ("_deleted", "integer")]
+        fact_select += ['s."_key_hash"', 's."_deleted"']
+        select_all = f'SELECT {", ".join(fact_select)} FROM {silver} s {" ".join(fact_joins)}'
+        out.append({"name": fact["name"], "kind": "fact", "persistent": True, "unknown": None, "columns": fact_columns, "loads": [],
+                    "index": "_key_hash", "upsert": {"key": "_key_hash", "select_all": select_all,
+                                                     "select_run": f'{select_all} WHERE s."_batch_id" = {d.param}',
+                                                     "keys_run": f'SELECT "_key_hash" FROM {silver} WHERE "_batch_id" = {d.param}'}})
+        return out
     out.append({"name": fact["name"], "kind": "fact", "persistent": False, "unknown": None, "columns": fact_columns,
                 "loads": [(f'INSERT INTO {names.q("gold", fact["name"])} ({", ".join(_q(c) for c, _ in fact_columns)}) '
                            f'SELECT {", ".join(fact_select)} FROM {silver} s {" ".join(fact_joins)}', [])]})
@@ -139,11 +160,57 @@ def mart_views(names: Any, model: dict[str, Any]) -> list[dict[str, Any]]:
         if star["fact"].get("date"):
             keys.append("date_key")
         columns = keys + list(mart["measures"])
+        live = ' WHERE "_deleted" = 0' if incremental_fact(model) else ""
         out.append({"name": f"{mart['name']}_fact", "columns": columns,
-                    "select": f'SELECT {", ".join(_q(c) for c in columns)} FROM {names.q("gold", star["fact"]["name"])}'})
+                    "select": f'SELECT {", ".join(_q(c) for c in columns)} FROM {names.q("gold", star["fact"]["name"])}{live}'})
         shown = list(mart["dimensions"]) + (["dim_date"] if star["fact"].get("date") else [])
         for name in shown:
             dim_columns = [c for c, _ in dimension_columns(by_name[name], by_name)] if name in by_name else ["date_key", "year", "month", "day", "quarter"]
             out.append({"name": f"{mart['name']}_{name}", "columns": dim_columns,
                         "select": f'SELECT {", ".join(_q(c) for c in dim_columns)} FROM {names.q("gold", name)}'})
     return out
+
+
+def incremental_fact(model: dict[str, Any]) -> bool:
+    star = model.get("star") or {}
+    table = next((t for t in model.get("tables", []) if t["name"] == star.get("fact", {}).get("from")), None)
+    return is_incremental(table)
+
+
+def merge_scd1(names: Any, model: dict[str, Any], dim_name: str) -> int:
+    """SCD 1 with stable keys: new values get the next keys, changed attributes or parents replace the row (same key).
+
+    Values that disappear from silver stay (facts of deleted rows still point to them). Returns rows written.
+    """
+    star = model["star"]
+    by_name = dimensions(star)
+    dim = by_name[dim_name]
+    col, attrs, parents = dim["column"], dim.get("attributes", []), dim.get("parents", [])
+    silver = names.q("silver", star["fact"]["from"])
+    columns = [c for c, _ in dimension_columns(dim, by_name)]
+    parent_keys = []
+    for parent in parents:
+        pcol = by_name[parent]["column"]
+        rows = names.query(f'SELECT "{pcol}", "{pcol}_key" FROM {names.q("gold", parent)} WHERE "{pcol}_key" > 0')
+        parent_keys.append({str(v): int(k) for v, k in rows})
+    wanted: dict[str, list[Any]] = {}
+    for row in names.query(_grouped(names, dim, by_name, silver)):
+        value, rest = str(row[0]), list(row[1:])
+        found: list[Any] = [None if v is None else str(v) for v in rest[:len(attrs)]]
+        found += [parent_keys[i].get(str(v), -1) if v is not None else -1 for i, v in enumerate(rest[len(attrs):])]
+        wanted[value] = found
+    current = {}
+    for row in names.query(f'SELECT {", ".join(_q(c) for c in columns)} FROM {names.q("gold", dim_name)} WHERE "{col}_key" > 0'):
+        current[str(row[1])] = (int(row[0]), [None if v is None else (int(v) if i >= len(attrs) else str(v)) for i, v in enumerate(row[2:])])
+    next_key = max((key for key, _ in current.values()), default=0) + 1
+    rows_out = []
+    for value in sorted(wanted):
+        if value in current:
+            key, have = current[value]
+            if have == wanted[value]:
+                continue
+        else:
+            key, next_key = next_key, next_key + 1
+        rows_out.append([key, value, *wanted[value]])
+    names.upsert_rows("gold", dim_name, f"{col}_key", columns, rows_out)
+    return len(rows_out)

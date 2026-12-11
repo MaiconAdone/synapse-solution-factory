@@ -9,3 +9,4 @@
 {"id": "lk-009", "check": "path_guard_blocks_outside_and_unsafe_removal", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
 {"id": "lk-010", "check": "staging_promotion_on_lake", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
 {"id": "lk-011", "check": "doctor_gives_install_references", "tags": ["data_engineering", "phase_8c", "lakehouse"]}
+{"id": "lk-012", "check": "incremental_merge_on_delta", "tags": ["data_engineering", "phase_8d", "lakehouse"]}

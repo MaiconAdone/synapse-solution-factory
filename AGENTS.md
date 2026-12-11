@@ -77,6 +77,8 @@
   sempre confirmados no chat; destinos PostgreSQL, SQL Server e MySQL.
   Fase 8c: lakehouse local (Delta + DuckDB, pasta fora do repositorio), fontes de arquivo e
   `doctor --target <id>` com as referencias de instalacao antes de construir no cliente.
+  Fase 8d: carga incremental (marca d'agua, CDC por consulta, exclusao logica) confirmada no chat
+  com `refine --load`; `stream` em dev/staging; reset de marca d'agua com aprovador.
 - Analise e visualizacao (`config/analytics_policy.json`, `python scripts/synapse_analytics.py`):
   KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI;
   confirme definicao e meta dos KPIs no chat.

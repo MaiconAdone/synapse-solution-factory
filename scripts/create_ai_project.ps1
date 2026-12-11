@@ -429,7 +429,7 @@ function Create-AssistantInheritanceArtifacts {
 - Todo agente segue ``config/harness_engineering_policy.json`` (mapa de contexto, limites do loop, verificacao, observabilidade); audite com ``python scripts/audit_harness.py``.
 - CI/CD local sem nuvem/Docker (``config/cicd_policy.json``): ``python scripts/synapse_ci.py pipeline`` (auditoria, testes, evals, build, dev, staging); prod so com ``--approver``; rollback com ``python scripts/synapse_ci.py rollback``; drift (ML/Hibrido) com ``python scripts/synapse_ci.py drift``. O hook pre-push roda o CI antes de cada push.
 - Recomendacao pelos dados (``config/solution_recommendation_policy.json``): depois do QA de dados, ``python scripts/synapse_data.py recommend --source <id> --problem "..."`` propoe a solucao mais simples que os dados sustentam (analise -> ML -> chatbot/IA -> hibrido); confirme o universo no chat.
-- Engenharia de dados agentica (``config/data_engineering_policy.json``): ``python scripts/synapse_de.py`` orienta a arquitetura a partir do QA, desenha Medalhao + Star Schema (Snowflake, SCD 2, Data Marts como views e Data Vault 2.0 confirmados no chat via ``suggest``/``refine``), constroi em dev no destino aprovado (PostgreSQL, SQL Server, MySQL ou lakehouse local em Delta Lake + DuckDB; fontes so leitura, inclusive pastas de CSV/Excel/JSON) e valida em 12 portoes; staging com aprovacao e prod com aprovador nomeado. Antes de construir no cliente: ``python scripts/synapse_de.py doctor --target <id>`` mostra as bibliotecas e pecas de sistema do destino (lake: ``pip install -r requirements-lake.txt``).
+- Engenharia de dados agentica (``config/data_engineering_policy.json``): ``python scripts/synapse_de.py`` orienta a arquitetura a partir do QA, desenha Medalhao + Star Schema (Snowflake, SCD 2, Data Marts como views e Data Vault 2.0 confirmados no chat via ``suggest``/``refine``), constroi em dev no destino aprovado (PostgreSQL, SQL Server, MySQL ou lakehouse local em Delta Lake + DuckDB; fontes so leitura, inclusive pastas de CSV/Excel/JSON) e valida em 12 portoes; staging com aprovacao e prod com aprovador nomeado. Antes de construir no cliente: ``python scripts/synapse_de.py doctor --target <id>`` mostra as bibliotecas e pecas de sistema do destino (lake: ``pip install -r requirements-lake.txt``). Carga incremental por tabela (marca d'agua, CDC por consulta, exclusao logica) confirmada no chat com ``refine --load``; ``stream`` roda micro-lotes em dev/staging.
 - Operacao continua (``config/operations_policy.json``): ``python scripts/synapse_ops.py run`` a cada carga, no CI/CD e agendado (``schedule`` so mostra o comando); alertas graves viram casos no loop de melhoria.
 - Analise e visualizacao (``config/analytics_policy.json``): KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI por ``python scripts/synapse_analytics.py``; titulos com a mensagem, barras a partir de zero.
 - QA (``config/qa_policy.json``): plano e criterios de aceite em ``qa/qa_plan.md`` (confirme no chat: ``python scripts/synapse_qa.py plan --approve --approver <nome>``), defeitos e UAT por ``python scripts/synapse_qa.py``; prod exige zero defeito critico e UAT quando o risco pedir.
@@ -2767,6 +2767,9 @@ function Run-ProjectValidation {
         "scripts\synapse_lib\data_engineering\gold.py",
         "scripts\synapse_lib\data_engineering\lake.py",
         "scripts\synapse_lib\data_engineering\doctor.py",
+        "scripts\synapse_lib\data_engineering\incremental.py",
+        "scripts\synapse_lib\data_engineering\stream.py",
+        "evals\incremental_cases.jsonl",
         "requirements-lake.txt",
         "evals\lakehouse_cases.jsonl",
         "templates\data_engineering\data_targets.example.json",

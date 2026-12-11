@@ -1,6 +1,6 @@
 {
   "schema": "synapse-data-model.v2",
-  "instructions": "Gerado por python scripts/synapse_data.py quality + python scripts/synapse_de.py design. Rascunho ate o usuario confirmar no chat grao, dimensoes e poda (synapse_de.py confirm). Toda transformacao tem motivo.",
+  "instructions": "Gerado por python scripts/synapse_data.py quality + python scripts/synapse_de.py design. Rascunho ate o usuario confirmar no chat grao, dimensoes e poda (synapse_de.py confirm). Toda transformacao tem motivo. Carga incremental por tabela (load) so depois de confirmada no chat (synapse_de.py refine --load).",
   "project": "exemplo",
   "source": "erp_sqlserver",
   "target": "dw_local",
@@ -12,7 +12,13 @@
       "name": "vendas",
       "row_count": 0,
       "historical": false,
+      "load_proposal": {"mode": "watermark", "key": ["id"], "watermark": "atualizado_em", "lookback_days": 1, "deletes": "key_scan",
+                        "why": "atualizado_em records changes and id is unique: read only what changed; deletes by key scan"},
+      "load": {"mode": "watermark", "key": ["id"], "watermark": "atualizado_em", "lookback_days": 1, "deletes": "key_scan"},
       "columns": [
+        {"source": "id", "name": "id", "type": "numeric", "transforms": [], "sensitive": false, "prune": false, "prune_reason": null},
+        {"source": "atualizado_em", "name": "atualizado_em", "type": "timestamp", "transforms": [{"name": "parse_date", "reason": "QA: dates stored as text"}],
+         "sensitive": false, "prune": false, "prune_reason": null},
         {
           "source": "valor",
           "name": "valor",

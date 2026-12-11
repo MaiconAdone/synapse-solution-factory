@@ -63,6 +63,9 @@ Require-Path "scripts\synapse_lib\data_engineering\vault.py"
 Require-Path "scripts\synapse_lib\data_engineering\modeling.py"
 Require-Path "scripts\synapse_lib\data_engineering\lake.py"
 Require-Path "scripts\synapse_lib\data_engineering\doctor.py"
+Require-Path "scripts\synapse_lib\data_engineering\incremental.py"
+Require-Path "scripts\synapse_lib\data_engineering\stream.py"
+Require-Path "evals\incremental_cases.jsonl"
 Require-Path "requirements-lake.txt"
 Require-Path "evals\lakehouse_cases.jsonl"
 Require-Path "scripts\synapse_de.py"
@@ -268,6 +271,11 @@ if ($LASTEXITCODE -ne 0) {
 python scripts\run_evals.py data_engineering | Out-Null
 if ($LASTEXITCODE -ne 0) {
     $Errors.Add("Gate de engenharia de dados agentica (evals/data_engineering_cases.jsonl) nao passou")
+}
+
+python scripts\run_evals.py incremental | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $Errors.Add("Gate de carga incremental (evals/incremental_cases.jsonl) nao passou")
 }
 
 python scripts\run_evals.py lakehouse | Out-Null

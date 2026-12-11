@@ -121,10 +121,20 @@ class LakeTarget(Target):
         return (self.path(schema, table) / "_delta_log").exists()
 
     def _register(self, schema: str, table: str) -> None:
-        dataset = self.deltalake.DeltaTable(str(self.path(schema, table))).to_pyarrow_dataset()
-        name = f"__{schema}__{table}"
-        self.connection.register(name, dataset)
-        self.connection.execute(f'CREATE OR REPLACE VIEW "{schema}"."{table}" AS SELECT * FROM "{name}"')
+        """The view reads the Parquet files of the current Delta version with DuckDB's own reader
+        (merge writes text as string_view; the reader takes both kinds)."""
+        files = self.deltalake.DeltaTable(str(self.path(schema, table))).file_uris()
+        fields = self._arrow_schema(schema, table)
+        if not files:
+            name = f"__{schema}__{table}"
+            self.connection.register(name, fields.empty_table())
+            self.connection.execute(f'CREATE OR REPLACE VIEW "{schema}"."{table}" AS SELECT * FROM "{name}"')
+            return
+        listing = ", ".join("'" + f.replace("'", "''") + "'" for f in files)
+        hive = "true" if self.layer_of[schema] == "bronze" else "false"
+        columns = ", ".join(f'"{field.name}"' for field in fields)
+        self.connection.execute(f'CREATE OR REPLACE VIEW "{schema}"."{table}" AS SELECT {columns} FROM read_parquet([{listing}], '
+                                f"hive_partitioning = {hive}, hive_types_autocast = false, union_by_name = true)")
 
     def _arrow_schema(self, schema: str, table: str) -> Any:
         return self.deltalake.DeltaTable(str(self.path(schema, table))).to_pyarrow_dataset().schema
@@ -138,6 +148,16 @@ class LakeTarget(Target):
     def _append(self, schema: str, table: str, columns: list[str], data: Any) -> int:
         """data: pyarrow table or list of rows; aligned to the Delta schema (missing columns null, _load_date filled)."""
         path = self.paths.check(self.path(schema, table), "write")
+        aligned = self._aligned(schema, table, columns, data)
+        if aligned is None:
+            return 0
+        self.deltalake.write_deltalake(str(path), aligned, mode="append")
+        self._register(schema, table)
+        if self.layer_of[schema] != "meta":
+            self.pending_writes.append([f"{schema}.{table}", self.env, "append", aligned.num_rows, _now()])
+        return int(aligned.num_rows)
+
+    def _aligned(self, schema: str, table: str, columns: list[str], data: Any) -> Any:
         target = self._arrow_schema(schema, table)
         if isinstance(data, list):
             rows = data
@@ -147,7 +167,7 @@ class LakeTarget(Target):
             values = {name: data.column(i) for i, name in enumerate(columns)}
             count = data.num_rows
         if not count:
-            return 0
+            return None
         arrays = []
         for field in target:
             if field.name in values:
@@ -158,11 +178,57 @@ class LakeTarget(Target):
             else:
                 array = self.pa.nulls(count, type=field.type)
             arrays.append(array)
-        self.deltalake.write_deltalake(str(path), self.pa.Table.from_arrays(arrays, schema=target), mode="append")
+        return self.pa.Table.from_arrays(arrays, schema=target)
+
+    def _merge(self, schema: str, table: str, key: str, columns: list[str], data: Any) -> int:
+        """Upsert by key with the Delta merge: one atomic commit (matched rows replaced, new rows inserted)."""
+        path = self.paths.check(self.path(schema, table), "write")
+        aligned = self._aligned(schema, table, columns, data)
+        if aligned is None:
+            return 0
+        (self.deltalake.DeltaTable(str(path))
+         .merge(source=aligned, predicate=f't."{key}" = s."{key}"', source_alias="s", target_alias="t")
+         .when_matched_update_all().when_not_matched_insert_all().execute())
         self._register(schema, table)
-        if self.layer_of[schema] != "meta":
-            self.pending_writes.append([f"{schema}.{table}", self.env, "append", count, _now()])
-        return count
+        self.pending_writes.append([f"{schema}.{table}", self.env, "merge", aligned.num_rows, _now()])
+        return int(aligned.num_rows)
+
+    # --- incremental (phase 8d) -----------------------------------------------------------------
+    def create_index(self, layer: str, table: str, column: str) -> None:
+        return None  # Delta files have no secondary index; key lookups join in DuckDB
+
+    def lookup(self, layer: str, table: str, key: str, keys: list[str], columns: list[str]) -> dict[str, tuple[Any, ...]]:
+        if not keys:
+            return {}
+        picked = ", ".join(f't."{c}"' for c in [key, *columns])
+        self._guarded(f'SELECT {picked} FROM {self.q(layer, table)} t')
+        self.connection.register("__lookup_keys", self.pa.table({"k": self.pa.array(keys, type=self.pa.string())}))
+        try:
+            rows = self.connection.execute(f'SELECT {picked} FROM {self.q(layer, table)} t JOIN "__lookup_keys" l ON l."k" = t."{key}"').fetchall()
+        finally:
+            self.connection.unregister("__lookup_keys")
+        return {str(row[0]): tuple(row[1:]) for row in rows}
+
+    def delete_keys(self, layer: str, table: str, key: str, keys: list[Any]) -> None:
+        schema = self.schema(layer)
+        self._guarded(f'DELETE FROM {self.q(layer, table)} WHERE "{key}" IN (?)')
+        path = self.paths.check(self.path(schema, table), "write")
+        for start in range(0, len(keys), self.KEY_CHUNK):
+            chunk = keys[start:start + self.KEY_CHUNK]
+            literals = ", ".join(str(int(k)) if isinstance(k, int) else "'" + str(k).replace("'", "''") + "'" for k in chunk)
+            self.deltalake.DeltaTable(str(path)).delete(f'"{key}" IN ({literals})')
+        self._register(schema, table)
+        self.pending_writes.append([f"{schema}.{table}", self.env, "delete keys", len(keys), _now()])
+
+    def upsert_rows(self, layer: str, table: str, key: str, columns: list[str], rows: list[list[Any]]) -> None:
+        if rows:
+            self._guarded(f'INSERT INTO {self.q(layer, table)} ("{key}") VALUES (?)')
+            self._merge(self.schema(layer), table, key, columns, rows)
+
+    def upsert_select(self, layer: str, table: str, key: str, columns: list[str], select: str, keys_select: str, params: list[Any]) -> None:
+        self._guarded(f"INSERT INTO {self.q(layer, table)} {select}")
+        result = self.connection.sql(select, params=params or None).to_arrow_table()
+        self._merge(self.schema(layer), table, key, columns, result)
 
     def execute(self, sql: str, params: list[Any] | None = None) -> Any:
         flat = " ".join(self._guarded(sql).split())
@@ -210,14 +276,15 @@ class LakeTarget(Target):
         schema = self.meta if layer == "meta" else self.schema(layer)
         self._append(schema, table, columns, rows)
 
-    def create_table(self, layer: str, table: str, columns: list[tuple[str, str]], replace: bool) -> None:
+    def create_table(self, layer: str, table: str, columns: list[tuple[str, str]], replace: bool) -> bool:
         schema = self.meta if layer == "meta" else self.schema(layer)
         qualified = f"{schema}.{table}"
         if replace and self.env == "dev" and qualified in self.owned:
             self.execute(f"DROP TABLE IF EXISTS {self.q(layer, table)}")
         body = ", ".join(f'"{name}" {self.dialect.types[kind]}' for name, kind in columns)
         self._guarded(self.dialect.create_table(self.q(layer, table), body))
-        if not self._exists(schema, table):
+        created = not self._exists(schema, table)
+        if created:
             path = self.paths.check(self.path(schema, table), "write")
             fields = [(name, self._arrow_type(kind)) for name, kind in columns]
             partition = None
@@ -229,6 +296,7 @@ class LakeTarget(Target):
         if layer != "meta" and qualified not in self.owned:
             self.insert_rows("meta", "de_objects", ["qualified", "env", "at"], [[qualified, self.env, _now()]])
             self.owned.add(qualified)
+        return created
 
     def ensure_schemas(self, layers: list[str] | None = None) -> None:
         for layer in layers or self.policy["core_layers"]:

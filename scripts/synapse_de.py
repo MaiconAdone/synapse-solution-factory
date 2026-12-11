@@ -1,11 +1,12 @@
-"""Agentic data engineering (config/data_engineering_policy.json), phase 8c.
+"""Agentic data engineering (config/data_engineering_policy.json), phase 8d.
 
     python scripts/synapse_de.py advise   --source <id> [--low-latency] [--explain]
     python scripts/synapse_de.py design   --project <p> --source <id> --target <t> [--table <t> ...]
     python scripts/synapse_de.py suggest  --project <p>                         # hierarquias (snowflake) na silver de dev
     python scripts/synapse_de.py refine   --project <p> [--snowflake dim_filho:dim_pai] [--attribute dim:coluna]
                                           [--scd2 dim] [--scd1 dim] [--mart nome=medida,...:dim_x,...] [--drop-mart nome]
-                                          [--vault on|off]                      # volta o modelo para rascunho
+                                          [--vault on|off] [--load tabela=watermark,watermark=col,key=id,lookback=1,deletes=key_scan]
+                                          [--load tabela=cdc,key=id] [--load tabela=proposal|full]   # volta o modelo para rascunho
     python scripts/synapse_de.py confirm  --project <p> --approver "<nome>"     # depois de confirmar no chat
     python scripts/synapse_de.py plan     --project <p> [--env dev]             # dry-run, nao escreve
     python scripts/synapse_de.py build    --project <p>                         # dev: carga + 12 portoes
@@ -15,6 +16,8 @@
     python scripts/synapse_de.py doctor   [--target <t>]                        # o que instalar antes de construir
     python scripts/synapse_de.py lake     optimize|history|vacuum --project <p> [--env dev] [--layer gold --table fact_x]
                                           [--retention-days 30 --approver "<nome>" --execute]   # vacuum: dry-run por padrao
+    python scripts/synapse_de.py watermark --project <p> [--env dev] [--reset --table <t> --approver "<nome>" --reason "..."]
+    python scripts/synapse_de.py stream   --project <p> [--env dev|staging] [--interval 300] [--cycles N] [--approver "<nome>"]
 """
 
 from __future__ import annotations
@@ -82,7 +85,7 @@ def _jsonl(relative: str, last: int) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Synapse agentic data engineering (phase 8c).")
+    parser = argparse.ArgumentParser(description="Synapse agentic data engineering (phase 8d).")
     sub = parser.add_subparsers(dest="command", required=True)
     a = sub.add_parser("advise")
     a.add_argument("--source", required=True)
@@ -98,7 +101,7 @@ def main() -> int:
     sg.add_argument("--project", required=True)
     rf = sub.add_parser("refine")
     rf.add_argument("--project", required=True)
-    for flag in ("--snowflake", "--attribute", "--scd2", "--scd1", "--mart", "--drop-mart"):
+    for flag in ("--snowflake", "--attribute", "--scd2", "--scd1", "--mart", "--drop-mart", "--load"):
         rf.add_argument(flag, action="append")
     rf.add_argument("--vault", choices=("on", "off"))
     c = sub.add_parser("confirm")
@@ -124,6 +127,19 @@ def main() -> int:
     h.add_argument("--reason", required=True)
     r = sub.add_parser("resume")
     r.add_argument("--approver", required=True)
+    wm = sub.add_parser("watermark")
+    wm.add_argument("--project", required=True)
+    wm.add_argument("--env", default="dev")
+    wm.add_argument("--reset", action="store_true")
+    wm.add_argument("--table")
+    wm.add_argument("--approver", default="")
+    wm.add_argument("--reason", default="")
+    st = sub.add_parser("stream")
+    st.add_argument("--project", required=True)
+    st.add_argument("--env", default="dev")
+    st.add_argument("--interval", type=int)
+    st.add_argument("--cycles", type=int, help="stop after N cycles (default: until halt, a failed gate or Ctrl+C)")
+    st.add_argument("--approver", default="")
     dr = sub.add_parser("doctor")
     dr.add_argument("--target")
     lk = sub.add_parser("lake")
@@ -178,10 +194,11 @@ def main() -> int:
         if args.command == "refine":
             model = load_model(ROOT, policy, args.project)
             refine(model, snowflake=args.snowflake, attributes=args.attribute, scd2=args.scd2, scd1=args.scd1, marts=args.mart,
-                   drop_marts=args.drop_mart, vault=args.vault)
+                   drop_marts=args.drop_mart, vault=args.vault, load=args.load)
             save_model(ROOT, policy, model)
             _print({"project": args.project, "status": model["status"], "dimensions": (model.get("star") or {}).get("dimensions", []),
                     "marts": model.get("marts", []), "vault_enabled": (model.get("vault") or {}).get("enabled", False),
+                    "loads": {t["name"]: t.get("load", {"mode": "full"}) for t in model["tables"]},
                     "next": "confirme no chat; depois: synapse_de.py confirm"})
             return 0
         if args.command == "confirm":
@@ -231,6 +248,36 @@ def main() -> int:
         if args.command == "schedule":
             _print(schedule_command(ROOT, policy))
             return 0
+        if args.command == "watermark":
+            from scripts.synapse_lib.data_engineering.incremental import reset_watermark, watermarks  # noqa: PLC0415
+
+            model = load_model(ROOT, policy, args.project)
+            target = _target(policy, model, args.env)
+            try:
+                target.ensure_schemas()
+                if args.reset:
+                    if args.table not in {t["name"] for t in model["tables"]}:
+                        raise TargetError(f"--reset needs --table, one of {[t['name'] for t in model['tables']]}")
+                    _print(reset_watermark(target, args.table, args.approver, cicd.get("approvers", {}).get("prod", []), args.reason))
+                else:
+                    _print(watermarks(target, model))
+            finally:
+                target.close()
+            return 0
+        if args.command == "stream":
+            from scripts.synapse_lib.data_engineering.stream import stream  # noqa: PLC0415
+
+            model = load_model(ROOT, policy, args.project)
+            target = _target(policy, model, args.env)
+            interval = args.interval or int(policy["incremental"]["stream"]["default_interval_seconds"])
+            try:
+                result = stream(ROOT, policy, quality_policy, model, target, lambda: _open_source(model["source"]), interval,
+                                approver=args.approver, max_cycles=args.cycles,
+                                on_cycle=lambda cycle: print(json.dumps(cycle, ensure_ascii=False), flush=True))
+            finally:
+                target.close()
+            _print(result)
+            return 0 if all(c["passed"] for c in result["cycles"]) else 1
         if args.command == "doctor":
             from scripts.synapse_lib.data_engineering.doctor import doctor  # noqa: PLC0415
 

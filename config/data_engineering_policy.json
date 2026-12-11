@@ -2,7 +2,7 @@
   "schema": "synapse-data-engineering-policy.v1",
   "owner": "data-engineering",
   "purpose": "Agentic data engineering: advise, design, build, validate, promote and operate a client's data architecture semi-autonomously. Agents propose, deterministic gates validate, hard limits contain, dev runs before staging and a named person releases production. Company sources stay read-only; only the approved target is written.",
-  "phase": "8c",
+  "phase": "8d",
   "spec_path": "docs/specifications/agentic_data_engineering.md",
   "reference_implementation": {
     "advisor": "scripts/synapse_lib/data_engineering/advisor.py",
@@ -10,6 +10,8 @@
     "target": "scripts/synapse_lib/data_engineering/target.py",
     "dialects": "scripts/synapse_lib/data_engineering/dialects.py",
     "modeling": "scripts/synapse_lib/data_engineering/modeling.py",
+    "incremental": "scripts/synapse_lib/data_engineering/incremental.py",
+    "stream": "scripts/synapse_lib/data_engineering/stream.py",
     "gold": "scripts/synapse_lib/data_engineering/gold.py",
     "vault": "scripts/synapse_lib/data_engineering/vault.py",
     "lake": "scripts/synapse_lib/data_engineering/lake.py",
@@ -99,6 +101,28 @@
     "files": {"modules": ["duckdb", "openpyxl"], "pip": "pip install -r requirements-lake.txt", "system": ["read access to the source folder"]},
     "sqlite": {"modules": ["sqlite3"], "pip": null, "system": ["none (tests and evals)"]}
   },
+  "incremental": {
+    "modes": {
+      "full": "whole table every run (phases 8a-8c)",
+      "watermark": "rows with watermark >= last value - lookback, ordered by it; above the row limit the first load continues in slices (backfill)",
+      "cdc": "whole table compared by key hash and row hash (inserts, updates and deletes); the table must fit max_source_rows_per_run"
+    },
+    "native_cdc": "not used: SQL Server CDC and PostgreSQL logical replication need more than read access",
+    "key": "unique, non-sensitive columns (sensitive columns arrive masked); null or duplicate keys go to quarantine (null_key, duplicate_key)",
+    "watermark_name_hints": ["atualiz", "alterad", "modific", "updated", "modified", "changed", "last_upd", "dt_alt", "data_alt", "ultima_alt"],
+    "watermark_types": ["timestamp", "integer", "numeric"],
+    "lookback_days_default": 1,
+    "deletes": {"cdc": "always detected", "watermark": "deletes=key_scan reads only the key columns", "how": "soft: _deleted = 1 and _changed_at in silver and gold; nothing physically removed; marts show live rows"},
+    "max_key_scan_rows": 10000000,
+    "quarantine_min_rows": 100,
+    "quarantine_rule": "incremental reads judge the 2% quarantine limit over the rows read once at least quarantine_min_rows were read; smaller micro-batches report the rate and the quarantined rows wait for review",
+    "upsert": "delete + insert by key in one transaction (no UPDATE or MERGE statement passes the DDL guard); the lakehouse uses the Delta merge",
+    "gold": "SCD 1 dimensions keep their keys; the fact is upserted by source key for the rows changed in the run; facts point to the dimension version current at load time",
+    "watermark_storage": "meta table de_watermarks; moves only when the whole run is written",
+    "watermark_reset": "forces a full reread (unchanged rows skipped); needs --approver and --reason, named approver in prod",
+    "stream": {"default_interval_seconds": 300, "min_interval_seconds": 60, "environments": ["dev", "staging"],
+               "rule": "local loop of incremental runs with the 12 gates per cycle, no Kafka; stops on halt, on a failed gate or on Ctrl+C; prod runs only by approved promotion"}
+  },
   "environments": ["dev", "staging", "prod"],
   "core_layers": ["bronze", "silver", "gold", "quarantine"],
   "layers": ["bronze", "silver", "gold", "quarantine", "vault", "mart"],
@@ -121,11 +145,11 @@
     "rule": "writes only inside the project schemas of the run environment and the meta schema; DROP TABLE only in dev and only on objects the engine created; DROP VIEW in any environment, only on views the engine created (views hold no data)"
   },
   "autonomy": {
-    "agent_alone": ["read sources", "data QA", "advise", "design draft", "plan (dry-run)", "build dev", "validate", "doctor", "lake optimize", "lake history", "lake vacuum dry-run"],
-    "user_confirms_in_chat": ["pattern and platform", "grain and dimensions", "pruning dead columns", "snowflake hierarchies and attributes", "SCD type 2 dimensions", "data marts", "data vault", "model status confirmed"],
-    "approval": ["promote to staging", "reprocess history", "resume after halt", "lake vacuum (named approver in prod)"],
+    "agent_alone": ["read sources", "data QA", "advise", "design draft", "plan (dry-run)", "build dev", "validate", "doctor", "lake optimize", "lake history", "lake vacuum dry-run", "watermark show", "stream in dev"],
+    "user_confirms_in_chat": ["pattern and platform", "grain and dimensions", "pruning dead columns", "snowflake hierarchies and attributes", "SCD type 2 dimensions", "data marts", "data vault", "incremental load per table (mode, key, watermark, lookback, deletes)", "model status confirmed"],
+    "approval": ["promote to staging", "reprocess history", "resume after halt", "lake vacuum (named approver in prod)", "watermark reset (named approver in prod)", "stream in staging"],
     "named_approver": ["promote to prod"],
-    "forbidden": ["write to company sources", "DROP outside dev or outside own objects", "disable gates or limits"]
+    "forbidden": ["write to company sources", "DROP outside dev or outside own objects", "disable gates or limits", "stream in prod"]
   },
   "promotion": {
     "staging": {"from": "dev", "requires": ["model_confirmed", "gates_passed_in_from", "approver"]},

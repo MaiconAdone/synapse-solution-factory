@@ -1,0 +1,12 @@
+{"id": "inc-001", "check": "load_proposed_from_profile", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-002", "check": "first_incremental_load_passes_12_gates", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-003", "check": "rerun_reads_window_only_and_changes_nothing", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-004", "check": "updates_inserts_deletes_reach_gold", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-005", "check": "soft_deletes_keep_history", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-006", "check": "scd1_keys_stay_stable", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-007", "check": "late_change_in_lookback_is_caught", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-008", "check": "null_and_duplicate_keys_quarantined", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-009", "check": "backfill_in_slices_until_caught_up", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-010", "check": "watermark_reset_needs_approval_and_rereads", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-011", "check": "stream_cycles_and_rules", "tags": ["data_engineering", "phase_8d", "incremental"]}
+{"id": "inc-012", "check": "guard_without_update_or_merge", "tags": ["data_engineering", "phase_8d", "incremental"]}

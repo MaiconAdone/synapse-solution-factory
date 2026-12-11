@@ -629,7 +629,7 @@ class BusinessSolutionAnalyzer:
             "build_engines": policy["build_engines"],
             "commands": ["python scripts/synapse_de.py advise --source <id>", "python scripts/synapse_de.py design --project <p> --source <id> --target <t>"],
             "pending_user_decisions": ["confirm_pattern", "confirm_platform", "target_database_and_writer_login", "confirm_grain_and_dimensions", "confirm_pruning",
-                                       "confirm_hierarchies_and_scd2", "confirm_marts", "confirm_vault", "lake_folder_and_retention", "load_window"],
+                                       "confirm_hierarchies_and_scd2", "confirm_marts", "confirm_vault", "lake_folder_and_retention", "incremental_load_per_table", "load_window"],
             "before_building": "python scripts/synapse_de.py doctor --target <id> (install references of the target; lake: pip install -r requirements-lake.txt)",
             "rule": policy["rule"],
         }

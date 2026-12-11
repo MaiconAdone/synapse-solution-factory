@@ -889,6 +889,17 @@
         "scripts/synapse_lib/connectors/engines.py",
         "requirements-lake.txt"
       ]
+    },
+    {
+      "id": "incremental-cdc-by-query",
+      "decision": "Phase 8d loads incrementally without native CDC (which needs more than read access): watermark reads with a lookback window and backfill slices, CDC by query comparing key and row hashes, soft deletes kept in silver and gold, upserts as delete + insert by key (the Delta merge in the lakehouse) with no UPDATE through the DDL guard, stable SCD 1 keys, watermark reset with approval, and a local micro-batch loop in dev and staging validated by the 12 gates per cycle",
+      "basis": "Synapse engineering decision (decisions confirmed by the user in chat)",
+      "applied_in": [
+        "config/data_engineering_policy.json",
+        "scripts/synapse_lib/data_engineering/incremental.py",
+        "scripts/synapse_lib/data_engineering/build.py",
+        "scripts/synapse_lib/data_engineering/stream.py"
+      ]
     }
   ]
 }

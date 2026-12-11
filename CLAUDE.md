@@ -336,7 +336,7 @@ Antes de chamar LLM:
   checados. `schedule` so mostra o comando do agendador; quem cria a tarefa e o
   usuario. Gates: `python scripts/run_evals.py recommendation|operations`.
 
-## Engenharia de Dados Agentica (Fases 8a a 8c)
+## Engenharia de Dados Agentica (Fases 8a a 8d)
 
 - `config/data_engineering_policy.json` e `docs/specifications/agentic_data_engineering.md`:
   depois do QA de dados, `python scripts/synapse_de.py advise --source <id>` recomenda
@@ -357,6 +357,11 @@ Antes de chamar LLM:
   cliente rode `python scripts/synapse_de.py doctor --target <id>`: ele lista as bibliotecas e
   pecas de sistema do destino (lake: `pip install -r requirements-lake.txt`). Gate:
   `python scripts/run_evals.py lakehouse`.
+- Fase 8d: carga incremental por tabela proposta pelo QA e confirmada no chat
+  (`refine --load TABELA=proposal|watermark,...|cdc,key=...|full`): marca d'agua com janela de
+  1 dia e backfill em fatias de 5 milhoes, CDC por consulta (sem CDC nativo), exclusao logica
+  (`_deleted`) e upsert por chave (merge do Delta no lakehouse). `watermark --reset` exige
+  aprovador; `stream` roda micro-lotes so em dev e staging. Gate: `python scripts/run_evals.py incremental`.
 
 ## Analise e Visualizacao (universo `analytics`)
 

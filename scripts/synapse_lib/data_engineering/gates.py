@@ -8,9 +8,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from scripts.synapse_lib.data_engineering import vault
-from scripts.synapse_lib.data_engineering.build import BRONZE_META, QUARANTINE, live_columns, silver_columns
-from scripts.synapse_lib.data_engineering.gold import dimensions, fact_dimensions, gold_objects, mart_views
+from scripts.synapse_lib.data_engineering import incremental, vault
+from scripts.synapse_lib.data_engineering.build import QUARANTINE, bronze_columns, live_columns, silver_columns
+from scripts.synapse_lib.data_engineering.gold import dimensions, fact_dimensions, gold_objects, incremental_fact, mart_views
 from scripts.synapse_lib.data_engineering.design import validate_model
 from scripts.synapse_lib.data_engineering.target import Target
 from scripts.synapse_lib.data_engineering.transforms import TransformFailed, silver_row
@@ -80,7 +80,7 @@ class GateRunner:
         missing = []
         expected: list[tuple[str, str, list[str]]] = []
         for table in self.model["tables"]:
-            expected.append(("bronze", table["name"], [c["name"] for c in table["columns"]] + [n for n, _ in BRONZE_META]))
+            expected.append(("bronze", table["name"], [n for n, _ in bronze_columns(table)]))
             expected.append(("silver", table["name"], [n for n, _ in silver_columns(self.model, table, self.confirmed)]))
             expected.append(("quarantine", table["name"], [n for n, _ in QUARANTINE]))
         expected += [("gold", obj["name"], [c for c, _ in obj["columns"]]) for obj in gold_objects(self.target, self.model, self.now)]
@@ -104,10 +104,15 @@ class GateRunner:
         bad = []
         for table in self.model["tables"]:
             n = self.count(f'SELECT COUNT(*) FROM {self.target.q("bronze", table["name"])} WHERE "_batch_id" = {self.target.dialect.param}', [record["run_id"]])
-            read = record["tables"].get(table["name"], {}).get("read", -1)
-            if n != read:
+            stats = record["tables"].get(table["name"], {})
+            read = stats.get("read", -1)
+            if incremental.is_incremental(table):  # unchanged rows are skipped, deletes add one bronze row each
+                expected = read - stats.get("unchanged", 0) + stats.get("deleted", 0)
+                if n != expected or n != stats.get("bronze"):
+                    bad.append(f"{table['name']}: read {read} - unchanged {stats.get('unchanged')} + deleted {stats.get('deleted')} != bronze {n}")
+            elif n != read:
                 bad.append(f"{table['name']}: read {read}, bronze {n}")
-        return not bad, "source rows = bronze rows" if not bad else "; ".join(bad)
+        return not bad, "source rows = bronze rows (incremental: changed rows plus deletes)" if not bad else "; ".join(bad)
 
     def silver_reconciles(self, record: dict[str, Any]) -> tuple[bool, str]:
         bad = []
@@ -132,11 +137,14 @@ class GateRunner:
             a, b = float(silver or 0), float(gold or 0)
             if abs(a - b) > 1e-6 * max(1.0, abs(a)):
                 bad.append(f"{measure}: silver {a} != gold {b}")
+            live = b
+            if incremental_fact(self.model):  # marts show live rows only; deleted rows stay in gold flagged
+                live = float(self.target.query(f'SELECT SUM("{measure}") FROM {self.target.q("gold", fact["name"])} WHERE "_deleted" = 0')[0][0] or 0)
             for mart in self.model.get("marts", []):
                 if measure in mart["measures"]:
                     view = float(self.target.query(f'SELECT SUM("{measure}") FROM {self.target.q("mart", mart["name"] + "_fact")}')[0][0] or 0)
-                    if abs(view - b) > 1e-6 * max(1.0, abs(b)):
-                        bad.append(f"{measure}: mart {mart['name']} {view} != gold {b}")
+                    if abs(view - live) > 1e-6 * max(1.0, abs(live)):
+                        bad.append(f"{measure}: mart {mart['name']} {view} != gold {live}")
         marts = len(self.model.get("marts", []))
         detail = f"{len(fact['measures'])} measure(s) reconciled" + (f" in gold and {marts} mart(s)" if marts else "")
         return not bad, detail if not bad else "; ".join(bad)
@@ -190,7 +198,10 @@ class GateRunner:
 
     def quarantine_rate(self, record: dict[str, Any]) -> tuple[bool, str]:
         limit = float(self.policy["limits"]["max_quarantine_rate"])
-        rates = {name: (s["quarantine"] / s["read"] if s.get("read") else 0.0) for name, s in record.get("tables", {}).items()}
+        floor = int(self.policy["incremental"]["quarantine_min_rows"])
+        small = {t["name"] for t in self.model["tables"] if incremental.is_incremental(t)}
+        rates = {name: (s["quarantine"] / s["read"] if s.get("read") else 0.0) for name, s in record.get("tables", {}).items()
+                 if not (name in small and s.get("read", 0) < floor)}  # small incremental reads: reported, not judged
         worst = max(rates.values(), default=0.0)
         stopped = "quarantine rate" in str(record.get("stopped_reason", ""))
         return worst <= limit and not stopped, f"worst {worst:.2%} (limit {limit:.0%})" + (f"; {record['stopped_reason']}" if stopped else "")
@@ -221,6 +232,9 @@ class GateRunner:
         if not built:
             return True, "first run for this source fingerprint and model"
         previous = built[-1]
+        if record.get("changes") == 0 and previous.get("model_hash") == record.get("model_hash"):  # incremental run with nothing new
+            equal = previous.get("gold_signature") == record.get("gold_signature")
+            return equal, f"no source change: gold equal to {previous['run_id']}" if equal else f"gold changed without source changes since {previous['run_id']}"
         if previous.get("fingerprint") != record.get("fingerprint") or previous.get("model_hash") != record.get("model_hash"):
             return True, "first run for this source fingerprint and model (previous run had other input or model)"
         equal = previous.get("gold_signature") == record.get("gold_signature")
@@ -233,7 +247,8 @@ class GateRunner:
         for table in self.model["tables"]:
             columns = table["columns"]
             live = live_columns(table, self.confirmed)
-            names = ", ".join(f'"{c["name"]}"' for c in columns)
+            inc = incremental.is_incremental(table)
+            names = ", ".join(f'"{c["name"]}"' for c in columns) + (', "_op", "_key_hash"' if inc else "")
             d = self.target.dialect
             rows = self.target.query(f'SELECT {d.top(REPLAY_ROWS)}{names}, "_row_hash" FROM {self.target.q("bronze", table["name"])} '
                                      f'WHERE "_batch_id" = {p} ORDER BY "_row_hash"{d.limit(REPLAY_ROWS)}', [record["run_id"]])
@@ -244,6 +259,11 @@ class GateRunner:
                 values = {c["source"]: row[i] for i, c in enumerate(columns)}
                 digest = row[-1]
                 checked += 1
+                if inc and row[len(columns)] == "D":  # source delete: the key is flagged in silver by this run
+                    flagged = self.count(f'SELECT COUNT(*) FROM {self.target.q("silver", table["name"])} WHERE "_key_hash" = {p} '
+                                         f'AND "_batch_id" = {p} AND "_deleted" = 1', [row[len(columns) + 1], record["run_id"]])
+                    mismatched += 0 if flagged == 1 else 1
+                    continue
                 try:
                     out = silver_row(columns, values, self.confirmed)
                     expected = [_norm(self.target.dialect.adapt(c["type"], v)) for c, v in zip(live, out)]
@@ -253,6 +273,9 @@ class GateRunner:
                     mismatched += 0 if found else 1
                     continue
                 stored = self.target.query(f'SELECT {silver_names} FROM {self.target.q("silver", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]])
+                if not stored and inc:  # null or duplicate key: quarantined by the incremental load
+                    if self.count(f'SELECT COUNT(*) FROM {self.target.q("quarantine", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]]):
+                        continue
                 if not stored or [_norm(v) for v in stored[0]] != expected:
                     mismatched += 1
                     if stored and not first_bad:

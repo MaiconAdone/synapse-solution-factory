@@ -108,7 +108,7 @@ def test_fresh_project_gets_the_artifacts_folder_before_tests_run(tmp_path):
 
 
 def test_eval_suites_follow_the_universe(tmp_path):
-    assert pipeline(project(tmp_path / "a", "ml")).eval_modes() == ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "ml", "ml_qa"]
+    assert pipeline(project(tmp_path / "a", "ml")).eval_modes() == ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "ml", "ml_qa"]
     hybrid = project(tmp_path / "b", "hybrid")
     (hybrid / "evals/voice_agent_cases.jsonl").write_text("{}\n", encoding="utf-8")
     assert pipeline(hybrid).eval_modes() == [*POLICY["evals_by_universe"]["hybrid"], "voice"]
@@ -251,7 +251,7 @@ def test_harness_analyzer_and_workflows_are_connected():
     assert "cicd" in {c["id"] for c in ia["components"]} and "drift_monitoring" not in {c["id"] for c in ia["components"]}
     assert {"cicd", "drift_monitoring"} <= {c["id"] for c in ml["components"]} and ml["harness_ready"] and ia["harness_ready"]
     analysis = BusinessSolutionAnalyzer(root=ROOT).analyze(project_goal="previsao", business_problem="prever demanda", requested_universe="ML")
-    assert analysis["cicd"]["eval_gates"] == ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "ml", "ml_qa"] and analysis["cicd"]["drift_active"] is True
+    assert analysis["cicd"]["eval_gates"] == ["data_quality", "data_layers", "recommendation", "operations", "data_engineering", "lakehouse", "incremental", "ml", "ml_qa"] and analysis["cicd"]["drift_active"] is True
     assert analysis["cicd"]["prod_approvers"] == ["Maicon Adone"]
     assert "## CI/CD Local" in BusinessSolutionAnalyzer(root=ROOT).to_markdown(analysis)
     for name in ("ml-release", "rag-build"):

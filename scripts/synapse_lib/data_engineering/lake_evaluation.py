@@ -161,12 +161,49 @@ def run_lake_scenario(root: Path) -> dict[str, bool]:
         results["staging_promotion_on_lake"] = refused and confirmed["validation"]["passed"] and staged["validation"]["passed"] \
             and (lake / "loja" / "staging" / "gold" / "fact_vendas" / "_delta_log").exists()
 
+        results["incremental_merge_on_delta"] = _incremental_on_lake(root, work, lake, policy, quality_policy, id_hints, access)
+
         lake_check = check_engine(policy, "lakehouse")
         results["doctor_gives_install_references"] = lake_check["ok"] and "requirements-lake.txt" in lake_check["pip"] \
             and all(engine in policy["install"] for engine in policy["build_engines"])
         for item in (dev, staging):
             item.close()
     return results
+
+
+def _incremental_on_lake(root: Path, work: Path, lake: Path, policy: dict[str, Any], quality_policy: dict[str, Any], id_hints: list[str], access: dict[str, Any]) -> bool:
+    """Phase 8d on Delta: watermark + key scan, upserts and soft deletes through the Delta merge."""
+    from scripts.synapse_lib.data_engineering.incremental_evaluation import STAMP, build_incremental_source  # noqa: PLC0415
+
+    db = work / "inc" / "loja.db"
+    build_incremental_source(db)
+    source = {"id": "inc", "engine": "sqlite", "path": "inc/loja.db", "allowed_tables": ["vendas"], "sensitive_columns": ["nome_cliente"]}
+
+    def open_source() -> ReadOnlyConnector:
+        return ReadOnlyConnector(source, access, work)
+
+    connector = open_source()
+    report = DataQualityProfiler(connector, root, now=NOW).profile_source()
+    connector.close()
+    model = propose_model("lojainc", source, "lake", report, policy, id_hints)
+    refine(model, load=["vendas=proposal"])
+    target = LakeTarget({"id": "lake", "engine": "lakehouse", "path": str(lake)}, work, "lojainc", "dev", policy, environ={})
+    try:
+        first = build_and_validate(work, policy, quality_policy, model, target, open_source, now=NOW)
+        stamp = NOW.strftime(STAMP)
+        with sqlite3.connect(db) as connection:
+            connection.execute("UPDATE vendas SET valor = '900,00', atualizado_em = ? WHERE id BETWEEN 10 AND 14", (stamp,))
+            connection.executemany("INSERT INTO vendas VALUES (?, '2026-06-29', 'Norte', 'A', '50,00', 1, 'Ana Souza', 1, 'Manaus', 'Alfa', ?)",
+                                   [(i, stamp) for i in range(601, 611)])
+            connection.execute("DELETE FROM vendas WHERE id IN (1, 2, 3)")
+        second = build_and_validate(work, policy, quality_policy, model, target, open_source, now=NOW)
+        stats = second["run"]["tables"]["vendas"]
+        operations = {item.get("operation") for item in target.history("silver", "vendas")}
+        deleted = target.query(f'SELECT COUNT(*) FROM {target.q("gold", "fact_vendas")} WHERE "_deleted" = 1')[0][0]
+        return (first["validation"]["passed"] and second["validation"]["passed"] and (stats["inserted"], stats["updated"], stats["deleted"]) == (10, 5, 3)
+                and "MERGE" in operations and deleted == 3)
+    finally:
+        target.close()
 
 
 def skipped_result(root: Path) -> dict[str, Any]:

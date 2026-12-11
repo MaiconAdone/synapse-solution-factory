@@ -121,6 +121,9 @@
     "doctor": "python scripts/synapse_de.py doctor --target <id>",
     "lake_requirements": "requirements-lake.txt",
     "lake_eval_command": "python scripts/run_evals.py lakehouse",
+    "incremental": "scripts/synapse_lib/data_engineering/incremental.py",
+    "stream": "python scripts/synapse_de.py stream --project <p> --env dev",
+    "incremental_eval_command": "python scripts/run_evals.py incremental",
     "cli": "scripts/synapse_de.py",
     "eval_command": "python scripts/run_evals.py data_engineering"
   },

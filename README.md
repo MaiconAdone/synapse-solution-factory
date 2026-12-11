@@ -553,7 +553,7 @@ python .\scripts\synapse_ops.py run
 python .\scripts\synapse_ops.py schedule
 ```
 
-**Engenharia de Dados Agentica** (`config/data_engineering_policy.json`, Fases 8a a 8c): a partir
+**Engenharia de Dados Agentica** (`config/data_engineering_policy.json`, Fases 8a a 8d): a partir
 do QA de dados, agentes recomendam a arquitetura, desenham Medalhao (Bronze, Silver, Gold) com
 Star Schema, constroem em dev no destino aprovado (PostgreSQL, SQL Server ou MySQL) e validam em
 12 portoes deterministicos (conciliacao, quarentena, idempotencia, replay). Na 8b: hierarquias
@@ -563,6 +563,9 @@ Na 8c: Data Lake, Delta Lake e Lakehouse locais (Delta + DuckDB, sem Spark), com
 CSV/Excel/JSON como fonte, time travel, compactacao e vacuum com aprovacao. Antes de construir
 no cliente, `python .\scripts\synapse_de.py doctor --target <id>` mostra o que instalar
 (lake: `pip install -r requirements-lake.txt`).
+Na 8d: carga incremental por marca d'agua (com janela e backfill em fatias), CDC por consulta sem
+CDC nativo, exclusao logica na Silver e na Gold e micro-lotes locais (`stream`) em dev e staging,
+com os 12 portoes por ciclo; a carga de cada tabela e confirmada no chat (`refine --load`).
 Staging com aprovacao, producao com aprovador nomeado, parada global e fontes sempre somente leitura.
 
 ```powershell
