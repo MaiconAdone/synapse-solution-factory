@@ -137,7 +137,8 @@ function Copy-Template {
         "History",
         "data_models",
         "studio",
-        "brand"
+        "brand",
+        "crews"
     )
     $SkipFiles = @(
         # Local configs of the Synapse (client sources, targets, Studio accounts) never go to a project.
@@ -148,6 +149,10 @@ function Copy-Template {
         "synapse_studio.py",
         "studio_policy.json",
         "studio.md",
+        # Agent crews (Fase 10) run from the Synapse inside the project folder; projects do not carry them.
+        "synapse_crew.py",
+        "crews_policy.json",
+        "agent_crews.md",
         "CLAUDE.md",
         "Dockerfile",
         "docker-compose.yml",
@@ -216,10 +221,12 @@ function Configure-RuntimeManifest {
     $RuntimeManifest = Get-Content $RuntimeManifestPath -Raw | ConvertFrom-Json
     # Synapse Studio stays in the Synapse (it operates the factory); projects do not carry it.
     $RuntimeManifest.PSObject.Properties.Remove("studio")
+    $RuntimeManifest.PSObject.Properties.Remove("agent_crews")
     $QaPolicyPath = Join-Path $Destino "config\qa_policy.json"
     if (Test-Path $QaPolicyPath) {
         $QaPolicyText = [System.IO.File]::ReadAllText($QaPolicyPath)
         $QaPolicyText = $QaPolicyText -replace '\s*"scripts/synapse_lib/studio",', ''
+        $QaPolicyText = $QaPolicyText -replace '\s*"scripts/synapse_lib/crews",', ''
         [System.IO.File]::WriteAllText($QaPolicyPath, $QaPolicyText, [System.Text.UTF8Encoding]::new($false))
     }
     if ($RuntimeManifest.assistant_channels) {

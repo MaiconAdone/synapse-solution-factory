@@ -80,7 +80,8 @@ class JobRunner:
         if spec is None:
             raise ActionError(f"unknown action {action_id}")
         python = project / ".venv" / "Scripts" / "python.exe"
-        values = {"python": str(python if python.exists() else Path(sys.executable)), "project": project.name, "approver": session.display_name}
+        values = {"python": str(python if python.exists() else Path(sys.executable)), "project": project.name, "approver": session.display_name,
+                  "synapse_root": str(self.root)}  # crews live in the Synapse and run inside the project folder
         for name, pattern in self.policy["parameters"].items():
             if name in params and name != "project":
                 if not re.match(pattern, str(params[name])):

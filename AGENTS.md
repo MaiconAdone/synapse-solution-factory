@@ -2,7 +2,11 @@
 
 - Codex usa o modelo OpenAI configurado diretamente para analisar, editar e revisar codigo.
 - Claude Code usa Anthropic diretamente.
-- Trabalhe com um unico assistente por tarefa; papeis de workflow ficam em `config/roles.json`.
+- Trabalhe com um coordenador por tarefa, que delega a especialistas da tripulacao do
+  universo, com orcamento e trilha de auditoria (`config/crews_policy.json`,
+  `docs/specifications/agent_crews.md`); papeis de workflow ficam em `config/roles.json`.
+  Tripulacao ativa: Engenharia de Dados (`python scripts/synapse_crew.py plan|run --crew data_engineering`);
+  aprovacoes nunca sao feitas pela tripulacao.
 - Acoes destrutivas ou externas seguem a matriz de autonomia de `config/harness_engineering_policy.json`.
 - Envie apenas arquivos e trechos relevantes. Comprima contexto grande antes do modelo.
 - Limite respostas locais normalmente a 512 tokens e contexto a 4096 tokens.

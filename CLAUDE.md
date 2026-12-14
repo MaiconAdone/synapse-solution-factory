@@ -90,9 +90,23 @@ Referencias oficiais:
 
 ## Governanca de Agentes e Custo
 
-Trabalhe com **um unico assistente por tarefa**. Nao ha swarm, fleets nem
-perfis de ativacao de agentes. Divida o trabalho em mais sessoes ou subagentes
-somente quando o usuario pedir.
+Trabalhe com **um coordenador por tarefa**, que delega a especialistas da
+tripulacao do universo, com orcamento e trilha de auditoria
+(`config/crews_policy.json`, `docs/specifications/agent_crews.md`). Nao ha
+swarm, fleets nem perfis de ativacao de agentes. Fora das tripulacoes, divida o
+trabalho em mais sessoes ou subagentes somente quando o usuario pedir.
+
+Tripulacoes de agentes (Fase 10): cada modulo ganha uma tripulacao, na ordem
+Engenharia de Dados (ativa) -> Analise e Visualizacao -> ML -> IA -> Chatbot.
+No Claude Code a sessao principal e o coordenador e delega aos subagentes de
+`.claude/agents/crews/<modulo>/` (gerados por
+`python scripts/synapse_crew.py agents --sync`; nao edite a mao). Pelo CLI ou
+pelo Studio: `python scripts/synapse_crew.py plan|run --crew data_engineering
+--workdir <projeto> --source <id> --model <nome> --target <id>`. Especialistas
+so rodam as ferramentas listadas para eles; leitura, rascunho e build em dev
+rodam sozinhos; confirmar modelo, promover, resetar marca d'agua e prod param e
+mostram o comando para a pessoa aprovar. Relatorio e trace em `artifacts/crews/`.
+As tripulacoes ficam no Synapse; os projetos gerados nao as carregam.
 
 Arquivos oficiais:
 

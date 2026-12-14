@@ -1,0 +1,240 @@
+"""Data engineering crew: evidence of each step and the specialists' analyses.
+
+Everything here reads artifacts of the project folder (workdir): quality reports,
+advice, the data model, runs and gate validations. Analyses carry statistics,
+names and decisions only - never row values - so they can feed an LLM briefing.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from scripts.synapse_lib.data_engineering.design import model_hash
+
+
+def _json(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    return rows
+
+
+class Workspace:
+    """Paths and artifacts of one project folder, using that folder's own policies."""
+
+    def __init__(self, workdir: Path, params: dict[str, str]) -> None:
+        self.workdir = workdir
+        self.params = params
+        de_policy = _json(workdir / "config" / "data_engineering_policy.json") or {}
+        quality_policy = _json(workdir / "config" / "data_quality_policy.json") or {}
+        self.models_dir = workdir / de_policy.get("project_files", {}).get("models_dir", "config/data_models")
+        outputs = de_policy.get("outputs", {})
+        self.de_dir = workdir / outputs.get("dir", "artifacts/data_engineering")
+        self.runs_path = workdir / outputs.get("runs", "artifacts/data_engineering/runs.jsonl")
+        self.halt_path = workdir / outputs.get("halt", "artifacts/data_engineering/HALT")
+        self.reports_dir = workdir / quality_policy.get("reports_dir", "artifacts/data_quality")
+
+    # --- artifacts -------------------------------------------------------------------------
+    def quality_report(self) -> dict[str, Any] | None:
+        source = self.params.get("source")
+        if not source:
+            return None
+        found = sorted((self.reports_dir / source).glob("*/quality_report.json"))
+        return _json(found[-1]) if found else None
+
+    def advice(self) -> dict[str, Any] | None:
+        source = self.params.get("source")
+        return _json(self.de_dir / "advice" / f"{source}.json") if source else None
+
+    def model(self) -> dict[str, Any] | None:
+        name = self.params.get("model")
+        return _json(self.models_dir / f"{name}.json") if name else None
+
+    def last_validation(self, env: str = "dev") -> dict[str, Any] | None:
+        model = self.model()
+        if model is None:
+            return None
+        current = model_hash(model)
+        run_ids = {r.get("run_id") for r in _jsonl(self.runs_path) if r.get("project") == model.get("project") and r.get("env") == env}
+        validations = [v for v in _jsonl(self.de_dir / "validations.jsonl")
+                       if v.get("run_id") in run_ids and v.get("model_hash") == current]
+        return validations[-1] if validations else None
+
+    def halted(self) -> bool:
+        return self.halt_path.exists()
+
+    # --- evidence ----------------------------------------------------------------------------
+    def evidence(self, kind: str) -> bool:
+        if kind == "quality_report":
+            return self.quality_report() is not None
+        if kind == "advice":
+            return self.advice() is not None
+        if kind == "model":
+            return self.model() is not None
+        if kind == "model_confirmed":
+            return (self.model() or {}).get("status") == "confirmed"
+        if kind == "dev_validated":
+            return bool((self.last_validation() or {}).get("passed"))
+        raise ValueError(f"unknown evidence {kind}")
+
+
+# --- analyses: one per specialist --------------------------------------------------------------
+def analyse(kind: str, ws: Workspace) -> dict[str, Any]:
+    return ANALYSES[kind](ws)
+
+
+def _profile(ws: Workspace) -> dict[str, Any]:
+    report = ws.quality_report()
+    if report is None:
+        return {"summary": ["Sem relatorio de QA da fonte ainda."], "facts": {}, "decisions": []}
+    summary = report.get("summary", {})
+    tables = [{"table": t.get("table"), "rows": t.get("row_count"), "score": t.get("score"), "band": t.get("band"),
+               "issues": len(t.get("issues", []))} for t in report.get("tables", [])]
+    worst = sorted((t for t in tables if t["score"] is not None), key=lambda t: t["score"])[:5]
+    lines = [f"{summary.get('tables', len(tables))} tabelas, nota media {summary.get('average_score')}, "
+             f"{summary.get('critical_issues', 0)} problemas criticos e {summary.get('high_issues', 0)} altos."]
+    lines += [f"{t['table']}: nota {t['score']} ({t['band']}), {t['rows']} linhas, {t['issues']} problemas" for t in worst]
+    decisions = [f"Tratar ou aceitar os problemas de {name} antes de construir." for name in summary.get("tables_needing_attention", [])]
+    return {"summary": lines, "facts": {"summary": summary, "tables": tables}, "decisions": decisions}
+
+
+def _relationships(ws: Workspace) -> dict[str, Any]:
+    report = ws.quality_report()
+    if report is None:
+        return {"summary": ["Sem relatorio de QA: os relacionamentos saem do perfil."], "facts": {}, "decisions": []}
+    relations = report.get("catalog", {}).get("relationships", [])
+    declared = [r for r in relations if r.get("origin") == "declared"]
+    inferred = [r for r in relations if r.get("origin") != "declared"]
+    orphans = [{"table": t.get("table"), "column": i.get("column"), "detail": i.get("detail")}
+               for t in report.get("tables", []) for i in t.get("issues", []) if i.get("code") == "orphan_foreign_keys"]
+    related = {r["from"].rsplit(".", 1)[0] for r in relations} | {r["to"].rsplit(".", 1)[0] for r in relations}
+    isolated = sorted(str(t.get("table")) for t in report.get("tables", []) if t.get("table") not in related)
+    lines = [f"{len(declared)} relacionamentos declarados e {len(inferred)} inferidos pelo nome das colunas; {len(orphans)} com orfaos."]
+    lines += [f"inferido: {r['from']} -> {r['to']}" for r in inferred[:10]]
+    lines += [f"orfaos: {o['table']}.{o['column']} ({o['detail']})" for o in orphans[:5]]
+    if isolated:
+        lines.append(f"tabelas sem relacionamento: {', '.join(isolated[:10])}")
+    decisions = [f"Confirmar {r['from']} -> {r['to']} e declarar em relationships da fonte." for r in inferred[:10]]
+    decisions += [f"Decidir o tratamento dos orfaos de {o['table']}.{o['column']} (a carga usa a chave -1)." for o in orphans[:5]]
+    return {"summary": lines, "facts": {"declared": declared, "inferred": inferred, "orphans": orphans, "isolated": isolated},
+            "decisions": decisions}
+
+
+def _advice(ws: Workspace) -> dict[str, Any]:
+    advice = ws.advice()
+    if advice is None:
+        return {"summary": ["Sem orientacao de arquitetura ainda."], "facts": {}, "decisions": []}
+    platform = advice.get("platform", {})
+    recommended = advice.get("recommended") or []
+    patterns = [r.get("pattern") for r in recommended if isinstance(r, dict)] if isinstance(recommended, list) else [recommended]
+    lines = [f"Padrao recomendado: {' + '.join(map(str, patterns)) or '-'}; plataforma: {platform.get('recommended')} ({platform.get('target_engine')})."]
+    lines += [f"evidencia: {item}" for item in (platform.get("evidence") or [])[:4]] if isinstance(platform.get("evidence"), list) else []
+    decisions = [] if ws.params.get("target") else ["Escolher o destino aprovado em config/data_targets.json (parametro --target)."]
+    return {"summary": lines, "facts": {"recommended": recommended, "platform": platform, "profile": advice.get("profile")},
+            "decisions": decisions}
+
+
+def _model(ws: Workspace) -> dict[str, Any]:
+    model = ws.model()
+    if model is None:
+        return {"summary": ["Sem modelo de dados ainda."], "facts": {}, "decisions": []}
+    star = model.get("star") or {}
+    facts = star.get("facts") or ([star["fact"]] if star.get("fact") else [])
+    dims = star.get("dimensions", [])
+    lines = [f"Modelo {model.get('project')} ({model.get('status')}): {len(model.get('tables', []))} tabelas na Silver, "
+             f"{len(facts)} fato(s), {len(dims)} dimensoes, {len(model.get('marts', []))} marts, vault "
+             f"{'ligado' if (model.get('vault') or {}).get('enabled') else 'desligado'}."]
+    lines += [f"fato {f.get('name')}: medidas {', '.join(map(str, f.get('measures', []))) or '-'}; data {f.get('date') or '-'}" for f in facts[:5]]
+    if star.get("grain"):
+        lines.append(f"grao: {star['grain']}")
+    lines += [f"dimensao {d.get('name')} (SCD {d.get('scd', 1)}): {d.get('reason')}" for d in dims[:8]]
+    hierarchies = (model.get("proposals") or {}).get("hierarchies", [])
+    decisions = [] if model.get("status") == "confirmed" else [
+        "Confirmar o grao de cada fato.", "Confirmar dimensoes, poda de colunas, marts e vault (refine no chat)."]
+    decisions += [f"Hierarquia sugerida: {h.get('child')} -> {h.get('parent')} (refine --snowflake)." for h in hierarchies[:5]]
+    return {"summary": lines, "facts": {"status": model.get("status"), "fact_tables": facts, "dimensions": dims,
+                                        "marts": model.get("marts", []), "hierarchies": hierarchies}, "decisions": decisions}
+
+
+def _loads(ws: Workspace) -> dict[str, Any]:
+    model = ws.model()
+    if model is None:
+        return {"summary": ["Sem modelo: as propostas de carga saem do desenho."], "facts": {}, "decisions": []}
+    rows = []
+    for table in model.get("tables", []):
+        proposal = table.get("load_proposal") or {}
+        rows.append({"table": table.get("name"), "current": (table.get("load") or {"mode": "full"}).get("mode"),
+                     "proposal": proposal.get("mode"), "watermark": proposal.get("watermark"), "why": proposal.get("why")})
+    pending = [r for r in rows if r["proposal"] and r["proposal"] != r["current"]]
+    lines = [f"{len(rows)} tabelas; {len(pending)} com proposta de carga diferente da atual."]
+    lines += [f"{r['table']}: {r['current']} -> proposta {r['proposal']}"
+              f"{' por ' + str(r['watermark']) if r['watermark'] else ''} ({r['why']})" for r in pending[:10]]
+    lines.append("Jobs: o agendador so mostra o comando (synapse_de.py schedule); quem cria a tarefa e o usuario.")
+    decisions = [f"Aceitar a carga de {r['table']}: synapse_de.py refine --project {model.get('project')} --load {r['table']}=proposal"
+                 for r in pending[:10]]
+    return {"summary": lines, "facts": {"loads": rows}, "decisions": decisions}
+
+
+def _approval(ws: Workspace) -> dict[str, Any]:
+    model = ws.model()
+    if model is None:
+        return {"summary": ["Sem modelo para aprovar."], "facts": {}, "decisions": []}
+    if model.get("status") == "confirmed":
+        return {"summary": [f"Modelo confirmado por {model.get('confirmed_by')}."], "facts": {"status": "confirmed"}, "decisions": []}
+    return {"summary": ["Modelo em rascunho: a construcao espera a confirmacao de uma pessoa."], "facts": {"status": model.get("status")},
+            "decisions": ["Revisar o modelo e confirmar (aprovacao humana)."]}
+
+
+def _build(ws: Workspace) -> dict[str, Any]:
+    validation = ws.last_validation()
+    if validation is None:
+        return {"summary": ["Nenhuma construcao em dev validada para a versao atual do modelo."], "facts": {}, "decisions": []}
+    failed = [g for g in validation.get("gates", []) if not g.get("passed")]
+    lines = [f"Ultima construcao em dev {validation.get('run_id')}: {'passou' if validation.get('passed') else 'falhou'} nos portoes "
+             f"({len(validation.get('gates', [])) - len(failed)}/{len(validation.get('gates', []))})."]
+    lines += [f"falhou {g.get('gate')}: {g.get('detail')}" for g in failed[:6]]
+    return {"summary": lines, "facts": {"run_id": validation.get("run_id"), "passed": validation.get("passed"),
+                                        "failed_gates": [g.get("gate") for g in failed]},
+            "decisions": [f"Corrigir {g.get('gate')} antes de promover." for g in failed[:6]]}
+
+
+def _review(ws: Workspace) -> dict[str, Any]:
+    model, validation = ws.model(), ws.last_validation()
+    report = ws.quality_report() or {}
+    critical = (report.get("summary") or {}).get("critical_issues", 0)
+    ready = bool(model and model.get("status") == "confirmed" and validation and validation.get("passed"))
+    lines = [f"Modelo {'confirmado' if model and model.get('status') == 'confirmed' else 'nao confirmado'}; "
+             f"dev {'validado' if validation and validation.get('passed') else 'sem validacao aprovada'}; "
+             f"{critical} problemas criticos de QA na fonte."]
+    lines.append("Pronto para pedir a promocao para staging." if ready else "Ainda nao esta pronto para staging.")
+    decisions = ["Pedir ao aprovador a promocao para staging (aprovacao humana)."] if ready else []
+    if critical:
+        decisions.append("Registrar a decisao sobre os problemas criticos de QA antes de staging.")
+    return {"summary": lines, "facts": {"ready_for_staging": ready, "critical_issues": critical}, "decisions": decisions}
+
+
+ANALYSES = {
+    "profile": _profile,
+    "relationships": _relationships,
+    "advice": _advice,
+    "model": _model,
+    "loads": _loads,
+    "approval": _approval,
+    "build": _build,
+    "review": _review,
+}

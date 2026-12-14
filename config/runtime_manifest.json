@@ -111,6 +111,17 @@
     "cli": "python scripts/synapse_data.py recommend --source <id>",
     "eval_command": "python scripts/run_evals.py recommendation"
   },
+  "agent_crews": {
+    "enabled": true,
+    "policy": "config/crews_policy.json",
+    "spec_path": "docs/specifications/agent_crews.md",
+    "package": "scripts/synapse_lib/crews",
+    "cli": "python scripts/synapse_crew.py plan|run --crew <modulo> --workdir <projeto>",
+    "claude_code_agents": ".claude/agents/crews",
+    "rule": "one coordinator per task delegates to the module crew, within a budget and with an audit trail; approvals stay with people",
+    "active": ["data_engineering"],
+    "generated_projects_carry_it": false
+  },
   "studio": {
     "enabled": true,
     "policy": "config/studio_policy.json",

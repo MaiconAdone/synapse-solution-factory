@@ -49,7 +49,7 @@
   "journey": [
     {"id": "briefing", "label": "Briefing e analise (ADR)", "evidence": [{"path": "config/business_solution_analysis.json", "field": "status", "equals": "analyzed"}], "actions": []},
     {"id": "data_quality", "label": "QA de dados", "evidence": [{"glob": "artifacts/data_quality/**/quality_report.json"}], "actions": ["data_quality", "recommend"]},
-    {"id": "data_engineering", "label": "Engenharia de Dados", "module": "data_engineering", "evidence": [{"glob": "artifacts/data_engineering/runs.jsonl"}], "actions": ["de_advise", "de_design", "de_confirm", "de_build", "de_promote_staging"]},
+    {"id": "data_engineering", "label": "Engenharia de Dados", "module": "data_engineering", "evidence": [{"glob": "artifacts/data_engineering/runs.jsonl"}], "actions": ["crew_data_engineering", "de_advise", "de_design", "de_confirm", "de_build", "de_promote_staging"]},
     {"id": "analytics", "label": "Analise e Visualizacao", "module": "analytics", "evidence": [{"path": "artifacts/analytics/dashboard.html"}], "actions": ["analytics_validate", "analytics_dashboard", "analytics_powerbi"]},
     {"id": "ml", "label": "ML", "module": "ml", "evidence": [{"glob": "artifacts/models/*"}], "actions": ["eval_ml"]},
     {"id": "ai", "label": "IA (RAG e agentes)", "module": "ai", "evidence": [{"glob": "artifacts/rag_indexes/*"}, {"path": "config/solution_agents.json"}], "actions": ["eval_agent", "eval_rag"]},
@@ -61,6 +61,7 @@
     "harness_audit": {"label": "Auditar harness", "permission": "run", "argv": ["{python}", "scripts/audit_harness.py"]},
     "data_quality": {"label": "QA de dados da fonte", "permission": "run", "argv": ["{python}", "scripts/synapse_data.py", "quality", "--source", "{source}"]},
     "recommend": {"label": "Recomendar pela evidencia", "permission": "run", "argv": ["{python}", "scripts/synapse_data.py", "recommend", "--source", "{source}"]},
+    "crew_data_engineering": {"label": "Rodar tripulacao de Engenharia de Dados", "permission": "run", "argv": ["{python}", "{synapse_root}/scripts/synapse_crew.py", "run", "--crew", "data_engineering", "--workdir", ".", "--source", "{source}", "--model", "{project}", "--target", "{target}", "--by", "{approver}"]},
     "de_advise": {"label": "Orientar arquitetura de dados", "permission": "run", "argv": ["{python}", "scripts/synapse_de.py", "advise", "--source", "{source}"]},
     "de_design": {"label": "Desenhar Medalhao + Star", "permission": "run", "argv": ["{python}", "scripts/synapse_de.py", "design", "--project", "{project}", "--source", "{source}", "--target", "{target}"]},
     "de_confirm": {"label": "Confirmar modelo de dados", "permission": "approve", "argv": ["{python}", "scripts/synapse_de.py", "confirm", "--project", "{project}", "--approver", "{approver}"]},

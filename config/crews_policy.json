@@ -1,0 +1,166 @@
+{
+  "schema": "synapse-agent-crews.v1",
+  "purpose": "Agent crews per universe module: one coordinator per task delegates to the specialists of the module crew, within a budget and with an audit trail, so the team can run a project of that module from Claude Code or Synapse Studio. Specialists propose and run only their listed tools; deterministic gates validate; people approve.",
+  "rule": "One coordinator per task delegates to the specialists of the universe crew, within a budget and with an audit trail. Specialists only use the tools listed for them, never a free command; anything outside the auto autonomy stops and waits for a person.",
+  "runs_in": "synapse",
+  "generated_projects_carry_it": false,
+  "workdir_rule": "The coordinator lives in the Synapse and runs each tool inside the project folder (--workdir), with that folder's scripts and configs; the default workdir is the Synapse itself.",
+  "order": ["data_engineering", "analytics", "ml", "ai", "chatbot"],
+  "budget": {
+    "max_tool_runs": 12,
+    "max_llm_calls": 8,
+    "max_llm_tokens": 24000,
+    "max_minutes": 90,
+    "tool_timeout_seconds": 3600
+  },
+  "autonomy": {
+    "auto": ["read", "draft", "dev_build"],
+    "requires_approval": ["confirm_model", "promote", "watermark_reset", "resume", "vacuum"],
+    "forbidden": ["write_to_source", "prod_without_named_approver", "free_command", "approve_for_a_person"],
+    "approval_rule": "the coordinator never runs an approval tool; it stops, explains why and prints the exact command for the approver to run in the chat, the terminal or Synapse Studio"
+  },
+  "parameters": {
+    "source": "^[A-Za-z0-9_-]{1,64}$",
+    "model": "^[A-Za-z0-9_-]{1,64}$",
+    "target": "^[A-Za-z0-9_-]{1,64}$"
+  },
+  "audit": {
+    "dir": "artifacts/crews",
+    "runs": "artifacts/crews/runs.jsonl",
+    "trace": "artifacts/crews/<run_id>/trace.jsonl",
+    "report": "artifacts/crews/<run_id>/report.md"
+  },
+  "llm": {
+    "used_for": ["briefing"],
+    "never_sent": ["row values", "credentials", "masked columns", "connection strings"],
+    "rule": "optional: without the anthropic SDK and ANTHROPIC_API_KEY every step runs and the briefings are skipped; with them, each specialist writes a short briefing from its statistics through the LlmGateway"
+  },
+  "claude_code": {
+    "agents_dir": ".claude/agents/crews",
+    "coordinator": "the main Claude Code session acts as the coordinator and delegates to these subagents",
+    "sync": "python scripts/synapse_crew.py agents --sync",
+    "models": {"economy": "haiku", "balanced": "sonnet"}
+  },
+  "tools": {
+    "data_quality": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_data.py", "quality", "--source", "{source}"]},
+    "de_advise": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "advise", "--source", "{source}"]},
+    "de_design": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_de.py", "design", "--project", "{model}", "--source", "{source}", "--target", "{target}"]},
+    "de_suggest": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "suggest", "--project", "{model}"]},
+    "de_schedule": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "schedule"]},
+    "de_plan": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "plan", "--project", "{model}"]},
+    "de_confirm": {"autonomy": "confirm_model", "argv": ["{python}", "scripts/synapse_de.py", "confirm", "--project", "{model}", "--approver", "\"<seu nome>\""]},
+    "de_build": {"autonomy": "dev_build", "argv": ["{python}", "scripts/synapse_de.py", "build", "--project", "{model}"]},
+    "de_status": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "status", "--last", "5"]},
+    "de_promote_staging": {"autonomy": "promote", "argv": ["{python}", "scripts/synapse_de.py", "promote", "--project", "{model}", "--to", "staging", "--approver", "\"<seu nome>\""]}
+  },
+  "crews": [
+    {
+      "id": "data_engineering",
+      "module": "data_engineering",
+      "label": "Tripulacao de Engenharia de Dados",
+      "status": "active",
+      "params": ["source", "model", "target"],
+      "coordinator": {
+        "id": "de-coordinator",
+        "label": "Coordenador de Engenharia de Dados",
+        "owner_role": "orchestration-manager",
+        "tier": "balanced",
+        "does": "le o estado do projeto, delega cada etapa ao especialista, respeita o orcamento, para nas aprovacoes e entrega o relatorio da execucao"
+      },
+      "specialists": [
+        {
+          "id": "de-profiler",
+          "label": "Perfilador",
+          "owner_role": "data-engineering",
+          "tier": "economy",
+          "does": "perfila as fontes (somente leitura): tabelas, linhas, completude, unicidade, validade, atualidade e nota por tabela",
+          "tools": ["data_quality"],
+          "step": {"tool": "data_quality", "requires": [], "done": "quality_report"},
+          "analysis": "profile",
+          "asks": ["Quais tabelas entram no escopo?", "Ha tabelas historicas (sem atualizacao esperada)?"]
+        },
+        {
+          "id": "de-relationships",
+          "label": "Analista de relacionamentos",
+          "owner_role": "data-engineering",
+          "tier": "economy",
+          "does": "le chaves e relacionamentos declarados e inferidos, orfaos e tabelas sem chave; propoe relacionamentos para o dono dos dados confirmar",
+          "tools": [],
+          "step": {"tool": null, "requires": ["de-profiler"], "done": "quality_report"},
+          "analysis": "relationships",
+          "asks": ["Os relacionamentos inferidos estao corretos? Declare os confirmados em relationships da fonte.", "Qual e a chave das tabelas sem chave?"]
+        },
+        {
+          "id": "de-platform-architect",
+          "label": "Arquiteto de plataforma",
+          "owner_role": "data-engineering",
+          "tier": "balanced",
+          "does": "recomenda padrao (Medalhao + Star, Snowflake, Data Vault) e plataforma (DW relacional ou lakehouse) com evidencia do perfil",
+          "tools": ["de_advise"],
+          "step": {"tool": "de_advise", "requires": ["de-profiler"], "done": "advice"},
+          "analysis": "advice",
+          "asks": ["Qual destino aprovado em config/data_targets.json recebe o modelo?"]
+        },
+        {
+          "id": "de-dimensional-modeler",
+          "label": "Modelador dimensional",
+          "owner_role": "data-engineering",
+          "tier": "balanced",
+          "does": "desenha o rascunho Medalhao + Star Schema: fatos, medidas, dimensoes, grao, marts e vault",
+          "tools": ["de_design", "de_suggest"],
+          "step": {"tool": "de_design", "requires": ["de-platform-architect"], "done": "model"},
+          "analysis": "model",
+          "asks": ["O grao de cada fato esta correto?", "Alguma dimensao precisa de historico (SCD 2) ou hierarquia (Snowflake)?"]
+        },
+        {
+          "id": "de-load-engineer",
+          "label": "Engenheiro de carga e jobs",
+          "owner_role": "data-engineering",
+          "tier": "economy",
+          "does": "le as propostas de carga (full, marca d'agua, CDC por consulta) e mostra o comando do agendador dos jobs",
+          "tools": ["de_schedule"],
+          "step": {"tool": "de_schedule", "requires": ["de-dimensional-modeler"], "done": "model"},
+          "analysis": "loads",
+          "asks": ["Aceita as propostas de carga? Confirme com: synapse_de.py refine --project <modelo> --load TABELA=proposal"]
+        },
+        {
+          "id": "de-model-approval",
+          "label": "Aprovacao do modelo",
+          "owner_role": "orchestration-manager",
+          "tier": "economy",
+          "does": "ponto de controle humano: o modelo so e construido depois de confirmado por uma pessoa",
+          "tools": ["de_confirm"],
+          "step": {"tool": "de_confirm", "requires": ["de-dimensional-modeler"], "done": "model_confirmed"},
+          "analysis": "approval",
+          "asks": []
+        },
+        {
+          "id": "de-builder",
+          "label": "Construtor",
+          "owner_role": "data-engineering",
+          "tier": "economy",
+          "does": "constroi em dev pelo guard de DDL e roda os 12 portoes",
+          "tools": ["de_plan", "de_build"],
+          "step": {"tool": "de_build", "requires": ["de-model-approval"], "done": "dev_validated"},
+          "analysis": "build",
+          "asks": []
+        },
+        {
+          "id": "de-reviewer",
+          "label": "Revisor",
+          "owner_role": "qa-lead",
+          "tier": "balanced",
+          "does": "revisa portoes, rejeicoes e problemas do modelo e prepara a promocao para staging (aprovacao humana)",
+          "tools": ["de_status", "de_promote_staging"],
+          "step": {"tool": null, "requires": ["de-builder"], "done": "dev_validated"},
+          "analysis": "review",
+          "asks": []
+        }
+      ]
+    },
+    {"id": "analytics", "module": "analytics", "label": "Tripulacao de Analise e Visualizacao", "status": "planned", "specialists": []},
+    {"id": "ml", "module": "ml", "label": "Tripulacao de ML", "status": "planned", "specialists": []},
+    {"id": "ai", "module": "ai", "label": "Tripulacao de IA (RAG e agentes)", "status": "planned", "specialists": []},
+    {"id": "chatbot", "module": "chatbot", "label": "Tripulacao de Chatbot", "status": "planned", "specialists": []}
+  ]
+}

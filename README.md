@@ -16,8 +16,10 @@ atalhos de modulos; qualquer outra combinacao vira o universo `custom`
   time conduzir a jornada completa ou so os modulos contratados
   (`python scripts/synapse_studio.py serve`, [spec](docs/specifications/studio.md)).
   Todas ligadas a mesma Solution Factory, memoria compartilhada e governanca.
-- Um unico assistente por tarefa, com governanca de agentes e roteamento de
-  modelos por custo.
+- Um coordenador por tarefa, que delega a tripulacao de agentes do modulo
+  (Engenharia de Dados ativa; depois Analise, ML, IA e Chatbot), com orcamento,
+  trilha de auditoria e roteamento de modelos por custo
+  ([spec](docs/specifications/agent_crews.md)).
 - Sem backend, frontend ou chaves de API: roda como scripts locais; Claude Code
   e Codex usam a propria autenticacao.
 
@@ -628,8 +630,10 @@ python .\scripts\synapse_qa.py report
 
 ## 6. Governanca de agentes e custo
 
-- **Um unico assistente por tarefa** (Claude Code ou Codex). Nao ha swarm,
-  fleets nem perfis de ativacao de agentes.
+- **Um coordenador por tarefa** (Claude Code ou Codex), que delega aos
+  especialistas da tripulacao do modulo (`config/crews_policy.json`) com
+  orcamento e trilha de auditoria. Nao ha swarm, fleets nem perfis de ativacao
+  de agentes.
 - **Papeis** (`config/roles.json`): 16 responsabilidades usadas pelos
   workflows em `config/workflows/synapse/*.json` para dizer quem responde por
   cada etapa (orchestration-manager, product-strategy, data-engineering,
