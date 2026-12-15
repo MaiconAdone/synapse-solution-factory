@@ -41,6 +41,7 @@ UNION_PATHS: dict[str, tuple[str, ...]] = {
     "config/llm_solution_factory_policy.json": ("architecture_rules",),
 }
 _INLINE = re.compile(r'^(\s*"(?P<key>[^"]+)":\s*)(?P<value>\[.*\])(?P<comma>,?)\s*$')
+_OPEN_LIST = re.compile(r'^(?P<indent>\s*)"(?P<key>[^"]+)":\s*\[\s*$')
 
 
 def _targets(node: Any, path: tuple[str, ...]) -> list[Any]:
@@ -126,6 +127,32 @@ def _apply_data(data: Any, rel: str, items: list[dict[str, Any]]) -> None:
                         holder[item["key"]] = item["value"]
 
 
+def _patch_multiline_lists(lines: list[str], item: dict[str, Any]) -> None:
+    """Rewrite a list written one value per line ("key": [ ... ]) keeping its indentation."""
+    index = 0
+    while index < len(lines):
+        opened = _OPEN_LIST.match(lines[index])
+        if not opened or opened["key"] != item["key"]:
+            index += 1
+            continue
+        end = next((i for i in range(index + 1, len(lines)) if lines[i].strip() in {"]", "],"}), None)
+        if end is None:
+            return
+        try:
+            values = json.loads("[" + "".join(lines[index + 1:end]) + "]")
+        except ValueError:
+            index = end + 1
+            continue
+        if values == item["old"]:
+            inner = lines[index + 1][: len(lines[index + 1]) - len(lines[index + 1].lstrip())] if end > index + 1 else opened["indent"] + "  "
+            body = [f"{inner}{json.dumps(value, ensure_ascii=False)}," for value in item["new"]]
+            if body:
+                body[-1] = body[-1][:-1]
+            lines[index + 1:end] = body
+            end = index + 1 + len(body)
+        index = end + 1
+
+
 def _patch_text(text: str, items: list[dict[str, Any]]) -> str:
     lines = text.split("\n")
     for item in items:
@@ -134,6 +161,7 @@ def _patch_text(text: str, items: list[dict[str, Any]]) -> str:
                 match = _INLINE.match(line)
                 if match and match["key"] == item["key"] and json.loads(match["value"]) == item["old"]:
                     lines[index] = f"{match.group(1)}{json.dumps(item['new'], ensure_ascii=False)}{match['comma']}"
+            _patch_multiline_lists(lines, item)
             continue
         last_key, last_value = list(item["holder"].items())[-1]
         expected = f'"{last_key}": {json.dumps(last_value, ensure_ascii=False)}'

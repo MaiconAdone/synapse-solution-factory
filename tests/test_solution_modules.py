@@ -103,6 +103,25 @@ def test_wire_custom_registers_the_composition_in_a_generated_project(tmp_path):
     assert (project / "config/fine_tuning_policy.json").read_text(encoding="utf-8") == original  # no AI module
 
 
+@pytest.mark.parametrize("module", ["data_engineering", "analytics", "ml", "ai", "chatbot"])
+def test_every_single_module_can_be_wired(tmp_path, module):
+    """Regression: -Modulos ai failed on lists written one value per line (ai_ml_enterprise_spec.json)."""
+    project = tmp_path / "proj"
+    shutil.copytree(ROOT / "config", project / "config")
+    module_wiring.wire_custom(project, [module])
+    assert module_wiring.wire_custom(project, [module])["written"] == {}  # idempotent
+
+
+def test_multiline_lists_keep_their_layout(tmp_path):
+    project = tmp_path / "proj"
+    shutil.copytree(ROOT / "config", project / "config")
+    module_wiring.wire_custom(project, ["ai"])
+    text = (project / "config/ai_ml_enterprise_spec.json").read_text(encoding="utf-8")
+    spec = json.loads(text)
+    assert registry.CUSTOM in spec["ai_framework_selection"]["enabled_for_universes"]
+    assert '"enabled_for_universes": [\n' in text.replace("\r\n", "\n")  # still one value per line
+
+
 def test_powershell_factory_composes_modules_like_python():
     probes = [
         "data_engineering,analytics,chatbot",
