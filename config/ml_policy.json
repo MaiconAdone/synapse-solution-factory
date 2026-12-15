@@ -1,0 +1,45 @@
+{
+  "schema": "synapse-ml-workflow.v1",
+  "purpose": "Predictive ML workflow of a project: frame the problem on a curated dataset, train candidates against a baseline on a holdout split, run ML QA, get the model owner's approval, then write the model card and the drift reference.",
+  "project_files": {
+    "spec": "ml/model_spec.json",
+    "approval": "ml/approval.json"
+  },
+  "outputs": {
+    "evaluation": "artifacts/ml/evaluation.json",
+    "candidate": "artifacts/ml/candidate_model.json",
+    "model_card": "artifacts/ml/model_card.md",
+    "reference": "artifacts/ml/reference.jsonl"
+  },
+  "data": {
+    "layer": "curated",
+    "min_rows": 50,
+    "id_like_unique_ratio": 0.98,
+    "time_column_names": ["data", "date", "dia", "mes", "month", "periodo", "period", "ano_mes", "competencia", "semana", "week"],
+    "sensitive_column_patterns": ["sexo", "genero", "gender", "raca", "etnia", "race", "religiao", "idade", "age", "cpf", "nascimento"],
+    "segment_max_levels": 12
+  },
+  "split": {"test_fraction": 0.25, "seed": 42, "methods": ["random", "time"]},
+  "candidates": {
+    "classification": ["logistic_regression", "neural_network_classifier"],
+    "regression": ["linear_regression", "ridge_regression", "neural_network_regression"],
+    "forecasting": ["moving_average_forecast", "seasonal_naive_forecast"]
+  },
+  "baselines": {"classification": "majority_class", "regression": "train_mean", "forecasting": "last_value"},
+  "primary_metric": {"classification": "f1", "regression": "rmse", "forecasting": "mae"},
+  "lower_is_better": ["rmse", "mae", "log_loss"],
+  "gates": {
+    "min_relative_gain_over_baseline": 0.05,
+    "ml_qa_thresholds": "config/qa_policy.json#ml_qa.thresholds",
+    "rule": "the chosen candidate must beat the baseline on the holdout by the minimum relative gain and pass ML QA (no critical or high issue)"
+  },
+  "approval": {
+    "rule": "the model owner approves the evaluated candidate; the approval is tied to the spec hash and the curated dataset version, and any change returns the model to draft",
+    "requires_passing_evaluation": true
+  },
+  "privacy": "sensitive columns are never features by default; they are only used to measure fairness gaps. Reports carry metrics and column names, never rows.",
+  "monitoring": {
+    "drift_command": "python scripts/synapse_ci.py drift --reference artifacts/ml/reference.jsonl --current <novo lote .jsonl ou .csv>",
+    "rule": "drift opens a retraining request pending approval; the model is never retrained by itself"
+  }
+}

@@ -96,15 +96,15 @@ swarm, fleets nem perfis de ativacao de agentes. Fora das tripulacoes, divida o
 trabalho em mais sessoes ou subagentes somente quando o usuario pedir.
 
 Tripulacoes de agentes (Fase 10): cada modulo ganha uma tripulacao, na ordem
-Engenharia de Dados e Analise e Visualizacao (ativas) -> ML -> IA -> Chatbot.
+Engenharia de Dados, Analise e Visualizacao e ML (ativas) -> IA -> Chatbot.
 No Claude Code a sessao principal e o coordenador e delega aos subagentes de
 `.claude/agents/crews/<modulo>/` (gerados por
 `python scripts/synapse_crew.py agents --sync`; nao edite a mao). Pelo CLI ou
 pelo terminal: `python scripts/synapse_crew.py plan|run --crew data_engineering
 --workdir <projeto> --source <id> --model <nome> --target <id>` ou
-`--crew analytics --workdir <projeto>`. Especialistas
+`--crew analytics --workdir <projeto>` ou `--crew ml --workdir <projeto> --dataset <curado> --label <alvo>`. Especialistas
 so rodam as ferramentas listadas para eles; leitura, rascunho e build em dev
-rodam sozinhos; confirmar modelo ou KPIs, promover, resetar marca d'agua e prod param e
+rodam sozinhos; confirmar modelo (dados ou ML) ou KPIs, promover, resetar marca d'agua e prod param e
 mostram o comando para a pessoa aprovar. Relatorio e trace em `artifacts/crews/`.
 As tripulacoes ficam no Synapse; os projetos gerados nao as carregam.
 
@@ -407,6 +407,17 @@ Antes de chamar LLM:
   e do painel (editou, volta a rascunho).
   Gate: `python scripts/run_evals.py analytics`. Confirme definicao, dono e
   meta de cada KPI com o usuario no chat.
+
+## ML Preditivo (universo `ml`)
+
+- `config/ml_policy.json` e `docs/specifications/ml_workflow.md`: o modelo so
+  treina na camada curada. CLI: `python scripts/synapse_ml.py init|train|confirm|card|monitor|status`.
+  `init --dataset --label` rascunha `ml/model_spec.json` (ids, tempo e colunas
+  sensiveis fora das features); `train` mede baseline e candidatos no holdout
+  (ganho minimo de 5% e QA de ML); `confirm --approver` e a aprovacao do dono do
+  modelo e registra o modelo, presa a especificacao e a versao do dataset;
+  `card` gera o model card e `monitor` a referencia de drift. Confirme no chat
+  decisao apoiada, metrica de sucesso, dono e risco de vazamento.
 
 ## QA (Quality Assurance)
 

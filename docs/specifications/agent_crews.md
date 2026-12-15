@@ -5,7 +5,7 @@ delega a especialistas, com orcamento e trilha de auditoria. O objetivo e
 facilitar a execucao dos projetos de cada universo pelo Claude Code. Fonte unica: `config/crews_policy.json`.
 
 Ordem: Engenharia de Dados (ativa, piloto) -> Analise e Visualizacao (ativa)
--> ML -> IA (RAG e agentes) -> Chatbot (planejadas).
+-> ML (ativa) -> IA (RAG e agentes) -> Chatbot (planejadas).
 
 ## Regras
 
@@ -63,6 +63,24 @@ editar um KPI ou grafico depois, a tripulacao valida de novo e volta a pedir a
 aprovacao. Sem dados curados, o curador explica o caminho
 `synapse_data.py extract -> clean -> curate`.
 
+## Tripulacao de ML
+
+| Especialista | Faz | Ferramenta | Autonomia |
+|---|---|---|---|
+| Curador de dados | confere o dataset curado do modelo | `synapse_data.py datasets` | leitura |
+| Enquadrador do problema | rascunha `ml/model_spec.json` (tipo, alvo, features, metrica, divisao) | `synapse_ml.py init --dataset --label` | rascunho |
+| Auditor de features | ids, tempo e sensiveis fora das features; vazamento do alvo | le a especificacao | leitura |
+| Treinador | baseline e candidatos no holdout | `synapse_ml.py train` | build em dev |
+| Validador (QA de ML) | vazamento, segmentos, justica, calibracao, robustez, reprodutibilidade | le a avaliacao | leitura |
+| Aprovacao do modelo | ponto de controle do dono do modelo; registra o modelo | `synapse_ml.py confirm` | aprovacao |
+| Documentador | model card | `synapse_ml.py card` | rascunho |
+| Monitor de drift | referencia de drift e comando do PSI | `synapse_ml.py monitor` | rascunho |
+| Revisor | prepara sombra, promocao pelo CI/CD e UAT | le os artefatos | leitura |
+
+Parametros: `--dataset <curado> --label <alvo>` na primeira execucao (depois a
+especificacao guarda os dois). A aprovacao fica presa ao hash da especificacao e
+a versao do dataset curado.
+
 ## Como usar
 
 Pelo Claude Code: a sessao principal e o coordenador e delega aos subagentes de
@@ -76,6 +94,7 @@ Pelo terminal:
 
 ```powershell
 python scripts/synapse_crew.py run  --crew analytics --workdir <pasta do projeto>
+python scripts/synapse_crew.py run  --crew ml --workdir <pasta do projeto> --dataset clientes --label churn
 python scripts/synapse_crew.py plan --crew data_engineering --workdir <pasta do projeto> --source <fonte> --model <modelo> --target <destino>
 python scripts/synapse_crew.py run  --crew data_engineering --workdir <pasta do projeto> --source <fonte> --model <modelo> --target <destino>
 ```

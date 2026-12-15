@@ -33,46 +33,50 @@ class ModelService:
     def get_model(self, model_id: str) -> dict[str, Any]:
         return self._find_model(model_id)
 
-    def train(self, request: ModelTrainingRequest) -> dict[str, Any]:
-        records = self._load_records(request)
+    def fit(self, request: ModelTrainingRequest, records: list[dict[str, Any]] | None = None) -> tuple[dict[str, Any], dict[str, float]]:
+        """Train without registering: returns (artifact, training metrics). The artifact can be used by predict_artifact."""
+        records = self._load_records(request) if records is None else records
         if request.problem_type == "forecasting":
             artifact, metrics = self._train_forecast(request, records)
         elif request.problem_type == "classification":
             artifact, metrics = self._train_classifier(request, records)
         else:
             artifact, metrics = self._train_regressor(request, records)
+        artifact.update({
+            "name": request.model_name,
+            "problem_type": request.problem_type,
+            "algorithm": request.algorithm,
+            "feature_columns": request.feature_columns,
+            "target_column": request.target_column,
+        })
+        return artifact, metrics
 
+    def train(self, request: ModelTrainingRequest) -> dict[str, Any]:
+        artifact, metrics = self.fit(request)
+        return self.register(artifact, metrics)
+
+    def register(self, artifact: dict[str, Any], metrics: dict[str, Any], extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Write the artifact under artifacts/models and add it to the registry."""
         now = datetime.now(timezone.utc)
         version = now.strftime("%Y%m%d%H%M%S")
-        model_slug = self._slugify(request.model_name)
-        model_id = f"{model_slug}-{version}"
-        artifact.update(
-            {
-                "id": model_id,
-                "name": request.model_name,
-                "version": version,
-                "problem_type": request.problem_type,
-                "algorithm": request.algorithm,
-                "feature_columns": request.feature_columns,
-                "target_column": request.target_column,
-                "created_at": now.isoformat(),
-            }
-        )
+        model_id = f"{self._slugify(artifact['name'])}-{version}"
+        artifact = {**artifact, "id": model_id, "version": version, "created_at": now.isoformat(), **(extra or {})}
         artifact_path = self.models_dir / f"{model_id}.json"
         self.models_dir.mkdir(parents=True, exist_ok=True)
         artifact_path.write_text(json.dumps(artifact, indent=2), encoding="utf-8")
 
         model_summary = {
             "id": model_id,
-            "name": request.model_name,
+            "name": artifact["name"],
             "version": version,
-            "problem_type": request.problem_type,
-            "algorithm": request.algorithm,
-            "feature_columns": request.feature_columns,
-            "target_column": request.target_column,
+            "problem_type": artifact["problem_type"],
+            "algorithm": artifact["algorithm"],
+            "feature_columns": artifact["feature_columns"],
+            "target_column": artifact["target_column"],
             "metrics": metrics,
             "artifact_path": str(artifact_path.relative_to(self.root)),
             "created_at": artifact["created_at"],
+            **(extra or {}),
         }
         registry = self._load_registry()
         registry["models"] = [model for model in registry["models"] if model["id"] != model_id]
@@ -80,7 +84,7 @@ class ModelService:
         self._save_registry(registry)
         return {
             "model_id": model_id,
-            "model_name": request.model_name,
+            "model_name": artifact["name"],
             "version": version,
             "artifact_path": model_summary["artifact_path"],
             "metrics": metrics,
@@ -91,31 +95,27 @@ class ModelService:
         artifact_path = self.root / model["artifact_path"]
         artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
         features = self._normalize_features(request.features, artifact.get("feature_columns", []))
+        prediction, details = self.predict_artifact(artifact, features)
+        return {"model_id": model_id, "prediction": prediction, "features": features, "details": details}
 
+    def predict_artifact(self, artifact: dict[str, Any], features: dict[str, float]) -> tuple[float | str, dict[str, Any]]:
+        """Prediction of one row from an artifact returned by fit (or read from the registry)."""
         if artifact["problem_type"] == "forecasting":
             forecast = artifact["forecast"]
-            prediction = float(forecast[0])
-            return {"model_id": model_id, "prediction": prediction, "features": features, "details": {"forecast": forecast}}
+            return float(forecast[0]), {"forecast": forecast}
 
         x = np.array([features[column] for column in artifact["feature_columns"]], dtype=float)
         if artifact["algorithm"] in {"linear_regression", "ridge_regression"}:
-            prediction = float(artifact["intercept"] + np.dot(np.array(artifact["weights"], dtype=float), x))
-            return {"model_id": model_id, "prediction": prediction, "features": features, "details": {}}
+            return float(artifact["intercept"] + np.dot(np.array(artifact["weights"], dtype=float), x)), {}
 
         if artifact["algorithm"] == "neural_network_regression":
-            prediction = float(self._mlp_forward(x, artifact)[0])
-            return {"model_id": model_id, "prediction": prediction, "features": features, "details": {}}
+            return float(self._mlp_forward(x, artifact)[0]), {}
 
         if artifact["algorithm"] in {"logistic_regression", "neural_network_classifier"}:
             probability = float(self._classification_probability(x, artifact))
             labels = artifact["classes"]
             prediction = labels[1] if probability >= 0.5 else labels[0]
-            return {
-                "model_id": model_id,
-                "prediction": prediction,
-                "features": features,
-                "details": {"probability": probability, "positive_class": labels[1]},
-            }
+            return prediction, {"probability": probability, "positive_class": labels[1]}
 
         raise ModelServiceError(f"Unsupported algorithm: {artifact['algorithm']}")
 

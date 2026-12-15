@@ -15,7 +15,7 @@ atalhos de modulos; qualquer outra combinacao vira o universo `custom`
   **Codex**), para a jornada completa ou so os modulos contratados, todos
   ligados a mesma Solution Factory, memoria compartilhada e governanca.
 - Um coordenador por tarefa, que delega a tripulacao de agentes do modulo
-  (Engenharia de Dados e Analise ativas; depois ML, IA e Chatbot), com orcamento,
+  (Engenharia de Dados, Analise e ML ativas; depois IA e Chatbot), com orcamento,
   trilha de auditoria e roteamento de modelos por custo
   ([spec](docs/specifications/agent_crews.md)).
 - Sem backend, frontend ou chaves de API: roda como scripts locais; Claude Code
@@ -596,6 +596,17 @@ python .\scripts\synapse_analytics.py validate
 python .\scripts\synapse_analytics.py confirm --approver "<dono do negocio>"
 python .\scripts\synapse_analytics.py dashboard
 python .\scripts\synapse_analytics.py powerbi
+```
+
+ML preditivo ([spec](docs/specifications/ml_workflow.md)): baseline e candidatos
+medidos no holdout, QA de ML, aprovacao do dono do modelo, model card e drift.
+
+```powershell
+python .\scripts\synapse_ml.py init --dataset clientes --label churn
+python .\scripts\synapse_ml.py train
+python .\scripts\synapse_ml.py confirm --approver "<dono do modelo>"
+python .\scripts\synapse_ml.py card
+python .\scripts\synapse_ml.py monitor
 ```
 
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,

@@ -40,6 +40,8 @@ def main() -> int:
         command.add_argument("--source")
         command.add_argument("--model", help="data model name (synapse_de --project)")
         command.add_argument("--target")
+        command.add_argument("--dataset", help="curated dataset (crew ml)")
+        command.add_argument("--label", help="target column of the model (crew ml)")
         if name == "run":
             command.add_argument("--dry-run", action="store_true", help="show what each specialist would run")
             command.add_argument("--no-llm", action="store_true", help="skip the optional LLM briefings")
@@ -72,7 +74,7 @@ def main() -> int:
             lines = path.read_text(encoding="utf-8").splitlines()[-args.last:] if path.exists() else []
             _print([json.loads(line) for line in lines if line.strip()])
             return 0
-        params = {"source": args.source, "model": args.model, "target": args.target}
+        params = {"source": args.source, "model": args.model, "target": args.target, "dataset": args.dataset, "label": args.label}
         workdir = Path(args.workdir).resolve()
         if args.command == "plan":
             plan = Coordinator(ROOT, policy).plan(args.crew, workdir, params)

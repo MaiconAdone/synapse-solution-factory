@@ -119,7 +119,7 @@
     "cli": "python scripts/synapse_crew.py plan|run --crew <modulo> --workdir <projeto>",
     "claude_code_agents": ".claude/agents/crews",
     "rule": "one coordinator per task delegates to the module crew, within a budget and with an audit trail; approvals stay with people",
-    "active": ["data_engineering", "analytics"],
+    "active": ["data_engineering", "analytics", "ml"],
     "generated_projects_carry_it": false
   },
   "solution_modules": {
@@ -162,6 +162,13 @@
     "cli": "scripts/synapse_analytics.py",
     "outputs": ["artifacts/analytics/dashboard.html", "artifacts/analytics/powerbi"],
     "eval_command": "python scripts/run_evals.py analytics"
+  },
+  "ml_workflow": {
+    "policy_file": "config/ml_policy.json",
+    "service": "scripts/synapse_lib/ml_workflow/service.py",
+    "cli": "scripts/synapse_ml.py",
+    "spec_path": "docs/specifications/ml_workflow.md",
+    "outputs": ["artifacts/ml/evaluation.json", "artifacts/ml/model_card.md", "artifacts/ml/reference.jsonl"]
   },
   "qa": {
     "enabled": true,

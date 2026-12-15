@@ -53,7 +53,7 @@ def test_policy_is_valid_and_claude_code_subagents_are_in_sync():
     assert claude_agents.stale(ROOT, POLICY) == [], "run: python scripts/synapse_crew.py agents --sync"
     assert POLICY["order"] == ["data_engineering", "analytics", "ml", "ai", "chatbot"]
     files = claude_agents.expected(POLICY)
-    assert len(files) == 14 and not any("approval" in path for path in files)  # human checkpoints are not subagents
+    assert len(files) == 22 and not any("approval" in path for path in files)  # human checkpoints are not subagents
     modeler = files[".claude/agents/crews/data_engineering/de-dimensional-modeler.md"]
     assert "model: sonnet" in modeler and "synapse_de.py design" in modeler
     assert "synapse_de.py confirm" not in files[".claude/agents/crews/data_engineering/de-builder.md"]
@@ -69,7 +69,7 @@ def test_policy_rejects_free_commands_unknown_tools_and_broken_order():
     problems = " | ".join(validate(broken, ROOT))
     assert "never a free command" in problems and "unknown tool rm_rf" in problems and "not an earlier specialist" in problems
     with pytest.raises(ValueError, match="planned"):
-        crew(POLICY, "ml")
+        crew(POLICY, "ai")
 
 
 def test_crew_runs_the_journey_stops_for_the_human_and_then_builds_in_dev(tmp_path):
@@ -177,14 +177,16 @@ def test_subagent_sync_writes_and_prunes_generated_files(tmp_path):
     stray.write_text("old", encoding="utf-8")
     assert ".claude/agents/crews/data_engineering/old-agent.md" in claude_agents.stale(tmp_path, POLICY)
     written = claude_agents.sync(tmp_path, POLICY)
-    assert len(written) == 14 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
+    assert len(written) == 22 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
     assert claude_agents.sync(tmp_path, POLICY) == []  # idempotent
 
 
 @pytest.mark.parametrize("argv, code", [
     (["list"], 0), (["validate"], 0), (["agents"], 0), (["runs", "--last", "1"], 0),
     (["plan", "--crew", "data_engineering", "--source", "loja"], 0),
-    (["plan", "--crew", "ml"], 2),
+    (["plan", "--crew", "ai"], 2),
+    (["plan", "--crew", "ml", "--dataset", "clientes", "--label", "churn"], 0),
+    (["plan", "--crew", "ml", "--label", "bad label!"], 2),
     (["plan", "--crew", "analytics"], 0),
     (["plan", "--crew", "data_engineering", "--source", "a b"], 2),
 ])
@@ -273,3 +275,51 @@ def test_analytics_confirm_requires_a_passing_validation_and_an_approver(tmp_pat
     with pytest.raises(AnalyticsError, match="validation must pass"):
         AnalyticsProject(work).confirm("Dona Joana")
     assert not (work / "analytics" / "approval.json").exists()
+
+
+
+def _ml_project(tmp_path: Path) -> Path:
+    from scripts.synapse_lib.data_layers.store import DatasetStore
+    from tests.test_ml_workflow import churn_rows
+
+    work = tmp_path / "cliente_ml"
+    ignore = shutil.ignore_patterns(*LOCAL)
+    for folder in ("scripts", "config"):
+        shutil.copytree(ROOT / folder, work / folder, ignore=ignore)
+    header, rows = churn_rows()
+    DatasetStore(work).write_rows("curated", "clientes", header, rows)
+    return work
+
+
+def test_ml_crew_frames_trains_waits_for_the_owner_and_delivers(tmp_path):
+    work = _ml_project(tmp_path)
+    runner = Recorder(real=True)
+    coordinator = Coordinator(tmp_path / "synapse", POLICY, runner=runner, use_llm=False)
+
+    missing = coordinator.run("ml", work, {})
+    assert missing["steps"]["ml-problem-framer"] == "needs_input"
+    curator = next(r for r in missing["results"] if r["specialist"] == "ml-data-curator")["analysis"]
+    assert any("--dataset e --label" in d for d in curator["decisions"])
+
+    first = coordinator.run("ml", work, {"dataset": "clientes", "label": "churn"}, by="Ana")
+    steps = first["steps"]
+    assert first["outcome"] == "awaiting_approval", first["results"]
+    assert [steps[k] for k in ("ml-problem-framer", "ml-feature-auditor", "ml-trainer", "ml-validator")] == ["done"] * 4
+    assert steps["ml-model-approval"] == "awaiting_approval" and steps["ml-reviewer"] == "blocked"
+    assert [c[2] for c in runner.calls if c[1] == "scripts/synapse_ml.py"] == ["init", "train"]
+    training = next(r for r in first["results"] if r["specialist"] == "ml-trainer")["analysis"]
+    assert "baseline majority_class" in " ".join(training["summary"])
+    framing = next(r for r in first["results"] if r["specialist"] == "ml-problem-framer")["analysis"]
+    assert "decision, success_metric, owner" in framing["decisions"][0]
+    report = (tmp_path / "synapse" / first["report"]).read_text(encoding="utf-8")
+    assert "synapse_ml.py confirm --approver" in report
+
+    confirm = subprocess.run([sys.executable, "scripts/synapse_ml.py", "confirm", "--approver", "Dona Joana"],
+                             cwd=work, capture_output=True, text=True, check=False)
+    assert confirm.returncode == 0, confirm.stdout + confirm.stderr
+
+    second = coordinator.run("ml", work, {}, by="Ana")
+    assert second["outcome"] == "complete", second["results"]
+    assert [c[2] for c in runner.calls if c[1] == "scripts/synapse_ml.py"][-2:] == ["card", "monitor"]
+    review = next(r for r in second["results"] if r["specialist"] == "ml-reviewer")["analysis"]
+    assert review["facts"]["ready_for_shadow"] is True and "shadow" in review["decisions"][0]

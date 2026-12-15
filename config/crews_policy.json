@@ -22,7 +22,9 @@
   "parameters": {
     "source": "^[A-Za-z0-9_-]{1,64}$",
     "model": "^[A-Za-z0-9_-]{1,64}$",
-    "target": "^[A-Za-z0-9_-]{1,64}$"
+    "target": "^[A-Za-z0-9_-]{1,64}$",
+    "dataset": "^[a-z0-9_]{1,64}$",
+    "label": "^[A-Za-z0-9_]{1,64}$"
   },
   "audit": {
     "dir": "artifacts/crews",
@@ -57,6 +59,12 @@
     "an_confirm": {"autonomy": "confirm_kpis", "argv": ["{python}", "scripts/synapse_analytics.py", "confirm", "--approver", "\"<dono do negocio>\""]},
     "an_dashboard": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "dashboard"]},
     "an_powerbi": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "powerbi"]},
+    "ml_datasets": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_data.py", "datasets"]},
+    "ml_init": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "init", "--dataset", "{dataset}", "--label", "{label}"]},
+    "ml_train": {"autonomy": "dev_build", "argv": ["{python}", "scripts/synapse_ml.py", "train"]},
+    "ml_confirm": {"autonomy": "confirm_model", "argv": ["{python}", "scripts/synapse_ml.py", "confirm", "--approver", "\"<dono do modelo>\""]},
+    "ml_card": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "card"]},
+    "ml_monitor": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "monitor"]},
     "de_promote_staging": {"autonomy": "promote", "argv": ["{python}", "scripts/synapse_de.py", "promote", "--project", "{model}", "--to", "staging", "--approver", "\"<seu nome>\""]}
   },
   "crews": [
@@ -268,7 +276,121 @@
         }
       ]
     },
-    {"id": "ml", "module": "ml", "label": "Tripulacao de ML", "status": "planned", "specialists": []},
+    {
+      "id": "ml",
+      "module": "ml",
+      "label": "Tripulacao de ML",
+      "status": "active",
+      "params": ["dataset", "label"],
+      "coordinator": {
+        "id": "ml-coordinator",
+        "label": "Coordenador de ML",
+        "owner_role": "orchestration-manager",
+        "tier": "balanced",
+        "does": "le o estado do projeto, delega cada etapa ao especialista, respeita o orcamento, para na aprovacao do dono do modelo e entrega o relatorio"
+      },
+      "specialists": [
+        {
+          "id": "ml-data-curator",
+          "label": "Curador de dados",
+          "owner_role": "data-engineering",
+          "tier": "economy",
+          "does": "confere a camada curada (datasets/curated): o dataset do modelo, versao, linhas e colunas",
+          "tools": ["ml_datasets"],
+          "step": {"tool": "ml_datasets", "requires": [], "done": "curated_datasets"},
+          "analysis": "datasets",
+          "asks": ["Qual dataset curado e qual coluna alvo o modelo usa?"]
+        },
+        {
+          "id": "ml-problem-framer",
+          "label": "Enquadrador do problema",
+          "owner_role": "machine-learning",
+          "tier": "balanced",
+          "does": "rascunha ml/model_spec.json: tipo de problema, alvo, features, metrica principal, candidatos e divisao treino/teste",
+          "tools": ["ml_init"],
+          "step": {"tool": "ml_init", "requires": ["ml-data-curator"], "done": "model_spec"},
+          "analysis": "framing",
+          "asks": ["Que decisao o modelo apoia, qual a metrica de sucesso, qual erro custa mais e quem e o dono do modelo?"]
+        },
+        {
+          "id": "ml-feature-auditor",
+          "label": "Auditor de features",
+          "owner_role": "data-science",
+          "tier": "economy",
+          "does": "revisa features, ids, tempo e colunas sensiveis (fora das features por padrao) e procura vazamento do alvo",
+          "tools": [],
+          "step": {"tool": null, "requires": ["ml-problem-framer"], "done": "model_spec"},
+          "analysis": "features",
+          "asks": ["Alguma feature so e conhecida depois do evento que o modelo preve?"]
+        },
+        {
+          "id": "ml-trainer",
+          "label": "Treinador",
+          "owner_role": "machine-learning",
+          "tier": "economy",
+          "does": "treina baseline e candidatos no treino, mede no holdout e escolhe o melhor pela metrica principal",
+          "tools": ["ml_train"],
+          "step": {"tool": "ml_train", "requires": ["ml-feature-auditor"], "done": "model_evaluated"},
+          "analysis": "training",
+          "asks": []
+        },
+        {
+          "id": "ml-validator",
+          "label": "Validador (QA de ML)",
+          "owner_role": "qa-lead",
+          "tier": "balanced",
+          "does": "le o QA de ML: vazamento, segmentos, justica, calibracao, robustez e reprodutibilidade",
+          "tools": [],
+          "step": {"tool": null, "requires": ["ml-trainer"], "done": "model_evaluated"},
+          "analysis": "qa",
+          "asks": []
+        },
+        {
+          "id": "ml-model-approval",
+          "label": "Aprovacao do modelo",
+          "owner_role": "orchestration-manager",
+          "tier": "economy",
+          "does": "ponto de controle humano: o dono do modelo aprova metricas, QA e limitacoes; so entao o modelo e registrado",
+          "tools": ["ml_confirm"],
+          "step": {"tool": "ml_confirm", "requires": ["ml-validator"], "done": "model_approved"},
+          "analysis": "approval",
+          "asks": []
+        },
+        {
+          "id": "ml-documenter",
+          "label": "Documentador (model card)",
+          "owner_role": "documentation",
+          "tier": "economy",
+          "does": "gera o model card: dados, features, baseline e candidatos no holdout, QA, limitacoes e monitoramento",
+          "tools": ["ml_card"],
+          "step": {"tool": "ml_card", "requires": ["ml-model-approval"], "done": "model_card"},
+          "analysis": "outputs",
+          "asks": []
+        },
+        {
+          "id": "ml-monitor",
+          "label": "Monitor de drift",
+          "owner_role": "observability-ops",
+          "tier": "economy",
+          "does": "grava a referencia de drift do treino e mostra o comando do drift (PSI); retreino so com aprovacao",
+          "tools": ["ml_monitor"],
+          "step": {"tool": "ml_monitor", "requires": ["ml-model-approval"], "done": "drift_reference"},
+          "analysis": "outputs",
+          "asks": []
+        },
+        {
+          "id": "ml-reviewer",
+          "label": "Revisor",
+          "owner_role": "qa-lead",
+          "tier": "balanced",
+          "does": "confere avaliacao, aprovacao e entregas e prepara sombra, promocao pelo CI/CD e UAT",
+          "tools": [],
+          "step": {"tool": null, "requires": ["ml-documenter", "ml-monitor"], "done": "delivered"},
+          "analysis": "review",
+          "asks": []
+        }
+      ]
+    },
     {"id": "ai", "module": "ai", "label": "Tripulacao de IA (RAG e agentes)", "status": "planned", "specialists": []},
     {"id": "chatbot", "module": "chatbot", "label": "Tripulacao de Chatbot", "status": "planned", "specialists": []}
   ]
