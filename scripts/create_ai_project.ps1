@@ -2579,7 +2579,11 @@ function Finalize-SynapseSolutionProject {
             "docs\specifications\fine_tuning.md",
             "scripts\prepare_fine_tuning_dataset.py",
             "scripts\run_ai_evals.ps1",
-            "scripts\run_rag_evals.ps1"
+            "scripts\run_rag_evals.ps1",
+            "config\rag_policy.json",
+            "scripts\synapse_rag.py",
+            "scripts\synapse_agents.py",
+            "docs\specifications\rag_knowledge_base.md"
         )) {
             $Path = Join-Path $Destino $RelativePath
             if (Test-Path $Path) {
@@ -2700,6 +2704,9 @@ function Align-UniverseArtifacts {
                 $Runtime.mcp.PSObject.Properties.Remove($GatewayKey)
             }
             $Runtime.llm_gateway = [ordered]@{ enabled = $false; reason = "ML universe makes no runtime LLM calls" }
+            foreach ($AiOnlyKey in @("knowledge_base", "agent_readiness")) {
+                $Runtime.PSObject.Properties.Remove($AiOnlyKey)
+            }
         }
         Write-TextFile -Path $RuntimePath -Content ($Runtime | ConvertTo-Json -Depth 20)
     }

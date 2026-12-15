@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def crew_module(crew_id: str) -> Any:
     """The module with the Workspace, analyses and evidence of an active crew."""
-    from scripts.synapse_lib.crews import analytics, data_engineering, ml  # noqa: PLC0415 - avoid import cycles
+    from scripts.synapse_lib.crews import ai, analytics, data_engineering, ml  # noqa: PLC0415 - avoid import cycles
 
-    modules = {"data_engineering": data_engineering, "analytics": analytics, "ml": ml}
+    modules = {"data_engineering": data_engineering, "analytics": analytics, "ml": ml, "ai": ai}
     if crew_id not in modules:
         raise ValueError(f"crew {crew_id} has no implementation yet")
     return modules[crew_id]

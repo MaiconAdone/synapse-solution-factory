@@ -583,6 +583,10 @@ class EvalService:
         except json.JSONDecodeError as error:
             raise EvalServiceError(f"Invalid JSONL file: {relative_path}") from error
 
+    def quality_gates(self) -> dict[str, Any]:
+        """Gates of evals/quality_gates.yaml (the project's copy)."""
+        return self._load_quality_gates()
+
     def _load_quality_gates(self) -> dict[str, Any]:
         path = self.root / "evals" / "quality_gates.yaml"
         if not path.exists():

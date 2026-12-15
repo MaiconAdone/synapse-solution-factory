@@ -96,15 +96,15 @@ swarm, fleets nem perfis de ativacao de agentes. Fora das tripulacoes, divida o
 trabalho em mais sessoes ou subagentes somente quando o usuario pedir.
 
 Tripulacoes de agentes (Fase 10): cada modulo ganha uma tripulacao, na ordem
-Engenharia de Dados, Analise e Visualizacao e ML (ativas) -> IA -> Chatbot.
+Engenharia de Dados, Analise e Visualizacao, ML e IA (ativas) -> Chatbot.
 No Claude Code a sessao principal e o coordenador e delega aos subagentes de
 `.claude/agents/crews/<modulo>/` (gerados por
 `python scripts/synapse_crew.py agents --sync`; nao edite a mao). Pelo CLI ou
 pelo terminal: `python scripts/synapse_crew.py plan|run --crew data_engineering
 --workdir <projeto> --source <id> --model <nome> --target <id>` ou
-`--crew analytics --workdir <projeto>` ou `--crew ml --workdir <projeto> --dataset <curado> --label <alvo>`. Especialistas
+`--crew analytics --workdir <projeto>` ou `--crew ml --workdir <projeto> --dataset <curado> --label <alvo>` ou `--crew ai --workdir <projeto>`. Especialistas
 so rodam as ferramentas listadas para eles; leitura, rascunho e build em dev
-rodam sozinhos; confirmar modelo (dados ou ML) ou KPIs, promover, resetar marca d'agua e prod param e
+rodam sozinhos; confirmar modelo (dados ou ML), KPIs, indice de conhecimento ou ferramentas, promover, resetar marca d'agua e prod param e
 mostram o comando para a pessoa aprovar. Relatorio e trace em `artifacts/crews/`.
 As tripulacoes ficam no Synapse; os projetos gerados nao as carregam.
 
@@ -288,7 +288,15 @@ Use:
   de agentes: `python scripts/run_evals.py agent` (pass^k em tentativas
   repetidas; `--runner modulo:funcao` pluga o agente real). Ferramentas
   `example` do registry nunca vao para producao sem confirmacao do usuario.
-- Gate de retrieval: `python scripts/run_evals.py retrieval` (recall@k, MRR, nDCG).
+- Gate de retrieval: `python scripts/run_evals.py retrieval` (recall@6 >= 0,85, MRR, nDCG).
+- Base de conhecimento do projeto (`config/rag_policy.json`,
+  `docs/specifications/rag_knowledge_base.md`): `python scripts/synapse_rag.py
+  init|index|questions|evaluate|confirm|search|status` com os parametros dos
+  livros base lidos de `rag_scalability_policy.json` e `quality_gates.yaml`
+  (nunca repetidos). `confirm --approver` e do dono do conhecimento e troca o
+  alias do indice. Agentes: `python scripts/synapse_agents.py check|confirm`
+  (contrato, harness, pass^k e inventario de ferramentas; aprovacao presa ao
+  hash dos agentes e do registro).
 - RAG vs Knowledge Graph: `config/knowledge_graph_policy.json` e
   `docs/specifications/knowledge_graph_graphrag.md`. RAG e o padrao; o
   analisador so planeja `knowledge_graph` ou `graph_rag` com sinais de

@@ -15,9 +15,10 @@ llm_ops:
   cost_budget_required: true
   rollback_required: true
 
+# retrieval: k = rag_scalability_policy.retrieval.final_top_k and recall = rag.recall_at_k_min (user decision 2026-12-15)
 retrieval:
-  k: 5
-  recall_at_k_min: 0.80
+  k: 6
+  recall_at_k_min: 0.85
   mrr_min: 0.50
   ndcg_at_k_min: 0.50
 fine_tuning:

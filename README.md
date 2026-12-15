@@ -15,7 +15,7 @@ atalhos de modulos; qualquer outra combinacao vira o universo `custom`
   **Codex**), para a jornada completa ou so os modulos contratados, todos
   ligados a mesma Solution Factory, memoria compartilhada e governanca.
 - Um coordenador por tarefa, que delega a tripulacao de agentes do modulo
-  (Engenharia de Dados, Analise e ML ativas; depois IA e Chatbot), com orcamento,
+  (Engenharia de Dados, Analise, ML e IA ativas; depois Chatbot), com orcamento,
   trilha de auditoria e roteamento de modelos por custo
   ([spec](docs/specifications/agent_crews.md)).
 - Sem backend, frontend ou chaves de API: roda como scripts locais; Claude Code
@@ -607,6 +607,20 @@ python .\scripts\synapse_ml.py train
 python .\scripts\synapse_ml.py confirm --approver "<dono do modelo>"
 python .\scripts\synapse_ml.py card
 python .\scripts\synapse_ml.py monitor
+```
+
+Base de conhecimento e agentes ([spec](docs/specifications/rag_knowledge_base.md)):
+parametros dos livros base, indice versionado, perguntas de referencia,
+aprovacao do dono do conhecimento e do responsavel pelas ferramentas.
+
+```powershell
+python .\scripts\synapse_rag.py init
+python .\scripts\synapse_rag.py index
+python .\scripts\synapse_rag.py questions
+python .\scripts\synapse_rag.py evaluate
+python .\scripts\synapse_rag.py confirm --approver "<dono do conhecimento>"
+python .\scripts\synapse_agents.py check
+python .\scripts\synapse_agents.py confirm --approver "<responsavel pelas ferramentas>"
 ```
 
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,

@@ -26,7 +26,9 @@
         "evals/quality_gates.yaml",
         "playbooks/ai_engineering.md",
         "config/fine_tuning_policy.json",
-        "config/rag_scalability_policy.json"
+        "config/rag_scalability_policy.json",
+        "scripts/synapse_lib/knowledge_base/service.py",
+        "scripts/synapse_lib/agent_readiness.py"
       ]
     },
     {
@@ -131,7 +133,10 @@
       "applied_in": [
         "config/rag_scalability_policy.json",
         "config/fine_tuning_policy.json",
-        "playbooks/llm_engineering.md"
+        "playbooks/llm_engineering.md",
+        "config/rag_policy.json",
+        "scripts/synapse_lib/knowledge_base/service.py",
+        "scripts/synapse_rag.py"
       ]
     },
     {
@@ -171,7 +176,8 @@
         "playbooks/production_llms.md",
         "llm_ops/release_checklist.md",
         "guardrails/policy.yaml",
-        "config/harness_engineering_policy.json"
+        "config/harness_engineering_policy.json",
+        "scripts/synapse_lib/knowledge_base/documents.py"
       ]
     },
     {
@@ -301,7 +307,8 @@
       "lessons": "explicit tools, practical agent roles, planning, execution and traceability",
       "applied_in": [
         "config/agent_blueprint_contract.json",
-        "scripts/synapse_lib/solution_agents.py"
+        "scripts/synapse_lib/solution_agents.py",
+        "scripts/synapse_lib/agent_readiness.py"
       ]
     },
     {
@@ -347,7 +354,9 @@
         "config/harness_engineering_policy.json",
         "scripts/synapse_lib/harness_service.py",
         "scripts/synapse_lib/agent_harness.py",
-        "config/agent_blueprint_contract.json"
+        "config/agent_blueprint_contract.json",
+        "scripts/synapse_lib/agent_readiness.py",
+        "scripts/synapse_agents.py"
       ]
     },
     {
@@ -369,7 +378,8 @@
       "lessons": "orchestrator-specialist, critic gates, A2A contracts, tool gateway, model router, lifecycle callbacks",
       "applied_in": [
         "config/agentic_architectural_patterns.json",
-        "docs/architecture/agentic-architectural-patterns.md"
+        "docs/architecture/agentic-architectural-patterns.md",
+        "scripts/synapse_lib/crews/ai.py"
       ]
     },
     {
@@ -957,7 +967,7 @@
     },
     {
       "id": "agent-crews-per-module",
-      "decision": "Phase 10 replaces 'one assistant per task' with one coordinator per task that delegates to the specialists of the module crew, within a budget (tool runs, LLM calls, tokens, minutes) and with a redacted audit trail; specialists run only the fixed tools listed for them, read/draft/dev builds run alone, confirmations, promotions, watermark resets and resumes stop for a person, and the same policy generates the Claude Code subagents. Data engineering (pilot), analytics and ML are active, the analytics crew stopping for the business owner to approve KPIs and dashboard and the ML crew for the model owner to approve the evaluated model (both tied to a definitions hash); AI and chatbot follow",
+      "decision": "Phase 10 replaces 'one assistant per task' with one coordinator per task that delegates to the specialists of the module crew, within a budget (tool runs, LLM calls, tokens, minutes) and with a redacted audit trail; specialists run only the fixed tools listed for them, read/draft/dev builds run alone, confirmations, promotions, watermark resets and resumes stop for a person, and the same policy generates the Claude Code subagents. Data engineering (pilot), analytics, ML and AI (RAG and agents) are active; each crew stops for its owner (KPIs and dashboard, evaluated model, knowledge index, tool inventory), every approval tied to a hash of what was approved, and the AI crew reads chunking, retrieval and gates from the book-based policies; chatbot follows",
       "basis": "Synapse engineering decision (decisions confirmed by the user in chat)",
       "applied_in": [
         "config/crews_policy.json",
@@ -965,6 +975,7 @@
         "scripts/synapse_lib/crews/data_engineering.py",
         "scripts/synapse_lib/crews/analytics.py",
         "scripts/synapse_lib/crews/ml.py",
+        "scripts/synapse_lib/crews/ai.py",
         "scripts/synapse_lib/crews/claude_agents.py",
         "scripts/synapse_crew.py"
       ]

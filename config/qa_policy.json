@@ -102,6 +102,8 @@
         "scripts/synapse_lib/crews",
         "scripts/synapse_lib/analytics",
         "scripts/synapse_lib/ml_workflow",
+        "scripts/synapse_lib/knowledge_base",
+        "scripts/synapse_lib/agent_readiness.py",
         "scripts/synapse_lib/recommendation",
         "scripts/synapse_lib/operations",
         "scripts/synapse_lib/data_engineering"

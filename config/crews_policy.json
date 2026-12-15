@@ -15,7 +15,7 @@
   },
   "autonomy": {
     "auto": ["read", "draft", "dev_build"],
-    "requires_approval": ["confirm_model", "confirm_kpis", "promote", "watermark_reset", "resume", "vacuum"],
+    "requires_approval": ["confirm_model", "confirm_kpis", "confirm_knowledge", "confirm_tools", "promote", "watermark_reset", "resume", "vacuum"],
     "forbidden": ["write_to_source", "prod_without_named_approver", "free_command", "approve_for_a_person"],
     "approval_rule": "the coordinator never runs an approval tool; it stops, explains why and prints the exact command for the approver to run in the Claude Code chat or the terminal"
   },
@@ -65,6 +65,14 @@
     "ml_confirm": {"autonomy": "confirm_model", "argv": ["{python}", "scripts/synapse_ml.py", "confirm", "--approver", "\"<dono do modelo>\""]},
     "ml_card": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "card"]},
     "ml_monitor": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "monitor"]},
+    "ai_rag_init": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_rag.py", "init"]},
+    "ai_rag_index": {"autonomy": "dev_build", "argv": ["{python}", "scripts/synapse_rag.py", "index"]},
+    "ai_rag_questions": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_rag.py", "questions"]},
+    "ai_rag_evaluate": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_rag.py", "evaluate"]},
+    "ai_rag_confirm": {"autonomy": "confirm_knowledge", "argv": ["{python}", "scripts/synapse_rag.py", "confirm", "--approver", "\"<dono do conhecimento>\""]},
+    "ai_agents_scaffold": {"autonomy": "draft", "argv": ["{python}", "scripts/scaffold_solution_agents.py"]},
+    "ai_agents_check": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_agents.py", "check"]},
+    "ai_agents_confirm": {"autonomy": "confirm_tools", "argv": ["{python}", "scripts/synapse_agents.py", "confirm", "--approver", "\"<responsavel pelas ferramentas>\""]},
     "de_promote_staging": {"autonomy": "promote", "argv": ["{python}", "scripts/synapse_de.py", "promote", "--project", "{model}", "--to", "staging", "--approver", "\"<seu nome>\""]}
   },
   "crews": [
@@ -391,7 +399,213 @@
         }
       ]
     },
-    {"id": "ai", "module": "ai", "label": "Tripulacao de IA (RAG e agentes)", "status": "planned", "specialists": []},
+    {
+      "id": "ai",
+      "module": "ai",
+      "label": "Tripulacao de IA (RAG e agentes)",
+      "status": "active",
+      "params": [],
+      "coordinator": {
+        "id": "ai-coordinator",
+        "label": "Coordenador de IA",
+        "owner_role": "orchestration-manager",
+        "tier": "balanced",
+        "does": "le o estado do projeto, delega RAG e agentes aos especialistas com os parametros dos livros base, respeita o orcamento e para nas aprovacoes do dono do conhecimento e do responsavel pelas ferramentas"
+      },
+      "specialists": [
+        {
+          "id": "ai-knowledge-curator",
+          "label": "Curador do conhecimento",
+          "owner_role": "rag-engineering",
+          "tier": "economy",
+          "does": "prepara knowledge/ e o rascunho rag/rag_spec.json; lista documentos suportados e ignorados (formatos, segredos)",
+          "tools": [
+            "ai_rag_init"
+          ],
+          "step": {
+            "tool": "ai_rag_init",
+            "requires": [],
+            "done": "knowledge_ready"
+          },
+          "analysis": "corpus",
+          "asks": [
+            "Quais documentos sao a fonte confiavel, quem e o dono do conhecimento, quem pergunta e quais pastas tem acesso restrito?"
+          ]
+        },
+        {
+          "id": "ai-rag-architect",
+          "label": "Arquiteto de RAG",
+          "owner_role": "rag-engineering",
+          "tier": "balanced",
+          "does": "aplica os parametros dos livros base (chunking, recuperacao hibrida, RRF, top k, ACL, ciclo de vida do indice) e levanta as decisoes de escala antes do vector DB",
+          "tools": [],
+          "step": {
+            "tool": null,
+            "requires": [
+              "ai-knowledge-curator"
+            ],
+            "done": "knowledge_ready"
+          },
+          "analysis": "architecture",
+          "asks": [
+            "Volume do corpus em 12 meses, QPS de pico, latencia p95, multi-tenant, sensibilidade, hospedagem e banco existente?"
+          ]
+        },
+        {
+          "id": "ai-indexer",
+          "label": "Indexador",
+          "owner_role": "rag-engineering",
+          "tier": "economy",
+          "does": "gera a versao do indice: chunks com metadados obrigatorios, PII mascarada antes do embedding, reaproveita vetores sem mudanca",
+          "tools": [
+            "ai_rag_index"
+          ],
+          "step": {
+            "tool": "ai_rag_index",
+            "requires": [
+              "ai-rag-architect"
+            ],
+            "done": "index_built"
+          },
+          "analysis": "index",
+          "asks": []
+        },
+        {
+          "id": "ai-question-writer",
+          "label": "Redator de perguntas de referencia",
+          "owner_role": "testing-qa",
+          "tier": "economy",
+          "does": "rascunha as perguntas de referencia com a fonte esperada para o dono do conhecimento revisar",
+          "tools": [
+            "ai_rag_questions"
+          ],
+          "step": {
+            "tool": "ai_rag_questions",
+            "requires": [
+              "ai-indexer"
+            ],
+            "done": "questions_ready"
+          },
+          "analysis": "questions",
+          "asks": [
+            "Quais perguntas reais as pessoas fazem e em qual documento esta a resposta?"
+          ]
+        },
+        {
+          "id": "ai-retrieval-evaluator",
+          "label": "Avaliador de recuperacao",
+          "owner_role": "qa-lead",
+          "tier": "economy",
+          "does": "mede recall, MRR e nDCG em k, precisao de contexto, vazamento de acesso e latencia contra os gates",
+          "tools": [
+            "ai_rag_evaluate"
+          ],
+          "step": {
+            "tool": "ai_rag_evaluate",
+            "requires": [
+              "ai-question-writer"
+            ],
+            "done": "rag_evaluated"
+          },
+          "analysis": "retrieval",
+          "asks": []
+        },
+        {
+          "id": "ai-knowledge-approval",
+          "label": "Aprovacao do indice",
+          "owner_role": "orchestration-manager",
+          "tier": "economy",
+          "does": "ponto de controle humano: o dono do conhecimento aprova a versao avaliada e o alias passa a servi-la",
+          "tools": [
+            "ai_rag_confirm"
+          ],
+          "step": {
+            "tool": "ai_rag_confirm",
+            "requires": [
+              "ai-retrieval-evaluator"
+            ],
+            "done": "index_approved"
+          },
+          "analysis": "knowledge_approval",
+          "asks": []
+        },
+        {
+          "id": "ai-agent-architect",
+          "label": "Arquiteto de agentes",
+          "owner_role": "llm-engineering",
+          "tier": "balanced",
+          "does": "rascunha os agentes da solucao a partir do ADR pelo Agent Blueprint Contract (um agente primeiro; especialistas so quando necessario)",
+          "tools": [
+            "ai_agents_scaffold"
+          ],
+          "step": {
+            "tool": "ai_agents_scaffold",
+            "requires": [],
+            "done": "agents_defined"
+          },
+          "analysis": "agents",
+          "asks": [
+            "Qual o objetivo, o criterio de sucesso e o escalonamento de cada agente?"
+          ]
+        },
+        {
+          "id": "ai-harness-auditor",
+          "label": "Auditor de harness e agentes",
+          "owner_role": "policy-guardrails-engineer",
+          "tier": "economy",
+          "does": "verifica contrato, harness, eval pass^k em tentativas repetidas e o inventario de ferramentas (exemplos marcados)",
+          "tools": [
+            "ai_agents_check"
+          ],
+          "step": {
+            "tool": "ai_agents_check",
+            "requires": [
+              "ai-agent-architect"
+            ],
+            "done": "agents_ready"
+          },
+          "analysis": "readiness",
+          "asks": []
+        },
+        {
+          "id": "ai-tools-approval",
+          "label": "Aprovacao das ferramentas",
+          "owner_role": "orchestration-manager",
+          "tier": "economy",
+          "does": "ponto de controle humano: o responsavel aprova inventario, permissoes e matriz de aprovacao das ferramentas",
+          "tools": [
+            "ai_agents_confirm"
+          ],
+          "step": {
+            "tool": "ai_agents_confirm",
+            "requires": [
+              "ai-harness-auditor"
+            ],
+            "done": "tools_approved"
+          },
+          "analysis": "tools_approval",
+          "asks": []
+        },
+        {
+          "id": "ai-reviewer",
+          "label": "Revisor",
+          "owner_role": "qa-lead",
+          "tier": "balanced",
+          "does": "confere indice e ferramentas aprovados e prepara o eval de respostas com citacao, o gateway MCP e a promocao",
+          "tools": [],
+          "step": {
+            "tool": null,
+            "requires": [
+              "ai-knowledge-approval",
+              "ai-tools-approval"
+            ],
+            "done": "delivered"
+          },
+          "analysis": "review",
+          "asks": []
+        }
+      ]
+    },
     {"id": "chatbot", "module": "chatbot", "label": "Tripulacao de Chatbot", "status": "planned", "specialists": []}
   ]
 }

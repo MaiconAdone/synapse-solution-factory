@@ -5,7 +5,7 @@ delega a especialistas, com orcamento e trilha de auditoria. O objetivo e
 facilitar a execucao dos projetos de cada universo pelo Claude Code. Fonte unica: `config/crews_policy.json`.
 
 Ordem: Engenharia de Dados (ativa, piloto) -> Analise e Visualizacao (ativa)
--> ML (ativa) -> IA (RAG e agentes) -> Chatbot (planejadas).
+-> ML (ativa) -> IA (RAG e agentes, ativa) -> Chatbot (planejada).
 
 ## Regras
 
@@ -81,6 +81,25 @@ Parametros: `--dataset <curado> --label <alvo>` na primeira execucao (depois a
 especificacao guarda os dois). A aprovacao fica presa ao hash da especificacao e
 a versao do dataset curado.
 
+## Tripulacao de IA (RAG e agentes)
+
+Segue os parametros dos livros base gravados em `rag_scalability_policy.json`,
+`evals/quality_gates.yaml`, `agent_blueprint_contract.json` e
+`harness_engineering_policy.json` (lidos em tempo de execucao).
+
+| Especialista | Faz | Ferramenta | Autonomia |
+|---|---|---|---|
+| Curador do conhecimento | `knowledge/` e rascunho `rag/rag_spec.json`; documentos suportados e ignorados | `synapse_rag.py init` | rascunho |
+| Arquiteto de RAG | chunking 800/120, hibrido 50+50, RRF 60, top 6, ACL antes do ranking; decisoes de escala | le as politicas | leitura |
+| Indexador | versao do indice, PII mascarada, vetores reaproveitados | `synapse_rag.py index` | build em dev |
+| Redator de perguntas | rascunho das perguntas de referencia | `synapse_rag.py questions` | rascunho |
+| Avaliador de recuperacao | recall@6 >= 0,85, MRR, nDCG, precisao, acesso, latencia | `synapse_rag.py evaluate` | leitura |
+| Aprovacao do indice | dono do conhecimento; troca o alias | `synapse_rag.py confirm` | aprovacao |
+| Arquiteto de agentes | blueprints pelo contrato (um agente primeiro) | `scaffold_solution_agents.py` | rascunho |
+| Auditor de harness | contrato, harness, pass^k >= 0,80, inventario de ferramentas | `synapse_agents.py check` | leitura |
+| Aprovacao das ferramentas | inventario, permissoes e matriz de aprovacao | `synapse_agents.py confirm` | aprovacao |
+| Revisor | prepara eval de respostas (fidelidade >= 0,90 com citacao), MCP e promocao | le os artefatos | leitura |
+
 ## Como usar
 
 Pelo Claude Code: a sessao principal e o coordenador e delega aos subagentes de
@@ -95,6 +114,7 @@ Pelo terminal:
 ```powershell
 python scripts/synapse_crew.py run  --crew analytics --workdir <pasta do projeto>
 python scripts/synapse_crew.py run  --crew ml --workdir <pasta do projeto> --dataset clientes --label churn
+python scripts/synapse_crew.py run  --crew ai --workdir <pasta do projeto>
 python scripts/synapse_crew.py plan --crew data_engineering --workdir <pasta do projeto> --source <fonte> --model <modelo> --target <destino>
 python scripts/synapse_crew.py run  --crew data_engineering --workdir <pasta do projeto> --source <fonte> --model <modelo> --target <destino>
 ```

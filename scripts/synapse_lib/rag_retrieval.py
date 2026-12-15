@@ -227,6 +227,19 @@ class HybridRetriever:
                 self._chunks[chunk.id] = chunk
         return {"indexed": len(pending), "total": self.store.count()}
 
+    def restore(self, chunks: list[Chunk], vectors: Any) -> int:
+        """Load a persisted index (chunks + their vectors) without embedding again."""
+        if len(chunks) != len(vectors):
+            raise ValueError("chunks and vectors must have the same length")
+        self.store.upsert(
+            VectorRecord(chunk.id, vector, chunk.text, {**chunk.metadata, "embedding_model": self.embedder.model_id})
+            for chunk, vector in zip(chunks, vectors)
+        )
+        for chunk in chunks:
+            self.lexical.add(chunk.id, chunk.text, chunk.metadata)
+            self._chunks[chunk.id] = chunk
+        return len(chunks)
+
     def sync_source(self, source_id: str, chunks: list[Chunk]) -> dict[str, int]:
         """Make the index match the latest chunks of one source (stale chunks are tombstoned)."""
         current_ids = {chunk.id for chunk in chunks}

@@ -1,0 +1,49 @@
+{
+  "schema": "synapse-rag-workflow.v1",
+  "purpose": "Knowledge base (RAG) workflow of a project: curate the client's documents, index them with the book-based parameters, evaluate retrieval on golden questions and get the knowledge owner's approval before the index is served.",
+  "parameters_from": {
+    "chunking": "config/rag_scalability_policy.json#chunking",
+    "retrieval": "config/rag_scalability_policy.json#retrieval",
+    "index_lifecycle": "config/rag_scalability_policy.json#index_lifecycle",
+    "security": "config/rag_scalability_policy.json#multi_tenancy_and_security",
+    "required_user_decisions": "config/rag_scalability_policy.json#required_user_decisions",
+    "gates": "evals/quality_gates.yaml#retrieval and #rag",
+    "guardrails": "guardrails/policy.yaml#retrieval and #output"
+  },
+  "rule": "chunk size, overlap, candidates, fusion, top k, rerank threshold, ACL, index naming and gates are read from the files above at run time; this file never repeats them",
+  "project_files": {
+    "corpus": "knowledge",
+    "spec": "rag/rag_spec.json",
+    "questions": "rag/golden_questions.jsonl",
+    "approval": "rag/approval.json"
+  },
+  "outputs": {
+    "index_root": "artifacts/rag/index",
+    "evaluation": "artifacts/rag/evaluation.json"
+  },
+  "formats": [".md", ".txt", ".html", ".htm", ".csv", ".json", ".pdf"],
+  "deferred_formats": {".docx": "Word fica para depois (exige biblioteca nova); converta para PDF ou Markdown"},
+  "never_index": [".env", ".pem", ".key", ".pfx", ".p12", "id_rsa", "credentials", "secrets"],
+  "collection": "knowledge",
+  "embedders": {
+    "default": "hashing",
+    "hashing": {"kind": "local", "dimension": 384, "note": "offline and deterministic: lexical similarity only; good for tests, evals and bootstrap"},
+    "openai": {"kind": "http", "url": "https://api.openai.com/v1/embeddings", "model": "text-embedding-3-small", "api_key_env": "OPENAI_API_KEY"},
+    "voyage": {"kind": "http", "url": "https://api.voyageai.com/v1/embeddings", "model": "voyage-3", "api_key_env": "VOYAGE_API_KEY"}
+  },
+  "embedder_rule": "a real provider is used only when the spec names it and its API key variable is set; documents go to the provider only after PII redaction and the person must approve sending client content outside",
+  "questions": {
+    "min_questions": 10,
+    "draft_per_document": 2,
+    "rule": "drafted questions are only a start: the knowledge owner reviews and writes the real questions people ask; each line has question and relevant_sources"
+  },
+  "acl_probe": {"rule": "every question is also asked without principals; a chunk with permissions returned to an anonymous caller is an ACL leak and fails the gate"},
+  "approval": {
+    "rule": "the knowledge owner approves the evaluated index version; the approval switches the alias and is tied to the index version and the questions hash",
+    "requires_passing_evaluation": true
+  },
+  "not_measured_here": {
+    "faithfulness": "needs generated answers: measured by the answer evals of the agent or the chatbot (evals/quality_gates.yaml#rag.faithfulness_min) with citations required",
+    "cost_per_1k_queries": "measured when a paid embedder or reranker is used"
+  }
+}

@@ -53,7 +53,7 @@ def test_policy_is_valid_and_claude_code_subagents_are_in_sync():
     assert claude_agents.stale(ROOT, POLICY) == [], "run: python scripts/synapse_crew.py agents --sync"
     assert POLICY["order"] == ["data_engineering", "analytics", "ml", "ai", "chatbot"]
     files = claude_agents.expected(POLICY)
-    assert len(files) == 22 and not any("approval" in path for path in files)  # human checkpoints are not subagents
+    assert len(files) == 30 and not any("approval" in path for path in files)  # human checkpoints are not subagents
     modeler = files[".claude/agents/crews/data_engineering/de-dimensional-modeler.md"]
     assert "model: sonnet" in modeler and "synapse_de.py design" in modeler
     assert "synapse_de.py confirm" not in files[".claude/agents/crews/data_engineering/de-builder.md"]
@@ -69,7 +69,7 @@ def test_policy_rejects_free_commands_unknown_tools_and_broken_order():
     problems = " | ".join(validate(broken, ROOT))
     assert "never a free command" in problems and "unknown tool rm_rf" in problems and "not an earlier specialist" in problems
     with pytest.raises(ValueError, match="planned"):
-        crew(POLICY, "ai")
+        crew(POLICY, "chatbot")
 
 
 def test_crew_runs_the_journey_stops_for_the_human_and_then_builds_in_dev(tmp_path):
@@ -177,14 +177,15 @@ def test_subagent_sync_writes_and_prunes_generated_files(tmp_path):
     stray.write_text("old", encoding="utf-8")
     assert ".claude/agents/crews/data_engineering/old-agent.md" in claude_agents.stale(tmp_path, POLICY)
     written = claude_agents.sync(tmp_path, POLICY)
-    assert len(written) == 22 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
+    assert len(written) == 30 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
     assert claude_agents.sync(tmp_path, POLICY) == []  # idempotent
 
 
 @pytest.mark.parametrize("argv, code", [
     (["list"], 0), (["validate"], 0), (["agents"], 0), (["runs", "--last", "1"], 0),
     (["plan", "--crew", "data_engineering", "--source", "loja"], 0),
-    (["plan", "--crew", "ai"], 2),
+    (["plan", "--crew", "chatbot"], 2),
+    (["plan", "--crew", "ai"], 0),
     (["plan", "--crew", "ml", "--dataset", "clientes", "--label", "churn"], 0),
     (["plan", "--crew", "ml", "--label", "bad label!"], 2),
     (["plan", "--crew", "analytics"], 0),
@@ -323,3 +324,64 @@ def test_ml_crew_frames_trains_waits_for_the_owner_and_delivers(tmp_path):
     assert [c[2] for c in runner.calls if c[1] == "scripts/synapse_ml.py"][-2:] == ["card", "monitor"]
     review = next(r for r in second["results"] if r["specialist"] == "ml-reviewer")["analysis"]
     assert review["facts"]["ready_for_shadow"] is True and "shadow" in review["decisions"][0]
+
+
+
+def _ai_project(tmp_path: Path) -> Path:
+    from tests.test_agent_readiness import agents_project
+    from tests.test_knowledge_base import RESTRICTED, TOPICS
+
+    work = agents_project(tmp_path)
+    for name, body in TOPICS.items():
+        folder = work / "knowledge" / ("rh" if name in RESTRICTED else "geral")
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{name}.md").write_text(f"# Politica de {name}\n\n## Regra de {name}\n\n{body}\n\n## Contato sobre {name}\n\nFale com o RH.\n",
+                                           encoding="utf-8")
+    return work
+
+
+def test_ai_crew_follows_the_book_parameters_and_stops_for_both_owners(tmp_path):
+    work = _ai_project(tmp_path)
+    runner = Recorder(real=True)
+    coordinator = Coordinator(tmp_path / "synapse", POLICY, runner=runner, use_llm=False)
+
+    first = coordinator.run("ai", work, {}, by="Ana")
+    steps = first["steps"]
+    assert first["outcome"] == "awaiting_approval", first["results"]
+    assert [steps[k] for k in ("ai-knowledge-curator", "ai-rag-architect", "ai-indexer", "ai-question-writer", "ai-retrieval-evaluator")] == ["done"] * 5
+    assert steps["ai-knowledge-approval"] == steps["ai-tools-approval"] == "awaiting_approval"
+    assert steps["ai-agent-architect"] == steps["ai-harness-auditor"] == "done" and steps["ai-reviewer"] == "blocked"
+    assert [c[2] for c in runner.calls if c[1] == "scripts/synapse_rag.py"] == ["init", "index", "questions", "evaluate"]
+    architecture = next(r for r in first["results"] if r["specialist"] == "ai-rag-architect")["analysis"]
+    text = " ".join(architecture["summary"])
+    assert "800 tokens, sobreposicao 120" in text and "top 6" in text and "recall@6 >= 0.85" in text and "fidelidade >= 0.9" in text
+    assert any("peak_queries_per_second" in d for d in architecture["decisions"])
+    readiness = next(r for r in first["results"] if r["specialist"] == "ai-harness-auditor")["analysis"]
+    assert any("--runner" in d for d in readiness["decisions"])
+    report = (tmp_path / "synapse" / first["report"]).read_text(encoding="utf-8")
+    assert "synapse_rag.py confirm --approver" in report and "synapse_agents.py confirm --approver" in report
+
+    for script in ("synapse_rag.py", "synapse_agents.py"):
+        done = subprocess.run([sys.executable, f"scripts/{script}", "confirm", "--approver", "Dona Joana"], cwd=work,
+                              capture_output=True, text=True, check=False)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+    second = coordinator.run("ai", work, {}, by="Ana")
+    assert second["outcome"] == "complete", second["results"]
+    review = next(r for r in second["results"] if r["specialist"] == "ai-reviewer")["analysis"]
+    assert review["facts"]["ready_for_answers_eval"] is True and "0.9" in review["decisions"][0]
+
+    # a changed document makes the index stale: the crew reindexes and asks the knowledge owner again
+    (work / "knowledge" / "geral" / "ponto.md").write_text("# Ponto\n\nO ponto agora e biometrico.\n", encoding="utf-8")
+    third = coordinator.run("ai", work, {}, by="Ana")
+    assert third["steps"]["ai-indexer"] == "done" and third["steps"]["ai-knowledge-approval"] == "awaiting_approval"
+    assert third["steps"]["ai-tools-approval"] == "done"
+
+
+def test_ai_crew_without_documents_explains_what_to_do(tmp_path):
+    from tests.test_agent_readiness import agents_project
+
+    result = Coordinator(tmp_path / "synapse", POLICY, runner=Recorder(real=True), use_llm=False).run("ai", agents_project(tmp_path), {})
+    assert result["steps"]["ai-knowledge-curator"] == "failed" and result["steps"]["ai-indexer"] == "blocked"
+    curator = next(r for r in result["results"] if r["specialist"] == "ai-knowledge-curator")["analysis"]
+    assert "knowledge/" in curator["decisions"][0]
