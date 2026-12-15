@@ -17,7 +17,7 @@ atalhos de modulos; qualquer outra combinacao vira o universo `custom`
   (`python scripts/synapse_studio.py serve`, [spec](docs/specifications/studio.md)).
   Todas ligadas a mesma Solution Factory, memoria compartilhada e governanca.
 - Um coordenador por tarefa, que delega a tripulacao de agentes do modulo
-  (Engenharia de Dados ativa; depois Analise, ML, IA e Chatbot), com orcamento,
+  (Engenharia de Dados e Analise ativas; depois ML, IA e Chatbot), com orcamento,
   trilha de auditoria e roteamento de modelos por custo
   ([spec](docs/specifications/agent_crews.md)).
 - Sem backend, frontend ou chaves de API: roda como scripts locais; Claude Code
@@ -595,6 +595,7 @@ DAX e valores esperados para conferir o relatorio.
 ```powershell
 python .\scripts\synapse_analytics.py init
 python .\scripts\synapse_analytics.py validate
+python .\scripts\synapse_analytics.py confirm --approver "<dono do negocio>"
 python .\scripts\synapse_analytics.py dashboard
 python .\scripts\synapse_analytics.py powerbi
 ```

@@ -969,12 +969,13 @@
     },
     {
       "id": "agent-crews-per-module",
-      "decision": "Phase 10 replaces 'one assistant per task' with one coordinator per task that delegates to the specialists of the module crew, within a budget (tool runs, LLM calls, tokens, minutes) and with a redacted audit trail; specialists run only the fixed tools listed for them, read/draft/dev builds run alone, confirmations, promotions, watermark resets and resumes stop for a person, and the same policy generates the Claude Code subagents. Data engineering is the pilot crew; analytics, ML, AI and chatbot follow",
+      "decision": "Phase 10 replaces 'one assistant per task' with one coordinator per task that delegates to the specialists of the module crew, within a budget (tool runs, LLM calls, tokens, minutes) and with a redacted audit trail; specialists run only the fixed tools listed for them, read/draft/dev builds run alone, confirmations, promotions, watermark resets and resumes stop for a person, and the same policy generates the Claude Code subagents. Data engineering (pilot) and analytics are active, the analytics crew stopping for the business owner to approve KPIs and dashboard (tied to the definitions hash); ML, AI and chatbot follow",
       "basis": "Synapse engineering decision (decisions confirmed by the user in chat)",
       "applied_in": [
         "config/crews_policy.json",
         "scripts/synapse_lib/crews/coordinator.py",
         "scripts/synapse_lib/crews/data_engineering.py",
+        "scripts/synapse_lib/crews/analytics.py",
         "scripts/synapse_lib/crews/claude_agents.py",
         "scripts/synapse_crew.py"
       ]

@@ -228,6 +228,7 @@ def _review(ws: Workspace) -> dict[str, Any]:
     return {"summary": lines, "facts": {"ready_for_staging": ready, "critical_issues": critical}, "decisions": decisions}
 
 
+EVIDENCE = {"quality_report", "advice", "model", "model_confirmed", "dev_validated"}
 ANALYSES = {
     "profile": _profile,
     "relationships": _relationships,

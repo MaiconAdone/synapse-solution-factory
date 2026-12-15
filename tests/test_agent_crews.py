@@ -53,7 +53,7 @@ def test_policy_is_valid_and_claude_code_subagents_are_in_sync():
     assert claude_agents.stale(ROOT, POLICY) == [], "run: python scripts/synapse_crew.py agents --sync"
     assert POLICY["order"] == ["data_engineering", "analytics", "ml", "ai", "chatbot"]
     files = claude_agents.expected(POLICY)
-    assert len(files) == 7 and not any("model-approval" in path for path in files)  # human checkpoint is not a subagent
+    assert len(files) == 14 and not any("approval" in path for path in files)  # human checkpoints are not subagents
     modeler = files[".claude/agents/crews/data_engineering/de-dimensional-modeler.md"]
     assert "model: sonnet" in modeler and "synapse_de.py design" in modeler
     assert "synapse_de.py confirm" not in files[".claude/agents/crews/data_engineering/de-builder.md"]
@@ -69,7 +69,7 @@ def test_policy_rejects_free_commands_unknown_tools_and_broken_order():
     problems = " | ".join(validate(broken, ROOT))
     assert "never a free command" in problems and "unknown tool rm_rf" in problems and "not an earlier specialist" in problems
     with pytest.raises(ValueError, match="planned"):
-        crew(POLICY, "analytics")
+        crew(POLICY, "ml")
 
 
 def test_crew_runs_the_journey_stops_for_the_human_and_then_builds_in_dev(tmp_path):
@@ -137,6 +137,8 @@ def test_crews_stay_in_the_synapse_and_are_reachable_from_studio_and_docs():
     assert action["permission"] == "run" and "{synapse_root}/scripts/synapse_crew.py" in action["argv"]
     stage = next(s for s in studio["journey"] if s["id"] == "data_engineering")
     assert stage["actions"][0] == "crew_data_engineering"
+    analytics_stage = next(s for s in studio["journey"] if s["id"] == "analytics")
+    assert analytics_stage["actions"][0] == "crew_analytics" and studio["actions"]["analytics_confirm"]["permission"] == "approve"
     factory = (ROOT / "scripts" / "create_ai_project.ps1").read_text(encoding="utf-8-sig")
     assert '"crews"' in factory and '"synapse_crew.py"' in factory and '"crews_policy.json"' in factory
     for doc in ("CLAUDE.md", "AGENTS.md"):
@@ -182,14 +184,15 @@ def test_subagent_sync_writes_and_prunes_generated_files(tmp_path):
     stray.write_text("old", encoding="utf-8")
     assert ".claude/agents/crews/data_engineering/old-agent.md" in claude_agents.stale(tmp_path, POLICY)
     written = claude_agents.sync(tmp_path, POLICY)
-    assert len(written) == 7 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
+    assert len(written) == 14 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
     assert claude_agents.sync(tmp_path, POLICY) == []  # idempotent
 
 
 @pytest.mark.parametrize("argv, code", [
     (["list"], 0), (["validate"], 0), (["agents"], 0), (["runs", "--last", "1"], 0),
     (["plan", "--crew", "data_engineering", "--source", "loja"], 0),
-    (["plan", "--crew", "analytics"], 2),
+    (["plan", "--crew", "ml"], 2),
+    (["plan", "--crew", "analytics"], 0),
     (["plan", "--crew", "data_engineering", "--source", "a b"], 2),
 ])
 def test_cli(argv, code, monkeypatch, capsys):
@@ -198,3 +201,82 @@ def test_cli(argv, code, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["synapse_crew.py", *argv])
     assert cli.main() == code
     assert capsys.readouterr().out.strip().startswith(("{", "["))
+
+
+
+def _analytics_project(tmp_path: Path, with_data: bool = True) -> Path:
+    from scripts.synapse_lib.analytics.evaluation import _rows
+    from scripts.synapse_lib.data_layers.store import DatasetStore
+
+    work = tmp_path / "cliente_bi"
+    ignore = shutil.ignore_patterns(*LOCAL)
+    for folder in ("scripts", "config"):
+        shutil.copytree(ROOT / folder, work / folder, ignore=ignore)
+    shutil.copytree(ROOT / "templates" / "analytics", work / "templates" / "analytics")
+    if with_data:
+        DatasetStore(work).write_rows("curated", "vendas", ["id", "cliente_id", "regiao", "canal", "valor", "mes"], _rows())
+    return work
+
+
+def test_analytics_crew_validates_waits_for_the_owner_and_delivers(tmp_path):
+    work = _analytics_project(tmp_path)
+    runner = Recorder(real=True)
+    coordinator = Coordinator(tmp_path / "synapse", POLICY, runner=runner, use_llm=False)
+
+    first = coordinator.run("analytics", work, {}, by="Ana")
+    steps = first["steps"]
+    assert first["outcome"] == "awaiting_approval", first["results"]
+    assert [steps[k] for k in ("an-data-curator", "an-kpi-analyst", "an-metrics-engineer", "an-viz-designer")] == ["done"] * 4
+    assert steps["an-kpi-approval"] == "awaiting_approval"
+    assert steps["an-dashboard-builder"] == steps["an-powerbi-specialist"] == steps["an-reviewer"] == "blocked"
+    assert [c[1] for c in runner.calls] == ["scripts/synapse_analytics.py"] * 2 and [c[2] for c in runner.calls] == ["init", "validate"]
+    metrics = next(r for r in first["results"] if r["specialist"] == "an-metrics-engineer")["analysis"]
+    assert "Validacao passou" in metrics["summary"][0] and "receita_total" in " ".join(metrics["summary"])
+    report = (tmp_path / "synapse" / first["report"]).read_text(encoding="utf-8")
+    assert "synapse_analytics.py confirm --approver" in report
+
+    confirm = subprocess.run([sys.executable, "scripts/synapse_analytics.py", "confirm", "--approver", "Dona Joana"],
+                             cwd=work, capture_output=True, text=True, check=False)
+    assert confirm.returncode == 0, confirm.stdout + confirm.stderr
+
+    second = coordinator.run("analytics", work, {}, by="Ana")
+    assert second["outcome"] == "complete", second["results"]
+    assert [c[2] for c in runner.calls[2:]] == ["dashboard", "powerbi"]
+    assert (work / "artifacts" / "analytics" / "dashboard.html").exists()
+    review = next(r for r in second["results"] if r["specialist"] == "an-reviewer")["analysis"]
+    assert review["facts"]["ready_for_uat"] is True and "UAT" in review["decisions"][0]
+
+    # editing a KPI after the approval returns it to draft: validate again and ask the owner again
+    kpis_path = work / "analytics" / "kpis.json"
+    kpis = json.loads(kpis_path.read_text(encoding="utf-8"))
+    kpis["kpis"][0]["title"] = "Receita bruta total"
+    kpis_path.write_text(json.dumps(kpis), encoding="utf-8")
+    third = coordinator.run("analytics", work, {}, by="Ana")
+    assert runner.calls[-1][2] == "validate" and third["steps"]["an-kpi-approval"] == "awaiting_approval"
+    approval = next(r for r in third["results"] if r["specialist"] == "an-kpi-approval")["analysis"]
+    assert "caiu" in approval["summary"][0]
+
+
+def test_analytics_crew_without_curated_data_explains_how_to_get_it(tmp_path):
+    work = _analytics_project(tmp_path, with_data=False)
+    result = Coordinator(tmp_path / "synapse", POLICY, runner=Recorder(real=True), use_llm=False).run("analytics", work, {})
+    assert result["outcome"] == "failed" and result["steps"]["an-kpi-analyst"] == "blocked"
+    curator = next(r for r in result["results"] if r["specialist"] == "an-data-curator")["analysis"]
+    assert "extract -> clean -> curate" in curator["decisions"][0]
+
+
+def test_analytics_confirm_requires_a_passing_validation_and_an_approver(tmp_path):
+    from scripts.synapse_lib.analytics import AnalyticsError, AnalyticsProject
+
+    work = _analytics_project(tmp_path)
+    subprocess.run([sys.executable, "scripts/synapse_analytics.py", "init"], cwd=work, check=True, capture_output=True)
+    project = AnalyticsProject(work)
+    with pytest.raises(AnalyticsError, match="approver"):
+        project.confirm("  ")
+    dashboard_path = work / "analytics" / "dashboard.json"
+    dashboard = json.loads(dashboard_path.read_text(encoding="utf-8"))
+    dashboard["charts"][0]["title"] = "Receita"  # breaks the takeaway-title rule
+    dashboard_path.write_text(json.dumps(dashboard), encoding="utf-8")
+    with pytest.raises(AnalyticsError, match="validation must pass"):
+        AnalyticsProject(work).confirm("Dona Joana")
+    assert not (work / "analytics" / "approval.json").exists()

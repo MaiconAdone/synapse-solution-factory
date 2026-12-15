@@ -97,14 +97,15 @@ swarm, fleets nem perfis de ativacao de agentes. Fora das tripulacoes, divida o
 trabalho em mais sessoes ou subagentes somente quando o usuario pedir.
 
 Tripulacoes de agentes (Fase 10): cada modulo ganha uma tripulacao, na ordem
-Engenharia de Dados (ativa) -> Analise e Visualizacao -> ML -> IA -> Chatbot.
+Engenharia de Dados e Analise e Visualizacao (ativas) -> ML -> IA -> Chatbot.
 No Claude Code a sessao principal e o coordenador e delega aos subagentes de
 `.claude/agents/crews/<modulo>/` (gerados por
 `python scripts/synapse_crew.py agents --sync`; nao edite a mao). Pelo CLI ou
 pelo Studio: `python scripts/synapse_crew.py plan|run --crew data_engineering
---workdir <projeto> --source <id> --model <nome> --target <id>`. Especialistas
+--workdir <projeto> --source <id> --model <nome> --target <id>` ou
+`--crew analytics --workdir <projeto>`. Especialistas
 so rodam as ferramentas listadas para eles; leitura, rascunho e build em dev
-rodam sozinhos; confirmar modelo, promover, resetar marca d'agua e prod param e
+rodam sozinhos; confirmar modelo ou KPIs, promover, resetar marca d'agua e prod param e
 mostram o comando para a pessoa aprovar. Relatorio e trace em `artifacts/crews/`.
 As tripulacoes ficam no Synapse; os projetos gerados nao as carregam.
 
@@ -412,7 +413,10 @@ Antes de chamar LLM:
   (Wilke/Knaflic: titulo com a mensagem, barras a partir de zero, ordenadas,
   uma cor de destaque, sem 3D nem eixo duplo). Saidas: dashboard HTML local
   autocontido e kit Power BI (dados, DAX, valores esperados).
-- CLI: `python scripts/synapse_analytics.py init|kpis|validate|dashboard|powerbi`.
+- CLI: `python scripts/synapse_analytics.py init|kpis|validate|confirm|dashboard|powerbi`.
+  `validate` grava a evidencia em `artifacts/analytics/validation.json`;
+  `confirm --approver` e a aprovacao do dono do negocio, presa a versao dos KPIs
+  e do painel (editou, volta a rascunho).
   Gate: `python scripts/run_evals.py analytics`. Confirme definicao, dono e
   meta de cada KPI com o usuario no chat.
 

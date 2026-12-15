@@ -21,16 +21,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from scripts.synapse_lib.agent_harness import redact
-from scripts.synapse_lib.crews import data_engineering
-from scripts.synapse_lib.crews.policy import ROOT, autonomy_of, crew, is_auto, load_policy
+from scripts.synapse_lib.crews.policy import ROOT, autonomy_of, crew, crew_module, is_auto, load_policy
 from scripts.synapse_lib.llm_gateway import LlmAdapter, LlmGateway, LlmRequest, estimate_tokens
 
 Runner = Callable[[list[str], Path, int], tuple[int, str]]
 STATUS_LABEL = {"done": "concluida", "ready": "pronta", "blocked": "bloqueada", "needs_input": "falta parametro",
                 "awaiting_approval": "aguarda aprovacao", "failed": "falhou", "skipped_budget": "sem orcamento", "halted": "parada (halt)"}
 TASK_TYPE = {"economy": "summarization", "balanced": "data_pipeline_design"}
-WORKSPACES = {"data_engineering": data_engineering.Workspace}
-ANALYSE = {"data_engineering": data_engineering.analyse}
 
 
 def run_process(argv: list[str], cwd: Path, timeout: int) -> tuple[int, str]:
@@ -87,7 +84,7 @@ class Coordinator:
         if not workdir.is_dir():
             raise CrewError(f"workdir {workdir} does not exist")
         clean = self._params(spec, params)
-        ws = WORKSPACES[crew_id](workdir, clean)
+        ws = crew_module(crew_id).Workspace(workdir, clean)
         steps: list[dict[str, Any]] = []
         states: dict[str, str] = {}
         for specialist in spec["specialists"]:
@@ -124,7 +121,8 @@ class Coordinator:
         state = self.plan(crew_id, workdir, params)
         clean = state["params"]
         log(coordinator_id, "start", crew=crew_id, workdir=workdir.name, params=clean, by=by, dry_run=dry_run)
-        ws = WORKSPACES[crew_id](workdir, clean)
+        module = crew_module(crew_id)
+        ws = module.Workspace(workdir, clean)
         results: list[dict[str, Any]] = []
         failed: set[str] = set()
         statuses: dict[str, str] = {}
@@ -137,7 +135,7 @@ class Coordinator:
             elif status == "ready" and step["tool"]:
                 if ws.halted():
                     status = "halted"
-                    log(coordinator_id, "halt", specialist=sid, detail="artifacts/data_engineering/HALT is active; resume needs an approver")
+                    log(coordinator_id, "halt", specialist=sid, detail="halt is active; resume needs an approver")
                 elif usage["tool_runs"] >= int(budget["max_tool_runs"]) or self.clock() - started > 60 * float(budget["max_minutes"]):
                     status = "skipped_budget"
                     log(coordinator_id, "budget_exhausted", specialist=sid, usage=dict(usage))
@@ -160,7 +158,8 @@ class Coordinator:
                 log(coordinator_id, "awaiting_approval", specialist=sid, tool=step["tool"], command=current["command"],
                     rule=self.policy["autonomy"]["approval_rule"])
             statuses[sid] = status
-            analysis = ANALYSE[crew_id](specialist["analysis"], ws) if status in {"done", "awaiting_approval"} else None
+            # failed steps are analysed too, so the report explains what to fix
+            analysis = module.analyse(specialist["analysis"], ws) if status in {"done", "awaiting_approval", "failed"} else None
             briefing = self._briefing(specialist, analysis, usage, log) if analysis else None
             results.append({"specialist": sid, "label": specialist["label"], "status": status, "tool": step["tool"],
                             "command": current["command"], "analysis": analysis, "briefing": briefing,

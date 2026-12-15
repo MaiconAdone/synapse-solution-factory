@@ -21,7 +21,13 @@
   "outputs": {
     "dir": "artifacts/analytics",
     "dashboard_html": "artifacts/analytics/dashboard.html",
-    "powerbi_kit": "artifacts/analytics/powerbi"
+    "powerbi_kit": "artifacts/analytics/powerbi",
+    "validation": "artifacts/analytics/validation.json"
+  },
+  "approval": {
+    "file": "analytics/approval.json",
+    "rule": "the business owner confirms KPI definitions, targets and the dashboard after a passing validate; the approval is tied to the hash of kpis.json + dashboard.json, so any later edit returns them to draft",
+    "requires_passing_validation": true
   },
   "data_rule": "KPIs and charts read only the curated layer (datasets/curated); every number on screen carries the dataset version it came from.",
   "aggregations": ["sum", "count", "count_distinct", "avg", "min", "max"],

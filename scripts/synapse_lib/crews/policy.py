@@ -7,8 +7,16 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
-ANALYSES = {"profile", "relationships", "advice", "model", "loads", "approval", "build", "review"}
-EVIDENCE = {"quality_report", "advice", "model", "model_confirmed", "dev_validated"}
+
+
+def crew_module(crew_id: str) -> Any:
+    """The module with the Workspace, analyses and evidence of an active crew."""
+    from scripts.synapse_lib.crews import analytics, data_engineering  # noqa: PLC0415 - avoid import cycles
+
+    modules = {"data_engineering": data_engineering, "analytics": analytics}
+    if crew_id not in modules:
+        raise ValueError(f"crew {crew_id} has no implementation yet")
+    return modules[crew_id]
 
 
 def load_policy(root: Path | None = None) -> dict[str, Any]:
@@ -61,6 +69,11 @@ def validate(policy: dict[str, Any], root: Path | None = None) -> list[str]:
         ids = [s["id"] for s in item["specialists"]]
         if len(ids) != len(set(ids)):
             problems.append(f"crew {item['id']}: duplicated specialist ids")
+        try:
+            module = crew_module(item["id"])
+        except ValueError as error:
+            problems.append(str(error))
+            continue
         seen: set[str] = set()
         for spec in item["specialists"]:
             step = spec["step"]
@@ -68,7 +81,7 @@ def validate(policy: dict[str, Any], root: Path | None = None) -> list[str]:
                 problems.append(f"{spec['id']}: unknown owner_role {spec['owner_role']}")
             if spec["tier"] not in policy["claude_code"]["models"]:
                 problems.append(f"{spec['id']}: unknown tier {spec['tier']}")
-            if spec["analysis"] not in ANALYSES or step["done"] not in EVIDENCE:
+            if spec["analysis"] not in module.ANALYSES or step["done"] not in module.EVIDENCE:
                 problems.append(f"{spec['id']}: unknown analysis or evidence")
             for tool_id in spec["tools"] + ([step["tool"]] if step["tool"] else []):
                 if tool_id not in policy["tools"]:

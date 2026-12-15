@@ -2,7 +2,8 @@
 
     python scripts/synapse_analytics.py init        # analytics/kpis.json e dashboard.json a partir dos templates
     python scripts/synapse_analytics.py kpis        # KPIs da camada curada, reconciliados com SQL
-    python scripts/synapse_analytics.py validate    # KPIs + regras de design + atualidade dos dados
+    python scripts/synapse_analytics.py validate    # KPIs + regras de design + atualidade (grava artifacts/analytics/validation.json)
+    python scripts/synapse_analytics.py confirm --approver "<dono do negocio>"   # aprova KPIs e painel (versao atual)
     python scripts/synapse_analytics.py dashboard   # artifacts/analytics/dashboard.html (HTML local, sem internet)
     python scripts/synapse_analytics.py powerbi     # artifacts/analytics/powerbi/ (dados, modelo, DAX, valores esperados)
 """
@@ -28,7 +29,8 @@ def _print(payload) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse analysis and visualization.")
-    parser.add_argument("command", choices=("init", "kpis", "validate", "dashboard", "powerbi"))
+    parser.add_argument("command", choices=("init", "kpis", "validate", "confirm", "dashboard", "powerbi"))
+    parser.add_argument("--approver", default="", help="confirm: business owner who approves KPIs and dashboard")
     args = parser.parse_args()
     policy = load_policy(ROOT)
     try:
@@ -49,12 +51,19 @@ def main() -> int:
             return 0 if all(k["reconciled"] for k in result["all_kpis"]) else 1
         if args.command == "validate":
             result = project.run()
+            evidence = project.write_validation(result)
             _print({"passed": result["passed"], "unreconciled": [k["id"] for k in result["all_kpis"] if not k["reconciled"]],
-                    "design_issues": result["design_issues"], "freshness": result["freshness"]})
+                    "design_issues": result["design_issues"], "freshness": result["freshness"],
+                    "evidence": evidence.relative_to(ROOT).as_posix(), "approved": project.approved()})
             return 0 if result["passed"] else 1
+        if args.command == "confirm":
+            record = project.confirm(args.approver)
+            _print({"confirmed": record, "next": "gere o painel (dashboard) e o kit Power BI (powerbi)"})
+            return 0
         if args.command == "dashboard":
             path = project.render()
-            _print({"dashboard": str(path.relative_to(ROOT)), "open": "abra o arquivo no navegador (funciona sem internet)"})
+            _print({"dashboard": str(path.relative_to(ROOT)), "open": "abra o arquivo no navegador (funciona sem internet)",
+                    "approved": project.approved()})
             return 0
         files = project.export_powerbi()
         _print({"powerbi_kit": policy["outputs"]["powerbi_kit"], "files": files})

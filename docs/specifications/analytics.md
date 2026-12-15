@@ -33,6 +33,7 @@ diretos e unidade declarada. Violacoes aparecem no dashboard e falham o
 python scripts/synapse_analytics.py init
 python scripts/synapse_analytics.py kpis
 python scripts/synapse_analytics.py validate
+python scripts/synapse_analytics.py confirm --approver "<dono do negocio>"
 python scripts/synapse_analytics.py dashboard
 python scripts/synapse_analytics.py powerbi
 python scripts/run_evals.py analytics
@@ -46,3 +47,11 @@ python scripts/run_evals.py analytics
   `analytics`; QA: criterio "KPIs corretos e graficos honestos" (`eval:analytics`).
 - Atualidade: dados curados mais antigos que `freshness_max_days` falham o gate.
 - Definicoes e metas de KPI sao confirmadas com o dono do negocio no chat.
+- `validate` grava `artifacts/analytics/validation.json` (so agregados e nomes:
+  valores dos KPIs, reconciliacao, graficos, problemas de design, atualidade e o
+  hash das definicoes). `confirm --approver` registra a aprovacao do dono do
+  negocio em `analytics/approval.json`; exige `validate` passando e fica presa ao
+  hash de `kpis.json` + `dashboard.json`: qualquer edicao depois volta a rascunho.
+- Tripulacao de Analise e Visualizacao (Fase 10, roda a partir do Synapse, nao vem no projeto):
+  curador, analista de KPIs, engenheiro de metricas, designer de visualizacao,
+  aprovacao do dono do negocio, construtor do painel, especialista Power BI e revisor.

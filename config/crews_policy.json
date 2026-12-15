@@ -15,7 +15,7 @@
   },
   "autonomy": {
     "auto": ["read", "draft", "dev_build"],
-    "requires_approval": ["confirm_model", "promote", "watermark_reset", "resume", "vacuum"],
+    "requires_approval": ["confirm_model", "confirm_kpis", "promote", "watermark_reset", "resume", "vacuum"],
     "forbidden": ["write_to_source", "prod_without_named_approver", "free_command", "approve_for_a_person"],
     "approval_rule": "the coordinator never runs an approval tool; it stops, explains why and prints the exact command for the approver to run in the chat, the terminal or Synapse Studio"
   },
@@ -51,6 +51,12 @@
     "de_confirm": {"autonomy": "confirm_model", "argv": ["{python}", "scripts/synapse_de.py", "confirm", "--project", "{model}", "--approver", "\"<seu nome>\""]},
     "de_build": {"autonomy": "dev_build", "argv": ["{python}", "scripts/synapse_de.py", "build", "--project", "{model}"]},
     "de_status": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "status", "--last", "5"]},
+    "an_datasets": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_data.py", "datasets"]},
+    "an_init": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "init"]},
+    "an_validate": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_analytics.py", "validate"]},
+    "an_confirm": {"autonomy": "confirm_kpis", "argv": ["{python}", "scripts/synapse_analytics.py", "confirm", "--approver", "\"<dono do negocio>\""]},
+    "an_dashboard": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "dashboard"]},
+    "an_powerbi": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "powerbi"]},
     "de_promote_staging": {"autonomy": "promote", "argv": ["{python}", "scripts/synapse_de.py", "promote", "--project", "{model}", "--to", "staging", "--approver", "\"<seu nome>\""]}
   },
   "crews": [
@@ -158,7 +164,110 @@
         }
       ]
     },
-    {"id": "analytics", "module": "analytics", "label": "Tripulacao de Analise e Visualizacao", "status": "planned", "specialists": []},
+    {
+      "id": "analytics",
+      "module": "analytics",
+      "label": "Tripulacao de Analise e Visualizacao",
+      "status": "active",
+      "params": [],
+      "coordinator": {
+        "id": "an-coordinator",
+        "label": "Coordenador de Analise e Visualizacao",
+        "owner_role": "orchestration-manager",
+        "tier": "balanced",
+        "does": "le o estado do projeto, delega cada etapa ao especialista, respeita o orcamento, para na aprovacao do dono do negocio e entrega o relatorio"
+      },
+      "specialists": [
+        {
+          "id": "an-data-curator",
+          "label": "Curador de dados",
+          "owner_role": "data-engineering",
+          "tier": "economy",
+          "does": "confere a camada curada (datasets/curated): versoes, linhas e atualidade dos datasets que alimentam os indicadores",
+          "tools": ["an_datasets"],
+          "step": {"tool": "an_datasets", "requires": [], "done": "curated_datasets"},
+          "analysis": "datasets",
+          "asks": ["Quais datasets curados alimentam os indicadores?"]
+        },
+        {
+          "id": "an-kpi-analyst",
+          "label": "Analista de KPIs",
+          "owner_role": "business-value-analyst",
+          "tier": "balanced",
+          "does": "rascunha analytics/kpis.json e dashboard.json e confere definicao, dataset, agregacao e meta de cada KPI",
+          "tools": ["an_init"],
+          "step": {"tool": "an_init", "requires": ["an-data-curator"], "done": "kpi_files"},
+          "analysis": "kpis",
+          "asks": ["Qual a definicao, o dono e a meta de cada KPI?"]
+        },
+        {
+          "id": "an-metrics-engineer",
+          "label": "Engenheiro de metricas",
+          "owner_role": "data-science",
+          "tier": "economy",
+          "does": "calcula os KPIs da camada curada, reconcilia cada um com SQL e confere a atualidade dos dados",
+          "tools": ["an_validate"],
+          "step": {"tool": "an_validate", "requires": ["an-kpi-analyst"], "done": "analytics_validated"},
+          "analysis": "metrics",
+          "asks": []
+        },
+        {
+          "id": "an-viz-designer",
+          "label": "Designer de visualizacao",
+          "owner_role": "data-science",
+          "tier": "balanced",
+          "does": "revisa os graficos pelas regras de visualizacao (titulo com a mensagem, barras a partir de zero e ordenadas, uma cor de destaque, sem 3D nem eixo duplo)",
+          "tools": [],
+          "step": {"tool": null, "requires": ["an-metrics-engineer"], "done": "analytics_validated"},
+          "analysis": "design",
+          "asks": ["Os titulos contam a mensagem que o dono do negocio quer passar?"]
+        },
+        {
+          "id": "an-kpi-approval",
+          "label": "Aprovacao dos KPIs e do painel",
+          "owner_role": "orchestration-manager",
+          "tier": "economy",
+          "does": "ponto de controle humano: o dono do negocio aprova valores, metas e titulos antes das entregas",
+          "tools": ["an_confirm"],
+          "step": {"tool": "an_confirm", "requires": ["an-viz-designer"], "done": "kpis_confirmed"},
+          "analysis": "approval",
+          "asks": []
+        },
+        {
+          "id": "an-dashboard-builder",
+          "label": "Construtor do painel",
+          "owner_role": "data-science",
+          "tier": "economy",
+          "does": "gera o painel HTML local e autocontido, com a versao do dataset em cada numero",
+          "tools": ["an_dashboard"],
+          "step": {"tool": "an_dashboard", "requires": ["an-kpi-approval"], "done": "dashboard_html"},
+          "analysis": "outputs",
+          "asks": []
+        },
+        {
+          "id": "an-powerbi-specialist",
+          "label": "Especialista Power BI",
+          "owner_role": "data-science",
+          "tier": "economy",
+          "does": "gera o kit Power BI: dados, modelo, medidas DAX e valores esperados para conferir no Power BI",
+          "tools": ["an_powerbi"],
+          "step": {"tool": "an_powerbi", "requires": ["an-kpi-approval"], "done": "powerbi_kit"},
+          "analysis": "outputs",
+          "asks": []
+        },
+        {
+          "id": "an-reviewer",
+          "label": "Revisor",
+          "owner_role": "qa-lead",
+          "tier": "balanced",
+          "does": "confere validacao, aprovacao e entregas e prepara o UAT com o dono do negocio",
+          "tools": [],
+          "step": {"tool": null, "requires": ["an-dashboard-builder", "an-powerbi-specialist"], "done": "delivered"},
+          "analysis": "review",
+          "asks": []
+        }
+      ]
+    },
     {"id": "ml", "module": "ml", "label": "Tripulacao de ML", "status": "planned", "specialists": []},
     {"id": "ai", "module": "ai", "label": "Tripulacao de IA (RAG e agentes)", "status": "planned", "specialists": []},
     {"id": "chatbot", "module": "chatbot", "label": "Tripulacao de Chatbot", "status": "planned", "specialists": []}

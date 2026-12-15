@@ -4,7 +4,9 @@ checks freshness, renders the local dashboard and exports the Power BI kit."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +76,56 @@ class AnalyticsProject:
             "freshness": fresh,
             "passed": all(k["reconciled"] for k in kpis) and not issues and all(fresh.values()),
         }
+
+    def spec_hash(self) -> str:
+        """Hash of the KPI and dashboard definitions (instructions ignored): approvals are tied to it."""
+        docs = [{k: v for k, v in doc.items() if k != "instructions"} for doc in (self.kpis_doc, self.dashboard_doc)]
+        return hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+    def validation_record(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Aggregated numbers and names only (no rows): evidence for crews, Studio and QA."""
+        return {
+            "schema": "synapse-analytics-validation.v1",
+            "validated_at": datetime.now(timezone.utc).isoformat(),
+            "spec_hash": self.spec_hash(),
+            "passed": result["passed"],
+            "kpis": [{"id": k["id"], "title": k.get("title"), "value": k["value"], "format": k.get("format"), "target": k.get("target"),
+                      "reconciled": k["reconciled"]} for k in result["all_kpis"]],
+            "unreconciled": [k["id"] for k in result["all_kpis"] if not k["reconciled"]],
+            "charts": [{"id": c["spec"].get("id"), "type": c["spec"].get("type"), "title": c["spec"].get("title"), "dataset": c["dataset"],
+                        "version": c["version"], "points": len(c["series"])} for c in result["charts"]],
+            "design_issues": result["design_issues"],
+            "freshness": result["freshness"],
+        }
+
+    def write_validation(self, result: dict[str, Any]) -> Path:
+        target = self.root / self.policy["outputs"]["validation"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(self.validation_record(result), indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        return target
+
+    def approval(self) -> dict[str, Any] | None:
+        path = self.root / self.policy["approval"]["file"]
+        return json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else None
+
+    def approved(self) -> bool:
+        current = self.approval()
+        return current is not None and current.get("spec_hash") == self.spec_hash()
+
+    def confirm(self, approver: str) -> dict[str, Any]:
+        approver = (approver or "").strip()
+        if not approver:
+            raise AnalyticsError("confirm needs --approver with the name of the business owner")
+        result = self.run()
+        self.write_validation(result)
+        if not result["passed"]:
+            raise AnalyticsError("validation must pass before the KPIs are confirmed (python scripts/synapse_analytics.py validate)")
+        record = {"confirmed_by": approver, "confirmed_at": datetime.now(timezone.utc).isoformat(), "spec_hash": self.spec_hash(),
+                  "kpis": [k["id"] for k in result["all_kpis"]], "charts": [c["spec"].get("id") for c in result["charts"]]}
+        path = self.root / self.policy["approval"]["file"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+        return record
 
     def render(self) -> Path:
         result = self.run()
