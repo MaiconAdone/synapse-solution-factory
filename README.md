@@ -623,6 +623,17 @@ python .\scripts\synapse_agents.py check
 python .\scripts\synapse_agents.py confirm --approver "<responsavel pelas ferramentas>"
 ```
 
+Chatbot ([spec](docs/specifications/chatbot_workflow.md)): responde so com o
+indice aprovado, encaminha para pessoas numa fila local e e testado no terminal.
+
+```powershell
+python .\scripts\synapse_chatbot.py init
+python .\scripts\synapse_chatbot.py conversations
+python .\scripts\synapse_chatbot.py chat
+python .\scripts\synapse_chatbot.py evaluate
+python .\scripts\synapse_chatbot.py confirm --approver "<dono do atendimento>"
+```
+
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,
 `db_describe_table`, `db_sample_rows`, `db_run_named_query`) pelo gateway MCP.
 

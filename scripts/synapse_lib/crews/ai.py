@@ -99,6 +99,8 @@ def _architecture(ws: Workspace) -> dict[str, Any]:
              f"{retrieval['rerank_only_when_confidence_below']} de confianca, filtro de acesso antes do ranking.",
              f"Indice {ws.kb.lifecycle['naming']} servido por alias, blue/green, sem misturar modelos de embedding.",
              f"Embedder: {spec.get('embedder') or ws.kb.policy['embedders']['default']}.",
+             "Arquiteturas: " + ", ".join(f"{k}={v}" for k, v in (ws._safe("architecture") or {}).items())
+             + " (escada em rag_policy.json#architectures: hibrido -> reranking -> corrective -> HyDE -> Self-RAG -> GraphRAG -> agentic; multimodal adiado).",
              f"Gates: recall@{int(ws.kb.gates.get('k', 0))} >= {ws.kb.gates.get('recall_at_k_min')}, MRR >= {ws.kb.gates.get('mrr_min')}, "
              f"nDCG >= {ws.kb.gates.get('ndcg_at_k_min')}; fidelidade >= {ws.kb.gates.get('faithfulness_min')} nas respostas, com citacao."]
     pending = [name for name, value in (spec.get("required_user_decisions") or {}).items() if value in (None, "")]
@@ -146,9 +148,13 @@ def _retrieval(ws: Workspace) -> dict[str, Any]:
              f"Vazamentos de acesso: {m['acl_leaks']}; respostas vazias {m['empty_result_rate']:.0%}; baixa confianca "
              f"{m['low_confidence_rate']:.0%}; p95 {m['p95_latency_ms']} ms."]
     decisions = [f"Resolver: {reason}" for reason in record["reasons"]]
+    decisions += [f"Proximo degrau: {r['label']} ({r['reason']}); para ativar: {r['enable']}." for r in record.get("recommendations", [])]
     if record["failed_questions"]:
         decisions.append(f"Revisar perguntas sem a fonte esperada no top k: {', '.join(map(str, record['failed_questions'][:8]))}.")
-    return {"summary": lines, "facts": {"passed": record["passed"], "metrics": m}, "decisions": decisions}
+    if record.get("architecture_steps"):
+        lines.append("passos aplicados: " + ", ".join(f"{k} x{v}" for k, v in record["architecture_steps"].items()))
+    return {"summary": lines, "facts": {"passed": record["passed"], "metrics": m, "recommendations": record.get("recommendations", [])},
+            "decisions": decisions}
 
 
 def _knowledge_approval(ws: Workspace) -> dict[str, Any]:

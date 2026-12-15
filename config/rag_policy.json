@@ -42,6 +42,57 @@
     "rule": "the knowledge owner approves the evaluated index version; the approval switches the alias and is tied to the index version and the questions hash",
     "requires_passing_evaluation": true
   },
+  "architectures": {
+    "decided_with_user": "2026-12-15: the nine RAG architectures are known by the Synapse and applied as a ladder driven by the evaluation; each step is recommended by evaluate and switched on in rag/rag_spec.json#architecture only after the person confirms; trigger numbers are the Synapse's proposal confirmed by the user (the books give none); multimodal is deferred",
+    "ladder": ["hybrid", "reranking", "corrective", "hyde", "self_rag", "graph_rag", "agentic", "multimodal"],
+    "spec_defaults": {"rerank": "auto", "reranker": "lexical", "corrective": false, "corrective_llm": false, "hyde": false, "self_check": false, "agentic": false},
+    "stopwords": ["a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas", "um", "uma", "para", "por", "com", "que", "qual", "quais", "como", "onde", "quando", "quem", "quanto", "sobre", "se", "ao", "aos", "eu", "voce", "me", "meu", "minha", "the", "of", "and", "to", "in", "is", "what", "how", "which", "who", "when", "where", "about", "base", "diz", "pode", "posso"],
+    "naive": {"label": "Naive RAG", "status": "not_used", "note": "pergunta -> busca densa -> resposta; nunca e o padrao: a busca hibrida dos livros base ja supera"},
+    "hybrid": {"label": "Busca hibrida", "status": "default", "note": "parametros em config/rag_scalability_policy.json#retrieval"},
+    "reranking": {
+      "label": "Reranking", "status": "available",
+      "enable": "rag_spec.architecture.rerank = auto (book rule: only below the confidence threshold) or on",
+      "candidates": 20,
+      "trigger": {"low_confidence_rate_above": 0.20, "or": "mrr below evals/quality_gates.yaml#retrieval.mrr_min"},
+      "rerankers": {
+        "lexical": {"kind": "local", "note": "offline: coverage of the question terms by each passage"},
+        "cohere": {"kind": "http", "url": "https://api.cohere.com/v2/rerank", "model": "rerank-v3.5", "api_key_env": "COHERE_API_KEY"},
+        "voyage": {"kind": "http", "url": "https://api.voyageai.com/v1/rerank", "model": "rerank-2", "api_key_env": "VOYAGE_API_KEY"}
+      }
+    },
+    "corrective": {
+      "label": "Corrective RAG", "status": "available",
+      "enable": "rag_spec.architecture.corrective = true (corrective_llm = true rewrites with the LlmGateway)",
+      "retry_below_confidence": "same threshold as the retrieval low confidence",
+      "trigger": {"empty_result_rate_above": 0.10, "low_confidence_rate_above": 0.30},
+      "task_type": "routing",
+      "instruction": "Reescreva a pergunta como uma consulta curta de busca, so com os termos essenciais. Responda apenas com a consulta."
+    },
+    "hyde": {
+      "label": "HyDE", "status": "available", "requires": "LlmGateway",
+      "enable": "rag_spec.architecture.hyde = true",
+      "trigger": {"when": "recall below the gate even with corrective on (question vocabulary differs from the documents)"},
+      "task_type": "summarization",
+      "instruction": "Escreva um paragrafo curto que responderia a pergunta como se viesse de um documento interno. Nao invente numeros."
+    },
+    "self_rag": {
+      "label": "Self-RAG", "status": "available",
+      "enable": "rag_spec.architecture.self_check = true (applies to generated answers)",
+      "min_sentence_overlap": 0.6,
+      "min_support_rate": 0.8,
+      "trigger": {"when": "generated answers without measured faithfulness or below evals/quality_gates.yaml#rag.faithfulness_min"}
+    },
+    "graph_rag": {"label": "GraphRAG", "status": "available", "note": "routed per question by knowledge_strategy.QueryRouter; policy in config/knowledge_graph_policy.json"},
+    "agentic": {
+      "label": "Agentic RAG", "status": "available", "requires": "agent harness",
+      "enable": "rag_spec.architecture.agentic = true; agents use hybrid_retrieve of config/tool_registry.json through the MCP gateway",
+      "max_steps": 4,
+      "trigger": {"multi_source_questions_rate_above": 0.20},
+      "task_type": "routing",
+      "instruction": "Divida a pergunta em ate 4 subperguntas independentes. Responda apenas com uma lista JSON de strings."
+    },
+    "multimodal": {"label": "Multimodal RAG", "status": "deferred", "note": "imagens, audio e PDF escaneado exigem OCR, visao ou transcricao: decisao do usuario adiada (2026-12-15)", "detect_extensions": [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".mp3", ".wav", ".m4a", ".mp4"]}
+  },
   "not_measured_here": {
     "faithfulness": "needs generated answers: measured by the answer evals of the agent or the chatbot (evals/quality_gates.yaml#rag.faithfulness_min) with citations required",
     "cost_per_1k_queries": "measured when a paid embedder or reranker is used"

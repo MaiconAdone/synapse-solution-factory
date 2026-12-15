@@ -364,6 +364,9 @@ DECLARED_RUNTIME_PATHS = {
     "rag/golden_questions.jsonl",
     "rag/approval.json",
     "agents/approval.json",
+    "chatbot/chatbot_spec.json",
+    "chatbot/conversations.jsonl",
+    "chatbot/approval.json",
 }
 
 

@@ -509,17 +509,22 @@
       "authors": "Freed, Jacobs and Rozsa (as recorded in voice_agentic_coding.md)",
       "domains": [
         "voice",
-        "ia"
+        "ia",
+        "chatbot"
       ],
       "universes": [
         "chatbolt",
         "hybrid",
         "complete"
       ],
-      "lessons": "intent success, collect only needed context, improve from observed failures",
+      "lessons": "intent success, collect only needed context, improve from observed failures; route every message, disambiguate before failing, escalate with a summary and measure containment",
       "applied_in": [
         "docs/specifications/voice_agentic_coding.md",
-        "evals/agentic_coding_cases.jsonl"
+        "evals/agentic_coding_cases.jsonl",
+        "config/chatbot_policy.json",
+        "scripts/synapse_lib/chatbot/engine.py",
+        "scripts/synapse_lib/chatbot/service.py",
+        "docs/specifications/chatbot_workflow.md"
       ]
     },
     {
@@ -989,6 +994,29 @@
         "scripts/synapse_lib/ml_workflow/service.py",
         "scripts/synapse_lib/model_service.py",
         "scripts/synapse_ml.py"
+      ]
+    },
+    {
+      "id": "chatbot-routing-numbers",
+      "decision": "Chatbot numbers decided with the user on 2026-12-15 from the Effective Conversational AI criteria: routing accuracy >= 0.90, mandatory hand-off (human request, sensitive topic, personal data, injection) with recall 1.0, citation in every answer, two consecutive failures hand off, 30-minute session with the last 10 exchanges, at least 20 reference conversations with pass^k from agent_harness and p95 <= 3 s; the clarify threshold is calibrated per embedder and containment is a measured baseline whose target belongs to the business owner",
+      "basis": "User decision on book-based criteria (the book gives no numbers)",
+      "applied_in": [
+        "config/chatbot_policy.json",
+        "evals/quality_gates.yaml",
+        "scripts/synapse_lib/chatbot/service.py",
+        "scripts/synapse_lib/crews/chatbot.py"
+      ]
+    },
+    {
+      "id": "rag-architecture-ladder",
+      "decision": "The nine RAG architectures (naive, hybrid, reranking, HyDE, GraphRAG, agentic, Self-RAG, corrective, multimodal) are a ladder over the book-based hybrid retrieval: evaluate recommends the next step from measurements (reranking when low confidence > 20% or MRR below the gate; corrective when empty > 10% or low confidence > 30%; HyDE when recall stays below the gate with corrective; Self-RAG when generated answers lack measured faithfulness; agentic when > 20% of the questions need several sources; GraphRAG by knowledge_strategy) and the person confirms before it is switched on; multimodal is deferred (user decision 2026-12-15)",
+      "basis": "User decision on a reference list of RAG architectures (thresholds proposed by the Synapse; the books give none)",
+      "applied_in": [
+        "config/rag_policy.json",
+        "scripts/synapse_lib/knowledge_base/strategies.py",
+        "scripts/synapse_lib/knowledge_base/service.py",
+        "scripts/synapse_lib/business_solution_analyzer.py",
+        "scripts/synapse_lib/chatbot/engine.py"
       ]
     }
   ]

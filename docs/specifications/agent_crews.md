@@ -5,7 +5,7 @@ delega a especialistas, com orcamento e trilha de auditoria. O objetivo e
 facilitar a execucao dos projetos de cada universo pelo Claude Code. Fonte unica: `config/crews_policy.json`.
 
 Ordem: Engenharia de Dados (ativa, piloto) -> Analise e Visualizacao (ativa)
--> ML (ativa) -> IA (RAG e agentes, ativa) -> Chatbot (planejada).
+-> ML (ativa) -> IA (RAG e agentes, ativa) -> Chatbot (ativa).
 
 ## Regras
 
@@ -90,15 +90,33 @@ Segue os parametros dos livros base gravados em `rag_scalability_policy.json`,
 | Especialista | Faz | Ferramenta | Autonomia |
 |---|---|---|---|
 | Curador do conhecimento | `knowledge/` e rascunho `rag/rag_spec.json`; documentos suportados e ignorados | `synapse_rag.py init` | rascunho |
-| Arquiteto de RAG | chunking 800/120, hibrido 50+50, RRF 60, top 6, ACL antes do ranking; decisoes de escala | le as politicas | leitura |
+| Arquiteto de RAG | chunking 800/120, hibrido 50+50, RRF 60, top 6, ACL antes do ranking; arquiteturas ligadas (escada de RAG); decisoes de escala | le as politicas | leitura |
 | Indexador | versao do indice, PII mascarada, vetores reaproveitados | `synapse_rag.py index` | build em dev |
 | Redator de perguntas | rascunho das perguntas de referencia | `synapse_rag.py questions` | rascunho |
-| Avaliador de recuperacao | recall@6 >= 0,85, MRR, nDCG, precisao, acesso, latencia | `synapse_rag.py evaluate` | leitura |
+| Avaliador de recuperacao | recall@6 >= 0,85, MRR, nDCG, precisao, acesso, latencia; recomenda o proximo degrau da escada de RAG | `synapse_rag.py evaluate` | leitura |
 | Aprovacao do indice | dono do conhecimento; troca o alias | `synapse_rag.py confirm` | aprovacao |
 | Arquiteto de agentes | blueprints pelo contrato (um agente primeiro) | `scaffold_solution_agents.py` | rascunho |
 | Auditor de harness | contrato, harness, pass^k >= 0,80, inventario de ferramentas | `synapse_agents.py check` | leitura |
 | Aprovacao das ferramentas | inventario, permissoes e matriz de aprovacao | `synapse_agents.py confirm` | aprovacao |
 | Revisor | prepara eval de respostas (fidelidade >= 0,90 com citacao), MCP e promocao | le os artefatos | leitura |
+
+## Tripulacao de Chatbot
+
+A maioria dos chatbots precisa de RAG: a tripulacao repete os seis passos da base
+de conhecimento da tripulacao de IA (mesmas ferramentas e parametros dos livros
+base) e so avalia o chatbot com o indice aprovado. Numeros do chatbot em
+`config/chatbot_policy.json` e `evals/quality_gates.yaml#chatbot` (criterios do
+Effective Conversational AI, decididos com o usuario).
+
+| Especialista | Faz | Ferramenta | Autonomia |
+|---|---|---|---|
+| Curador, arquiteto de RAG, indexador, redator de perguntas, avaliador de recuperacao | os mesmos passos da tripulacao de IA | `synapse_rag.py` | rascunho, leitura e build em dev |
+| Aprovacao do indice | dono do conhecimento | `synapse_rag.py confirm` | aprovacao |
+| Designer de conversa | `chatbot/chatbot_spec.json`: persona, escopo, temas fora do escopo e sensiveis | `synapse_chatbot.py init` | rascunho |
+| Redator de conversas | conversas de referencia por categoria (no minimo 20) | `synapse_chatbot.py conversations` | rascunho |
+| Avaliador de conversas | roteamento >= 0,90, handoff 100%, citacao 100%, pass^k >= 0,80, p95 <= 3 s, handoff mascarado, calibracao | `synapse_chatbot.py evaluate` | leitura |
+| Aprovacao do chatbot | dono do atendimento, depois do chat de teste no terminal | `synapse_chatbot.py confirm` | aprovacao |
+| Revisor | UAT, contencao como linha de base, eval de respostas geradas, canal e promocao | le os artefatos | leitura |
 
 ## Como usar
 
@@ -115,6 +133,7 @@ Pelo terminal:
 python scripts/synapse_crew.py run  --crew analytics --workdir <pasta do projeto>
 python scripts/synapse_crew.py run  --crew ml --workdir <pasta do projeto> --dataset clientes --label churn
 python scripts/synapse_crew.py run  --crew ai --workdir <pasta do projeto>
+python scripts/synapse_crew.py run  --crew chatbot --workdir <pasta do projeto>
 python scripts/synapse_crew.py plan --crew data_engineering --workdir <pasta do projeto> --source <fonte> --model <modelo> --target <destino>
 python scripts/synapse_crew.py run  --crew data_engineering --workdir <pasta do projeto> --source <fonte> --model <modelo> --target <destino>
 ```

@@ -123,6 +123,7 @@ class BusinessSolutionAnalyzer:
             "solution_scaffold_targets": technology_selection.get("solution_scaffold_targets", []),
             "rag_scalability": self._rag_scalability(effective, text),
             "knowledge_strategy": self._knowledge_strategy(effective, text),
+            "rag_architecture": self._rag_architecture(effective, text),
             "model_adaptation": self._model_adaptation(effective, text),
             "harness_engineering": self._harness_engineering(effective),
             "cicd": self._cicd(effective),
@@ -589,6 +590,34 @@ class BusinessSolutionAnalyzer:
             "plan": KnowledgeStrategyPlanner(root=self.root).plan(text, requirements),
             "eval_command": "python scripts/run_evals.py graph",
             "rule": "Confirm the strategy in chat; when a graph is planned, ask every pending decision before choosing the graph store.",
+        }
+
+    def _rag_architecture(self, universe: str, text: str) -> dict[str, Any]:
+        if not self._has(universe, "ai"):
+            return {"active": False, "reason": "No retrieval layer in this universe."}
+        policy_path = self.root / "config" / "rag_policy.json"
+        if not policy_path.exists():
+            return {"active": False, "reason": "config/rag_policy.json not found."}
+        catalog = json.loads(policy_path.read_text(encoding="utf-8-sig"))["architectures"]
+        cues = {
+            "agentic": ["varias fontes", "multiplas fontes", "cruzar", "comparar", "multi-etapa", "varios passos", "multiple sources"],
+            "hyde": ["sinonimo", "jargao", "linguagem do cliente", "vocabulario", "synonym"],
+            "self_rag": ["juridic", "regulatori", "compliance", "saude", "contrato", "auditoria", "legal"],
+            "multimodal": ["imagem", "imagens", "foto", "audio", "video", "escaneado", "digitalizado", "scanned"],
+        }
+        candidates = [
+            {"architecture": name, "label": catalog[name]["label"], "signals": found,
+             "status": "deferred" if catalog[name]["status"] == "deferred" else "confirm after the evaluation"}
+            for name, words in cues.items()
+            if (found := [word for word in words if word in text])
+        ]
+        return {
+            "active": True,
+            "policy_path": "config/rag_policy.json#architectures",
+            "start": ["hybrid", "reranking (auto: only below the confidence threshold)"],
+            "ladder": catalog["ladder"],
+            "candidates_from_brief": candidates,
+            "rule": "Start with hybrid retrieval; each next architecture is recommended by synapse_rag.py evaluate and switched on in rag/rag_spec.json only after the person confirms; GraphRAG follows knowledge_strategy; multimodal is deferred.",
         }
 
     def _model_adaptation(self, universe: str, text: str) -> dict[str, Any]:

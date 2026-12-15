@@ -96,15 +96,15 @@ swarm, fleets nem perfis de ativacao de agentes. Fora das tripulacoes, divida o
 trabalho em mais sessoes ou subagentes somente quando o usuario pedir.
 
 Tripulacoes de agentes (Fase 10): cada modulo ganha uma tripulacao, na ordem
-Engenharia de Dados, Analise e Visualizacao, ML e IA (ativas) -> Chatbot.
+Engenharia de Dados, Analise e Visualizacao, ML, IA e Chatbot (todas ativas).
 No Claude Code a sessao principal e o coordenador e delega aos subagentes de
 `.claude/agents/crews/<modulo>/` (gerados por
 `python scripts/synapse_crew.py agents --sync`; nao edite a mao). Pelo CLI ou
 pelo terminal: `python scripts/synapse_crew.py plan|run --crew data_engineering
 --workdir <projeto> --source <id> --model <nome> --target <id>` ou
-`--crew analytics --workdir <projeto>` ou `--crew ml --workdir <projeto> --dataset <curado> --label <alvo>` ou `--crew ai --workdir <projeto>`. Especialistas
+`--crew analytics --workdir <projeto>` ou `--crew ml --workdir <projeto> --dataset <curado> --label <alvo>` ou `--crew ai|chatbot --workdir <projeto>`. Especialistas
 so rodam as ferramentas listadas para eles; leitura, rascunho e build em dev
-rodam sozinhos; confirmar modelo (dados ou ML), KPIs, indice de conhecimento ou ferramentas, promover, resetar marca d'agua e prod param e
+rodam sozinhos; confirmar modelo (dados ou ML), KPIs, indice de conhecimento, ferramentas ou chatbot, promover, resetar marca d'agua e prod param e
 mostram o comando para a pessoa aprovar. Relatorio e trace em `artifacts/crews/`.
 As tripulacoes ficam no Synapse; os projetos gerados nao as carregam.
 
@@ -296,7 +296,16 @@ Use:
   (nunca repetidos). `confirm --approver` e do dono do conhecimento e troca o
   alias do indice. Agentes: `python scripts/synapse_agents.py check|confirm`
   (contrato, harness, pass^k e inventario de ferramentas; aprovacao presa ao
-  hash dos agentes e do registro).
+  hash dos agentes e do registro). Arquiteturas de RAG (`rag_policy.json#architectures`):
+  hibrido sempre; reranking, corrective, HyDE, Self-RAG, GraphRAG e agentic sobem
+  como escada quando o `evaluate` recomenda e a pessoa confirma; multimodal adiado.
+- Chatbot do projeto (`config/chatbot_policy.json`,
+  `docs/specifications/chatbot_workflow.md`): `python scripts/synapse_chatbot.py
+  init|conversations|chat|evaluate|confirm|handoffs|status`. So responde com o
+  indice aprovado e cita fontes; roteia cada mensagem (resposta, esclarecimento,
+  pessoa, fora do escopo); handoff mascarado para fila local; chat de teste no
+  terminal. Gates em `quality_gates.yaml#chatbot`; `confirm --approver` e do
+  dono do atendimento.
 - RAG vs Knowledge Graph: `config/knowledge_graph_policy.json` e
   `docs/specifications/knowledge_graph_graphrag.md`. RAG e o padrao; o
   analisador so planeja `knowledge_graph` ou `graph_rag` com sinais de

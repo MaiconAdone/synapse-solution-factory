@@ -26,6 +26,8 @@ artifacts/qa/
 artifacts/analytics/
 # knowledge base index: chunks carry document text and are rebuilt by synapse_rag.py index
 artifacts/rag/
+# chatbot hand-off queue and session log carry conversation summaries
+artifacts/chatbot/
 artifacts/**/*.log
 artifacts/**/*.pid
 artifacts/**/*.db

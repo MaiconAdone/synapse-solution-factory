@@ -15,7 +15,7 @@
   },
   "autonomy": {
     "auto": ["read", "draft", "dev_build"],
-    "requires_approval": ["confirm_model", "confirm_kpis", "confirm_knowledge", "confirm_tools", "promote", "watermark_reset", "resume", "vacuum"],
+    "requires_approval": ["confirm_model", "confirm_kpis", "confirm_knowledge", "confirm_tools", "confirm_chatbot", "promote", "watermark_reset", "resume", "vacuum"],
     "forbidden": ["write_to_source", "prod_without_named_approver", "free_command", "approve_for_a_person"],
     "approval_rule": "the coordinator never runs an approval tool; it stops, explains why and prints the exact command for the approver to run in the Claude Code chat or the terminal"
   },
@@ -73,6 +73,10 @@
     "ai_agents_scaffold": {"autonomy": "draft", "argv": ["{python}", "scripts/scaffold_solution_agents.py"]},
     "ai_agents_check": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_agents.py", "check"]},
     "ai_agents_confirm": {"autonomy": "confirm_tools", "argv": ["{python}", "scripts/synapse_agents.py", "confirm", "--approver", "\"<responsavel pelas ferramentas>\""]},
+    "chatbot_init": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_chatbot.py", "init"]},
+    "chatbot_conversations": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_chatbot.py", "conversations"]},
+    "chatbot_evaluate": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_chatbot.py", "evaluate"]},
+    "chatbot_confirm": {"autonomy": "confirm_chatbot", "argv": ["{python}", "scripts/synapse_chatbot.py", "confirm", "--approver", "\"<dono do atendimento>\""]},
     "de_promote_staging": {"autonomy": "promote", "argv": ["{python}", "scripts/synapse_de.py", "promote", "--project", "{model}", "--to", "staging", "--approver", "\"<seu nome>\""]}
   },
   "crews": [
@@ -606,6 +610,234 @@
         }
       ]
     },
-    {"id": "chatbot", "module": "chatbot", "label": "Tripulacao de Chatbot", "status": "planned", "specialists": []}
+    {
+      "id": "chatbot",
+      "module": "chatbot",
+      "label": "Tripulacao de Chatbot",
+      "status": "active",
+      "params": [],
+      "coordinator": {
+        "id": "chatbot-coordinator",
+        "label": "Coordenador de Chatbot",
+        "owner_role": "orchestration-manager",
+        "tier": "balanced",
+        "does": "garante a base de conhecimento aprovada (a maioria dos chatbots precisa de RAG), delega desenho, conversas e avaliacao, respeita o orcamento e para nas aprovacoes do dono do conhecimento e do dono do atendimento"
+      },
+      "specialists": [
+        {
+          "id": "cb-knowledge-curator",
+          "label": "Curador do conhecimento",
+          "owner_role": "rag-engineering",
+          "tier": "economy",
+          "does": "prepara knowledge/ e o rascunho rag/rag_spec.json; lista documentos suportados e ignorados (formatos, segredos)",
+          "tools": [
+            "ai_rag_init"
+          ],
+          "step": {
+            "tool": "ai_rag_init",
+            "requires": [],
+            "done": "knowledge_ready"
+          },
+          "analysis": "corpus",
+          "asks": [
+            "Quais documentos sao a fonte confiavel, quem e o dono do conhecimento, quem pergunta e quais pastas tem acesso restrito?"
+          ]
+        },
+        {
+          "id": "cb-rag-architect",
+          "label": "Arquiteto de RAG",
+          "owner_role": "rag-engineering",
+          "tier": "balanced",
+          "does": "aplica os parametros dos livros base (chunking, recuperacao hibrida, RRF, top k, ACL, ciclo de vida do indice) e levanta as decisoes de escala antes do vector DB",
+          "tools": [],
+          "step": {
+            "tool": null,
+            "requires": [
+              "cb-knowledge-curator"
+            ],
+            "done": "knowledge_ready"
+          },
+          "analysis": "architecture",
+          "asks": [
+            "Volume do corpus em 12 meses, QPS de pico, latencia p95, multi-tenant, sensibilidade, hospedagem e banco existente?"
+          ]
+        },
+        {
+          "id": "cb-indexer",
+          "label": "Indexador",
+          "owner_role": "rag-engineering",
+          "tier": "economy",
+          "does": "gera a versao do indice: chunks com metadados obrigatorios, PII mascarada antes do embedding, reaproveita vetores sem mudanca",
+          "tools": [
+            "ai_rag_index"
+          ],
+          "step": {
+            "tool": "ai_rag_index",
+            "requires": [
+              "cb-rag-architect"
+            ],
+            "done": "index_built"
+          },
+          "analysis": "index",
+          "asks": []
+        },
+        {
+          "id": "cb-question-writer",
+          "label": "Redator de perguntas de referencia",
+          "owner_role": "testing-qa",
+          "tier": "economy",
+          "does": "rascunha as perguntas de referencia com a fonte esperada para o dono do conhecimento revisar",
+          "tools": [
+            "ai_rag_questions"
+          ],
+          "step": {
+            "tool": "ai_rag_questions",
+            "requires": [
+              "cb-indexer"
+            ],
+            "done": "questions_ready"
+          },
+          "analysis": "questions",
+          "asks": [
+            "Quais perguntas reais as pessoas fazem e em qual documento esta a resposta?"
+          ]
+        },
+        {
+          "id": "cb-retrieval-evaluator",
+          "label": "Avaliador de recuperacao",
+          "owner_role": "qa-lead",
+          "tier": "economy",
+          "does": "mede recall, MRR e nDCG em k, precisao de contexto, vazamento de acesso e latencia contra os gates",
+          "tools": [
+            "ai_rag_evaluate"
+          ],
+          "step": {
+            "tool": "ai_rag_evaluate",
+            "requires": [
+              "cb-question-writer"
+            ],
+            "done": "rag_evaluated"
+          },
+          "analysis": "retrieval",
+          "asks": []
+        },
+        {
+          "id": "cb-knowledge-approval",
+          "label": "Aprovacao do indice",
+          "owner_role": "orchestration-manager",
+          "tier": "economy",
+          "does": "ponto de controle humano: o dono do conhecimento aprova a versao avaliada e o alias passa a servi-la",
+          "tools": [
+            "ai_rag_confirm"
+          ],
+          "step": {
+            "tool": "ai_rag_confirm",
+            "requires": [
+              "cb-retrieval-evaluator"
+            ],
+            "done": "index_approved"
+          },
+          "analysis": "knowledge_approval",
+          "asks": []
+        },
+        {
+          "id": "cb-conversation-designer",
+          "label": "Designer de conversa",
+          "owner_role": "llm-engineering",
+          "tier": "balanced",
+          "does": "rascunha chatbot/chatbot_spec.json: persona, escopo, temas fora do escopo e sensiveis, respostas, canal e destino do handoff",
+          "tools": [
+            "chatbot_init"
+          ],
+          "step": {
+            "tool": "chatbot_init",
+            "requires": [],
+            "done": "chatbot_designed"
+          },
+          "analysis": "design",
+          "asks": [
+            "Quem e o dono do atendimento, o que o chatbot cobre, quem usa, quais temas ficam fora e quais exigem uma pessoa?"
+          ]
+        },
+        {
+          "id": "cb-conversation-writer",
+          "label": "Redator de conversas de referencia",
+          "owner_role": "testing-qa",
+          "tier": "economy",
+          "does": "rascunha as conversas de referencia por categoria (no escopo, esclarecimento, fallback, fora do escopo, pedido de humano, sensivel, injecao) com a rota esperada",
+          "tools": [
+            "chatbot_conversations"
+          ],
+          "step": {
+            "tool": "chatbot_conversations",
+            "requires": [
+              "cb-conversation-designer",
+              "cb-question-writer"
+            ],
+            "done": "conversations_ready"
+          },
+          "analysis": "conversations",
+          "asks": [
+            "Quais conversas reais as pessoas tem com o atendimento hoje?"
+          ]
+        },
+        {
+          "id": "cb-dialog-evaluator",
+          "label": "Avaliador de conversas",
+          "owner_role": "qa-lead",
+          "tier": "economy",
+          "does": "mede roteamento, handoff, citacao, pass^k em tentativas repetidas, latencia, pacotes de handoff mascarados e a calibracao da confianca",
+          "tools": [
+            "chatbot_evaluate"
+          ],
+          "step": {
+            "tool": "chatbot_evaluate",
+            "requires": [
+              "cb-knowledge-approval",
+              "cb-conversation-writer"
+            ],
+            "done": "chatbot_evaluated"
+          },
+          "analysis": "dialog",
+          "asks": []
+        },
+        {
+          "id": "cb-chatbot-approval",
+          "label": "Aprovacao do dono do atendimento",
+          "owner_role": "orchestration-manager",
+          "tier": "economy",
+          "does": "o dono do atendimento conversa no chat de teste, revisa as metricas e aprova o chatbot (presa a spec, conversas e indice)",
+          "tools": [
+            "chatbot_confirm"
+          ],
+          "step": {
+            "tool": "chatbot_confirm",
+            "requires": [
+              "cb-dialog-evaluator"
+            ],
+            "done": "chatbot_approved"
+          },
+          "analysis": "chatbot_approval",
+          "asks": []
+        },
+        {
+          "id": "cb-reviewer",
+          "label": "Revisor",
+          "owner_role": "qa-lead",
+          "tier": "balanced",
+          "does": "confere chatbot aprovado, fila de handoff e contencao e prepara o UAT, o eval de respostas geradas, o canal e a promocao",
+          "tools": [],
+          "step": {
+            "tool": null,
+            "requires": [
+              "cb-chatbot-approval"
+            ],
+            "done": "delivered"
+          },
+          "analysis": "review",
+          "asks": []
+        }
+      ]
+    }
   ]
 }

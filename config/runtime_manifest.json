@@ -119,7 +119,7 @@
     "cli": "python scripts/synapse_crew.py plan|run --crew <modulo> --workdir <projeto>",
     "claude_code_agents": ".claude/agents/crews",
     "rule": "one coordinator per task delegates to the module crew, within a budget and with an audit trail; approvals stay with people",
-    "active": ["data_engineering", "analytics", "ml", "ai"],
+    "active": ["data_engineering", "analytics", "ml", "ai", "chatbot"],
     "generated_projects_carry_it": false
   },
   "solution_modules": {
@@ -175,6 +175,8 @@
     "parameters_file": "config/rag_scalability_policy.json",
     "service": "scripts/synapse_lib/knowledge_base/service.py",
     "cli": "scripts/synapse_rag.py",
+    "architectures": "config/rag_policy.json#architectures",
+    "strategies": "scripts/synapse_lib/knowledge_base/strategies.py",
     "spec_path": "docs/specifications/rag_knowledge_base.md",
     "outputs": ["artifacts/rag/index", "artifacts/rag/evaluation.json"]
   },
@@ -182,6 +184,15 @@
     "service": "scripts/synapse_lib/agent_readiness.py",
     "cli": "scripts/synapse_agents.py",
     "outputs": ["artifacts/agents/readiness.json", "agents/approval.json"]
+  },
+  "chatbot_workflow": {
+    "policy_file": "config/chatbot_policy.json",
+    "service": "scripts/synapse_lib/chatbot/service.py",
+    "engine": "scripts/synapse_lib/chatbot/engine.py",
+    "cli": "scripts/synapse_chatbot.py",
+    "spec_path": "docs/specifications/chatbot_workflow.md",
+    "requires": "knowledge_base",
+    "outputs": ["artifacts/chatbot/evaluation.json", "artifacts/chatbot/handoff_queue", "artifacts/chatbot/sessions.jsonl"]
   },
   "qa": {
     "enabled": true,

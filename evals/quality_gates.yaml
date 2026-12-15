@@ -21,6 +21,13 @@ retrieval:
   recall_at_k_min: 0.85
   mrr_min: 0.50
   ndcg_at_k_min: 0.50
+# chatbot: Effective Conversational AI criteria, numbers decided with the user (2026-12-15); pass^k uses agent_harness
+chatbot:
+  routing_accuracy_min: 0.90
+  handoff_recall_min: 1.0
+  citation_rate_min: 1.0
+  min_conversations: 20
+  p95_latency_ms_max: 3000
 fine_tuning:
   min_relative_improvement_over_baseline: 0.05
   min_human_score: 0.80

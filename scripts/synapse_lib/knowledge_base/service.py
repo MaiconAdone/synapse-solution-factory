@@ -21,6 +21,7 @@ import numpy as np
 
 from scripts.synapse_lib.eval_service import EvalService
 from scripts.synapse_lib.knowledge_base.documents import KnowledgeBaseError, build_embedder, read_document, redact
+from scripts.synapse_lib.knowledge_base.strategies import AgenticRetriever, RagPipeline, build_reranker, recommend
 from scripts.synapse_lib.rag_retrieval import Chunk, HybridRetriever, chunk_text, mean_reciprocal_rank, ndcg_at_k, recall_at_k
 from scripts.synapse_lib.vector_store import InMemoryVectorStore
 
@@ -44,7 +45,8 @@ def _sha(data: Any) -> str:
 
 
 class KnowledgeBase:
-    def __init__(self, root: Path, transport: Any = None) -> None:
+    def __init__(self, root: Path, transport: Any = None, gateway: Any = None) -> None:
+        self.gateway = gateway
         self.root = root.resolve()
         self.policy = _json_file(self.root, "config/rag_policy.json")
         scale = _json_file(self.root, "config/rag_scalability_policy.json")
@@ -121,6 +123,7 @@ class KnowledgeBase:
                 "owner": None,
                 "audience": None,
                 "required_user_decisions": {name: None for name in self.required_decisions},
+                "architecture": dict(self.policy["architectures"]["spec_defaults"]),
                 "instructions": ("Rascunho. Confirme com o dono do conhecimento: quem responde pelos documentos (owner), quem "
                                  "pergunta (audience), permissoes por pasta (folder_permissions: {\"knowledge/rh\": [\"rh\"]}; vazio = "
                                  "publico) e as decisoes de escala (volume, QPS, latencia, multi-tenant, sensibilidade, "
@@ -246,6 +249,53 @@ class KnowledgeBase:
         retriever.restore(chunks, vectors)
         return retriever, version
 
+    def architecture(self) -> dict[str, Any]:
+        return {**self.policy["architectures"]["spec_defaults"], **(self.spec().get("architecture") or {})}
+
+    def model_gateway(self) -> Any:
+        """LlmGateway for HyDE, the corrective rewrite and the agentic plan (guardrails, budget, trace)."""
+        if self.gateway is None:
+            from scripts.synapse_lib.llm_gateway import AnthropicAdapter, LlmGateway
+
+            self.gateway = LlmGateway({"anthropic": AnthropicAdapter()}, root=self.root)
+        return self.gateway
+
+    def stopwords(self) -> set[str]:
+        return set(self.policy["architectures"]["stopwords"])
+
+    def pipeline(self, version: str | None = None, gateway: Any = None, rerank_transport: Any = None,
+                 k: int | None = None) -> Any:
+        """Hybrid retrieval plus the architectures confirmed in rag_spec.json#architecture."""
+        retriever, _ = self.retriever(version)
+        settings = self.architecture()
+        if gateway is None and any(settings.get(flag) for flag in ("hyde", "corrective_llm", "agentic")):
+            gateway = self.model_gateway()
+        reranker = None if settings.get("rerank", "auto") == "off" else build_reranker(
+            self.policy, settings.get("reranker", "lexical"), self.stopwords(), rerank_transport)
+        pipeline = RagPipeline(retriever, self.policy, settings, k or int(self.retrieval["final_top_k"]), self.stopwords(),
+                               float(self.retrieval["rerank_only_when_confidence_below"]), reranker, gateway)
+        if settings.get("agentic"):
+            return AgenticRetriever(pipeline, int(self.policy["architectures"]["agentic"]["max_steps"]), int(self.retrieval["rrf_k"]))
+        return pipeline
+
+    def signals(self) -> dict[str, Any]:
+        questions = self.questions()
+        multi = sum(1 for q in questions if len(q.get("relevant_sources") or []) > 1)
+        detect = set(self.policy["architectures"]["multimodal"]["detect_extensions"])
+        non_text = sum(1 for path in self.corpus.rglob("*") if path.is_file() and path.suffix.lower() in detect) if self.corpus.exists() else 0
+        relationship = False
+        try:
+            from scripts.synapse_lib.knowledge_strategy import QueryRouter
+
+            router = QueryRouter(root=self.root)
+            relationship = any(router.route(q["question"], linked_entities=1)["strategy"] == "graph_rag" for q in questions)
+        except (OSError, KeyError, ValueError):
+            relationship = False
+        chatbot_spec = self._read(self.root / "chatbot" / "chatbot_spec.json") or {}
+        return {"multi_source_questions_rate": round(multi / len(questions), 4) if questions else 0.0,
+                "non_text_files": non_text, "relationship_signals": relationship, "answerer": chatbot_spec.get("answerer"),
+                "faithfulness": None}
+
     def serving(self) -> str | None:
         alias = self._read(self.index_root / "current.json")
         return alias.get("version") if alias else None
@@ -283,9 +333,10 @@ class KnowledgeBase:
         version = self.latest()
         if not version:
             raise KnowledgeBaseError("no index yet: run index")
-        retriever, version = self.retriever(version)
         questions = self.questions()
         k = int(self.gates.get("k", self.retrieval["final_top_k"]))
+        retriever = self.pipeline(version, k=k)
+        steps_seen: dict[str, int] = {}
         chunks, _ = self._load_raw(version)
         sources = {c.metadata["source_id"] for c in chunks}
         principals = {p for c in chunks for p in (c.metadata.get("permissions") or [])}
@@ -297,11 +348,13 @@ class KnowledgeBase:
             relevant = set(q.get("relevant_sources") or [])
             unknown += sorted(relevant - sources)
             started = time.perf_counter()
-            result = retriever.retrieve(q["question"], k=k, principals=principals)
+            result = retriever.retrieve(q["question"], principals=principals)
             latencies.append((time.perf_counter() - started) * 1000)
+            for step in result.diagnostics.get("architecture_steps", []):
+                steps_seen[step] = steps_seen.get(step, 0) + 1
             ranked = result.sources()
             precision = sum(1 for c in result.chunks if c.metadata.get("source_id") in relevant) / len(result.chunks) if result.chunks else 0.0
-            anonymous = retriever.retrieve(q["question"], k=k, principals=None)
+            anonymous = retriever.retrieve(q["question"], principals=None)
             leaks += sum(1 for c in anonymous.chunks if c.metadata.get("permissions"))
             rows.append({"id": q.get("id"), "recall": recall_at_k(ranked, relevant, k), "mrr": mean_reciprocal_rank(ranked, relevant),
                          "ndcg": ndcg_at_k(ranked, relevant, k), "context_precision": precision, "empty": not result.chunks,
@@ -338,7 +391,9 @@ class KnowledgeBase:
             "metrics": metrics, "failed_questions": [r["id"] for r in rows if r["recall"] < 1.0],
             "freshness": {"index_age_hours": round(age_hours, 2), "sla_hours": self.lifecycle["freshness_sla_hours_default"]},
             "not_measured": self.policy["not_measured_here"], "passed": not reasons, "reasons": reasons,
+            "architecture": self.architecture(), "architecture_steps": steps_seen,
         }
+        record["recommendations"] = recommend(self.policy, metrics, self.gates, record["architecture"], self.signals())
         self._write(self.evaluation_path, record)
         return record
 
@@ -377,7 +432,7 @@ class KnowledgeBase:
         return record
 
     def search(self, query: str, principals: set[str] | None = None) -> dict[str, Any]:
-        retriever, version = self.retriever()
-        result = retriever.retrieve(query, k=int(self.retrieval["final_top_k"]), principals=principals)
-        return {"index_version": version, "low_confidence": result.low_confidence,
+        result = self.pipeline().retrieve(query, principals=principals)
+        return {"index_version": result.index_version, "low_confidence": result.low_confidence,
+                "architecture_steps": result.diagnostics.get("architecture_steps", []),
                 "hits": [{"source": c.metadata.get("source_id"), "score": round(c.fused_score, 4), "snippet": c.text[:200]} for c in result.chunks]}

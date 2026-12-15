@@ -29,6 +29,29 @@ reais (`openai`, `voyage`) so com a chave na variavel de ambiente e aprovacao pa
 enviar conteudo do cliente. Fidelidade das respostas (>= 0,90, com citacao) e
 medida com respostas geradas, no eval de respostas do agente ou do chatbot.
 
+## Arquiteturas de RAG (escada)
+
+Catalogo em `config/rag_policy.json#architectures` (modulo
+`scripts/synapse_lib/knowledge_base/strategies.py`). O Synapse conhece as nove
+arquiteturas e aplica conforme a necessidade medida:
+
+| Arquitetura | Quando | Como ativar |
+|---|---|---|
+| Naive | nunca como padrao | - |
+| Busca hibrida | sempre (base dos livros) | padrao |
+| Reranking | baixa confianca > 20% ou MRR abaixo do gate | `architecture.rerank` `auto` (so abaixo do limiar) ou `on`; `reranker` `lexical`, `cohere` ou `voyage` (chave no ambiente) |
+| Corrective | buscas vazias > 10% ou baixa confianca > 30% | `architecture.corrective` (reescreve e busca de novo; `corrective_llm` usa o gateway) |
+| HyDE | recall abaixo do gate mesmo com corrective | `architecture.hyde` (resposta hipotetica pelo `LlmGateway`) |
+| Self-RAG | respostas geradas sem fidelidade medida ou abaixo de 0,90 | `architecture.self_check` (so ficam frases com suporte nos trechos) |
+| GraphRAG | perguntas de relacao entre entidades | `knowledge_graph_policy.json` e `QueryRouter` |
+| Agentic RAG | mais de 20% das perguntas precisam de varias fontes | `architecture.agentic` (subperguntas fundidas por RRF; agentes usam `hybrid_retrieve` pelo gateway MCP) |
+| Multimodal | imagem, audio ou PDF escaneado | adiado (decisao do usuario) |
+
+`evaluate` mede com a arquitetura ligada no `rag_spec.json`, registra os passos
+aplicados e recomenda o proximo degrau; a pessoa confirma no chat antes de ligar.
+O analisador grava em `rag_architecture` do ADR os candidatos vistos no briefing.
+Os limiares sao proposta do Synapse confirmada pelo usuario (os livros nao trazem numeros).
+
 ## Agentes (`python scripts/synapse_agents.py`)
 
 - `scaffold_solution_agents.py` rascunha `config/solution_agents.json` pelo Agent

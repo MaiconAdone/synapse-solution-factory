@@ -458,6 +458,8 @@ function Create-AssistantInheritanceArtifacts {
 - QA (``config/qa_policy.json``): plano e criterios de aceite em ``qa/qa_plan.md`` (confirme no chat: ``python scripts/synapse_qa.py plan --approve --approver <nome>``), defeitos e UAT por ``python scripts/synapse_qa.py``; prod exige zero defeito critico e UAT quando o risco pedir.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``; organize em camadas bruto/limpo/pronto em ``datasets/`` (``extract``, ``clean``, ``curate``).
 - Com RAG, siga ``config/rag_scalability_policy.json`` e pergunte ao usuario as decisoes de escala antes de escolher o vector database; RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json`` (grafo so com sinais de relacionamento e decisoes de ontologia confirmadas); fine-tuning so com ``config/fine_tuning_policy.json`` (baseline medido, dataset curado e aprovacao humana).
+$(if ($ProjectUniverse.ai_enabled) { "- Base de conhecimento: ``python scripts/synapse_rag.py init|index|questions|evaluate|confirm`` (parametros dos livros base, arquiteturas de RAG pela escada de config/rag_policy.json, aprovacao do dono do conhecimento)." })
+$(if ($ProjectUniverse.chatbot_enabled) { "- Chatbot: ``python scripts/synapse_chatbot.py init|conversations|chat|evaluate|confirm|handoffs`` responde so com o indice aprovado e cita fontes, encaminha para pessoas numa fila local e e testado no chat do terminal." })
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
 "@
     Write-TextFile -Path (Join-Path $Destino "AGENTS.md") -Content $CodexInstructions
@@ -495,6 +497,8 @@ Este e um projeto de solucao criado pelo Synapse no universo ``$($ProjectUnivers
 - QA: plano em ``qa/qa_plan.md`` (``python scripts/synapse_qa.py``), defeitos, UAT e rastreabilidade; lint (ruff), tipos (mypy) e cobertura no CI.
 - Bancos da empresa so leitura (``config/data_sources_policy.json``, ``python scripts/synapse_data.py``); credenciais so por variavel de ambiente; nunca escreva no banco.
 - Com RAG, siga ``config/rag_scalability_policy.json`` (decisoes de escala perguntadas ao usuario, busca hibrida, indices versionados); RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json``; fine-tuning so com ``config/fine_tuning_policy.json`` e aprovacao humana.
+$(if ($ProjectUniverse.ai_enabled) { "- RAG: ``python scripts/synapse_rag.py`` (indice aprovado pelo dono do conhecimento)." })
+$(if ($ProjectUniverse.chatbot_enabled) { "- Chatbot: ``python scripts/synapse_chatbot.py`` (roteamento, handoff em fila local, chat de teste no terminal, aprovacao do dono do atendimento)." })
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
 "@
     Write-TextFile -Path (Join-Path $Destino "CLAUDE.md") -Content $ClaudeInstructions
@@ -1084,12 +1088,9 @@ project:
   solution_focus: $($ProjectUniverse.solution_focus)
 chatbot:
   persona: "Enterprise Chatbolt Assistant"
-  session_timeout_seconds: 1800
-  max_tokens: 1024
-  retrieval_sources:
-    - docs
-    - prompts
-    - attachments
+  parameters_from: config/chatbot_policy.json
+  spec: chatbot/chatbot_spec.json
+  knowledge_base: config/rag_policy.json
   safe_response_policy: "always cite sources or admit uncertainty"
 "@
         Write-TextFile (Join-Path $Destino "config\chatbot_config.yaml") $ChatbotConfig
@@ -2616,6 +2617,19 @@ function Finalize-SynapseSolutionProject {
         }
     }
 
+    if (!$ProjectUniverse.chatbot_enabled) {
+        foreach ($RelativePath in @(
+            "config\chatbot_policy.json",
+            "scripts\synapse_chatbot.py",
+            "docs\specifications\chatbot_workflow.md"
+        )) {
+            $Path = Join-Path $Destino $RelativePath
+            if (Test-Path $Path) {
+                Remove-Item -LiteralPath $Path -Recurse -Force
+            }
+        }
+    }
+
     $RuntimePath = Join-Path $Destino "config\runtime_manifest.json"
     if (Test-Path $RuntimePath) {
         $Runtime = Get-Content $RuntimePath -Raw | ConvertFrom-Json
@@ -2707,6 +2721,9 @@ function Align-UniverseArtifacts {
             foreach ($AiOnlyKey in @("knowledge_base", "agent_readiness")) {
                 $Runtime.PSObject.Properties.Remove($AiOnlyKey)
             }
+        }
+        if (!$ProjectUniverse.chatbot_enabled) {
+            $Runtime.PSObject.Properties.Remove("chatbot_workflow")
         }
         Write-TextFile -Path $RuntimePath -Content ($Runtime | ConvertTo-Json -Depth 20)
     }
@@ -2898,6 +2915,14 @@ function Run-ProjectValidation {
             "scripts\fine_tuning_release.py",
             "config\solution_agents.json",
             "config\workflows\synapse\agent-build.json"
+        )
+    }
+    if ($ProjectUniverse.chatbot_enabled) {
+        $RequiredPaths += @(
+            "config\chatbot_policy.json",
+            "scripts\synapse_chatbot.py",
+            "scripts\synapse_lib\chatbot\engine.py",
+            "docs\specifications\chatbot_workflow.md"
         )
     }
     foreach ($RelativePath in $RequiredPaths) {

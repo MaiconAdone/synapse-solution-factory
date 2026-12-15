@@ -53,7 +53,7 @@ def test_policy_is_valid_and_claude_code_subagents_are_in_sync():
     assert claude_agents.stale(ROOT, POLICY) == [], "run: python scripts/synapse_crew.py agents --sync"
     assert POLICY["order"] == ["data_engineering", "analytics", "ml", "ai", "chatbot"]
     files = claude_agents.expected(POLICY)
-    assert len(files) == 30 and not any("approval" in path for path in files)  # human checkpoints are not subagents
+    assert len(files) == 39 and not any("approval" in path for path in files)  # human checkpoints are not subagents
     modeler = files[".claude/agents/crews/data_engineering/de-dimensional-modeler.md"]
     assert "model: sonnet" in modeler and "synapse_de.py design" in modeler
     assert "synapse_de.py confirm" not in files[".claude/agents/crews/data_engineering/de-builder.md"]
@@ -68,8 +68,10 @@ def test_policy_rejects_free_commands_unknown_tools_and_broken_order():
     broken["crews"][0]["specialists"][0]["step"]["requires"] = ["de-reviewer"]
     problems = " | ".join(validate(broken, ROOT))
     assert "never a free command" in problems and "unknown tool rm_rf" in problems and "not an earlier specialist" in problems
+    planned = json.loads(json.dumps(POLICY))
+    next(item for item in planned["crews"] if item["id"] == "chatbot")["status"] = "planned"
     with pytest.raises(ValueError, match="planned"):
-        crew(POLICY, "chatbot")
+        crew(planned, "chatbot")
 
 
 def test_crew_runs_the_journey_stops_for_the_human_and_then_builds_in_dev(tmp_path):
@@ -177,14 +179,15 @@ def test_subagent_sync_writes_and_prunes_generated_files(tmp_path):
     stray.write_text("old", encoding="utf-8")
     assert ".claude/agents/crews/data_engineering/old-agent.md" in claude_agents.stale(tmp_path, POLICY)
     written = claude_agents.sync(tmp_path, POLICY)
-    assert len(written) == 30 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
+    assert len(written) == 39 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
     assert claude_agents.sync(tmp_path, POLICY) == []  # idempotent
 
 
 @pytest.mark.parametrize("argv, code", [
     (["list"], 0), (["validate"], 0), (["agents"], 0), (["runs", "--last", "1"], 0),
     (["plan", "--crew", "data_engineering", "--source", "loja"], 0),
-    (["plan", "--crew", "chatbot"], 2),
+    (["plan", "--crew", "chatbot"], 0),
+    (["plan", "--crew", "unknown"], 2),
     (["plan", "--crew", "ai"], 0),
     (["plan", "--crew", "ml", "--dataset", "clientes", "--label", "churn"], 0),
     (["plan", "--crew", "ml", "--label", "bad label!"], 2),
@@ -385,3 +388,44 @@ def test_ai_crew_without_documents_explains_what_to_do(tmp_path):
     assert result["steps"]["ai-knowledge-curator"] == "failed" and result["steps"]["ai-indexer"] == "blocked"
     curator = next(r for r in result["results"] if r["specialist"] == "ai-knowledge-curator")["analysis"]
     assert "knowledge/" in curator["decisions"][0]
+
+
+def test_chatbot_crew_builds_on_the_knowledge_base_and_stops_for_both_owners(tmp_path):
+    work = _ai_project(tmp_path)
+    runner = Recorder(real=True)
+    coordinator = Coordinator(tmp_path / "synapse", POLICY, runner=runner, use_llm=False)
+
+    first = coordinator.run("chatbot", work, {}, by="Ana")
+    steps = first["steps"]
+    assert first["outcome"] == "awaiting_approval", first["results"]
+    assert steps["cb-retrieval-evaluator"] == steps["cb-conversation-designer"] == steps["cb-conversation-writer"] == "done"
+    assert steps["cb-knowledge-approval"] == "awaiting_approval" and steps["cb-dialog-evaluator"] == "blocked"
+    assert [c[2] for c in runner.calls if c[1] == "scripts/synapse_chatbot.py"] == ["init", "conversations"]
+    design = next(r for r in first["results"] if r["specialist"] == "cb-conversation-designer")["analysis"]
+    assert "30 min" in " ".join(design["summary"]) and any("owner" in d for d in design["decisions"])
+
+    def confirm(script: str) -> None:
+        done = subprocess.run([sys.executable, f"scripts/{script}", "confirm", "--approver", "Dona Joana"], cwd=work,
+                              capture_output=True, text=True, check=False)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+    confirm("synapse_rag.py")
+    second = coordinator.run("chatbot", work, {}, by="Ana")
+    assert second["steps"]["cb-dialog-evaluator"] == "done" and second["steps"]["cb-chatbot-approval"] == "awaiting_approval"
+    dialog = next(r for r in second["results"] if r["specialist"] == "cb-dialog-evaluator")["analysis"]
+    assert dialog["facts"]["passed"] is True and "synapse_chatbot.py confirm --approver" in (tmp_path / "synapse" / second["report"]).read_text(encoding="utf-8")
+
+    confirm("synapse_chatbot.py")
+    third = coordinator.run("chatbot", work, {}, by="Ana")
+    assert third["outcome"] == "complete", third["results"]
+    review = next(r for r in third["results"] if r["specialist"] == "cb-reviewer")["analysis"]
+    assert review["facts"]["approved"] is True and "UAT" in review["decisions"][0]
+
+    # editing the chatbot spec voids the approval: evaluate again and ask the service owner
+    spec_path = work / "chatbot" / "chatbot_spec.json"
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    spec["out_of_scope_topics"] = ["previsao do tempo"]
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    fourth = coordinator.run("chatbot", work, {}, by="Ana")
+    assert fourth["steps"]["cb-dialog-evaluator"] == "done" and fourth["steps"]["cb-chatbot-approval"] == "awaiting_approval"
+    assert fourth["steps"]["cb-knowledge-approval"] == "done"

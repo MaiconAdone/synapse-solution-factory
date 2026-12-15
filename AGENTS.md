@@ -5,8 +5,8 @@
 - Trabalhe com um coordenador por tarefa, que delega a especialistas da tripulacao do
   universo, com orcamento e trilha de auditoria (`config/crews_policy.json`,
   `docs/specifications/agent_crews.md`); papeis de workflow ficam em `config/roles.json`.
-  Tripulacoes ativas: Engenharia de Dados, Analise e Visualizacao, ML e IA
-  (`python scripts/synapse_crew.py plan|run --crew data_engineering|analytics|ml|ai`);
+  Tripulacoes ativas: Engenharia de Dados, Analise e Visualizacao, ML, IA e Chatbot
+  (`python scripts/synapse_crew.py plan|run --crew data_engineering|analytics|ml|ai|chatbot`);
   aprovacoes nunca sao feitas pela tripulacao.
 - Acoes destrutivas ou externas seguem a matriz de autonomia de `config/harness_engineering_policy.json`.
 - Envie apenas arquivos e trechos relevantes. Comprima contexto grande antes do modelo.

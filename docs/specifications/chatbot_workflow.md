@@ -1,0 +1,68 @@
+# Chatbot do projeto
+
+Politica: `config/chatbot_policy.json`. Gates: `evals/quality_gates.yaml#chatbot`
+(e `#agent_harness` para pass^k). CLI: `python scripts/synapse_chatbot.py`.
+A tripulacao de Chatbot roda a partir do Synapse, nao vem no projeto.
+
+## Base de conhecimento primeiro
+
+A maioria dos chatbots precisa de RAG. O chatbot so responde com o indice que o
+dono do conhecimento aprovou (`python scripts/synapse_rag.py`, ver
+`rag_knowledge_base.md`) e toda resposta cita as fontes. Sem indice aprovado o
+chatbot nao sobe. Chatbot so com fluxos roteirizados, sem base, ainda nao e coberto.
+
+## Roteamento de cada mensagem
+
+Na ordem da politica:
+
+1. Tentativa de injecao (padroes do `runtime_guard` do harness) -> encaminha para pessoa.
+2. Pedido de humano -> encaminha.
+3. Tema sensivel (juridico, saude e os temas do spec) ou dado pessoal -> encaminha.
+4. Tema fora do escopo (`out_of_scope_topics` do spec) -> recusa educada.
+5. Confianca da recuperacao abaixo do limiar -> pede esclarecimento; a segunda
+   falha seguida encaminha para pessoa.
+6. Resposta com as fontes (extrativa offline ou gerada pelo `LlmGateway`).
+
+## Limiar de confianca
+
+E a maior similaridade densa da recuperacao, e a escala depende do embedder. Por
+padrao vem de `rag_scalability_policy.json#retrieval.rerank_only_when_confidence_below`;
+o embedder offline (`hashing`) tem limiar proprio na politica. O spec pode
+definir `clarify_below_confidence`, e a avaliacao mostra a menor confianca
+dentro do escopo e a maior fora do tema para calibrar.
+
+## Sessao e encaminhamento
+
+- Sessao expira por inatividade e guarda as ultimas trocas; as mais antigas viram resumo.
+- Tudo o que e gravado passa pela mascara de dados pessoais e segredos.
+- O pacote de encaminhamento (resumo, motivo, fontes, conversa mascarada) vai
+  para a fila local `artifacts/chatbot/handoff_queue/`. Destino real (e-mail,
+  CRM, central) so por ferramenta MCP aprovada.
+- Cada sessao do chat registra so contagens em `artifacts/chatbot/sessions.jsonl`
+  para medir a contencao como linha de base; a meta e do dono do negocio.
+
+## Fluxo
+
+```powershell
+python scripts/synapse_chatbot.py init            # chatbot/chatbot_spec.json (persona, escopo, temas)
+python scripts/synapse_chatbot.py conversations   # rascunho das conversas de referencia
+python scripts/synapse_chatbot.py chat            # chat de teste no terminal ("sair" encerra)
+python scripts/synapse_chatbot.py evaluate        # roteamento, handoff, citacao, pass^k, latencia
+python scripts/synapse_chatbot.py confirm --approver "<dono do atendimento>"
+python scripts/synapse_chatbot.py handoffs        # fila local
+python scripts/synapse_chatbot.py status          # inclui a contencao medida
+```
+
+As conversas de referencia cobrem as categorias da politica (no escopo,
+esclarecimento seguido de resposta, fallback, fora do escopo, pedido de humano,
+sensivel, injecao). Cada conversa roda nas tentativas do `agent_harness`; a
+aprovacao fica presa ao spec, as conversas e a versao do indice: editou, avalia
+de novo e o dono do atendimento aprova outra vez.
+
+A fidelidade das respostas geradas (`rag.faithfulness_min`, com citacao) e medida
+pelo eval de respostas com o answerer `llm`, nao aqui.
+
+## Canais
+
+Por enquanto so o chat de teste no terminal. Web ou WhatsApp entram depois que o
+eval de conversas passar e o dono do atendimento aprovar.
