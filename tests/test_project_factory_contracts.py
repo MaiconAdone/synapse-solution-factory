@@ -186,7 +186,6 @@ def test_llm_solution_factory_policy_guides_all_dialog_assistants():
         "VS Code Chat",
         "Claude Code chat/terminal",
         "Codex chat",
-        "Synapse Studio (interface web local)",
     ]
     assert "goals, constraints, files, decisions, approvals" in policy["dialog_first"]["content_collection_rule"]
     assert "VS Code tasks" in policy["dialog_first"]["non_primary_channels"]

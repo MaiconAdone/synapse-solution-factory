@@ -136,19 +136,13 @@ function Copy-Template {
         "workspaceStorage",
         "History",
         "data_models",
-        "studio",
         "brand",
         "crews"
     )
     $SkipFiles = @(
-        # Local configs of the Synapse (client sources, targets, Studio accounts) never go to a project.
+        # Local configs of the Synapse (client sources and targets) never go to a project.
         "data_sources.json",
         "data_targets.json",
-        "studio_users.json",
-        # Synapse Studio operates the factory from the Synapse side; projects do not carry it.
-        "synapse_studio.py",
-        "studio_policy.json",
-        "studio.md",
         # Agent crews (Fase 10) run from the Synapse inside the project folder; projects do not carry them.
         "synapse_crew.py",
         "crews_policy.json",
@@ -219,18 +213,13 @@ function Configure-RuntimeManifest {
     }
 
     $RuntimeManifest = Get-Content $RuntimeManifestPath -Raw | ConvertFrom-Json
-    # Synapse Studio stays in the Synapse (it operates the factory); projects do not carry it.
-    $RuntimeManifest.PSObject.Properties.Remove("studio")
+    # Agent crews stay in the Synapse; projects do not carry them.
     $RuntimeManifest.PSObject.Properties.Remove("agent_crews")
     $QaPolicyPath = Join-Path $Destino "config\qa_policy.json"
     if (Test-Path $QaPolicyPath) {
         $QaPolicyText = [System.IO.File]::ReadAllText($QaPolicyPath)
-        $QaPolicyText = $QaPolicyText -replace '\s*"scripts/synapse_lib/studio",', ''
         $QaPolicyText = $QaPolicyText -replace '\s*"scripts/synapse_lib/crews",', ''
         [System.IO.File]::WriteAllText($QaPolicyPath, $QaPolicyText, [System.Text.UTF8Encoding]::new($false))
-    }
-    if ($RuntimeManifest.assistant_channels) {
-        $RuntimeManifest.assistant_channels.authorized_user_request_channels = @($RuntimeManifest.assistant_channels.authorized_user_request_channels | Where-Object { $_ -ne "Synapse Studio" })
     }
     $RuntimeManifest.project.name = $NomeProjeto
     $RuntimeManifest.project.type = $TipoProjeto

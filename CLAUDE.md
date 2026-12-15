@@ -21,11 +21,10 @@ Anthropic API ou Claude Agent SDK.
   sem exigir navegador. Se precisar de mais informacao, pergunte direto ao
   usuario e aguarde a resposta antes de criar ou implementar a solucao.
 - Canais autorizados para conteudo solicitado pelo usuario: VS Code Chat,
-  Claude Code, Codex e o Synapse Studio (interface web local, Fase 9b,
-  `docs/specifications/studio.md`). Objetivos, restricoes, arquivos, decisoes,
-  aprovacoes e lacunas de briefing devem ser coletados ou confirmados por esses
-  canais antes de usar tasks, scripts, navegador ou ferramentas. O Studio exige
-  o mesmo briefing minimo e so executa acoes da lista de `config/studio_policy.json`.
+  Claude Code e Codex; o Claude Code e a entrada principal. Objetivos,
+  restricoes, arquivos, decisoes, aprovacoes e lacunas de briefing devem ser
+  coletados ou confirmados por esses chats antes de usar tasks, scripts,
+  navegador ou ferramentas.
 - Todos os canais devem acessar a mesma Solution Factory do Synapse:
   memoria compartilhada, `config/llm_solution_factory_policy.json`,
   `config/ai_framework_selection.json`, analisador de solucoes, governanca,
@@ -101,7 +100,7 @@ Engenharia de Dados e Analise e Visualizacao (ativas) -> ML -> IA -> Chatbot.
 No Claude Code a sessao principal e o coordenador e delega aos subagentes de
 `.claude/agents/crews/<modulo>/` (gerados por
 `python scripts/synapse_crew.py agents --sync`; nao edite a mao). Pelo CLI ou
-pelo Studio: `python scripts/synapse_crew.py plan|run --crew data_engineering
+pelo terminal: `python scripts/synapse_crew.py plan|run --crew data_engineering
 --workdir <projeto> --source <id> --model <nome> --target <id>` ou
 `--crew analytics --workdir <projeto>`. Especialistas
 so rodam as ferramentas listadas para eles; leitura, rascunho e build em dev
@@ -222,17 +221,6 @@ analisador com `--modules`). Combinacao fora dos atalhos vira o universo
 Confirme no chat quais modulos o cliente contrata. No codigo, decida pela
 capacidade (`ml`, `ai`, `rag`, `agents`, `chatbot`, `analytics`,
 `data_engineering`), nunca pelo nome do universo.
-
-Synapse Studio (Fase 9b, `config/studio_policy.json`,
-`docs/specifications/studio.md`): segunda entrada da fabrica, uma interface web
-local para o time (`python scripts/synapse_studio.py serve`, padrao
-`http://127.0.0.1:8765`; pela rede so com TLS). Contas so pelo CLI
-(`user add`, cada pessoa digita a propria senha; hashes em
-`config/studio_users.json`, fora do Git). Perfis viewer, operator, approver e
-admin; aprovacoes assinam com o usuario logado e prod exige o aprovador
-nomeado. Acoes so da lista da politica (sem comando livre), em jobs com
-auditoria em `artifacts/studio/audit.jsonl`. "Pergunte a IA" passa pelo
-`LlmGateway`. O Studio fica no Synapse; os projetos gerados nao o carregam.
 
 Em todos os universos:
 

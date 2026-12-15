@@ -1,6 +1,6 @@
 {
   "schema": "synapse-agent-crews.v1",
-  "purpose": "Agent crews per universe module: one coordinator per task delegates to the specialists of the module crew, within a budget and with an audit trail, so the team can run a project of that module from Claude Code or Synapse Studio. Specialists propose and run only their listed tools; deterministic gates validate; people approve.",
+  "purpose": "Agent crews per universe module: one coordinator per task delegates to the specialists of the module crew, within a budget and with an audit trail, so the team can run a project of that module from Claude Code. Specialists propose and run only their listed tools; deterministic gates validate; people approve.",
   "rule": "One coordinator per task delegates to the specialists of the universe crew, within a budget and with an audit trail. Specialists only use the tools listed for them, never a free command; anything outside the auto autonomy stops and waits for a person.",
   "runs_in": "synapse",
   "generated_projects_carry_it": false,
@@ -17,7 +17,7 @@
     "auto": ["read", "draft", "dev_build"],
     "requires_approval": ["confirm_model", "confirm_kpis", "promote", "watermark_reset", "resume", "vacuum"],
     "forbidden": ["write_to_source", "prod_without_named_approver", "free_command", "approve_for_a_person"],
-    "approval_rule": "the coordinator never runs an approval tool; it stops, explains why and prints the exact command for the approver to run in the chat, the terminal or Synapse Studio"
+    "approval_rule": "the coordinator never runs an approval tool; it stops, explains why and prints the exact command for the approver to run in the Claude Code chat or the terminal"
   },
   "parameters": {
     "source": "^[A-Za-z0-9_-]{1,64}$",

@@ -11,11 +11,9 @@ agentes) -> Chatbot**: o cliente contrata todos os modulos (universo
 atalhos de modulos; qualquer outra combinacao vira o universo `custom`
 ([modulos de solucao](docs/specifications/solution_modules.md)).
 
-- Duas entradas para a mesma fabrica: o chat (**Claude Code** desktop, e tambem
-  **VS Code Chat** e **Codex**) e o **Synapse Studio**, interface web local para o
-  time conduzir a jornada completa ou so os modulos contratados
-  (`python scripts/synapse_studio.py serve`, [spec](docs/specifications/studio.md)).
-  Todas ligadas a mesma Solution Factory, memoria compartilhada e governanca.
+- Entrada principal pelo chat do **Claude Code** (tambem **VS Code Chat** e
+  **Codex**), para a jornada completa ou so os modulos contratados, todos
+  ligados a mesma Solution Factory, memoria compartilhada e governanca.
 - Um coordenador por tarefa, que delega a tripulacao de agentes do modulo
   (Engenharia de Dados e Analise ativas; depois ML, IA e Chatbot), com orcamento,
   trilha de auditoria e roteamento de modelos por custo

@@ -122,17 +122,6 @@
     "active": ["data_engineering", "analytics"],
     "generated_projects_carry_it": false
   },
-  "studio": {
-    "enabled": true,
-    "policy": "config/studio_policy.json",
-    "spec_path": "docs/specifications/studio.md",
-    "package": "scripts/synapse_lib/studio",
-    "cli": "python scripts/synapse_studio.py serve",
-    "users": "python scripts/synapse_studio.py user add --username <u> --name <nome> --role viewer|operator|approver|admin",
-    "default_url": "http://127.0.0.1:8765",
-    "lan_requires_tls": true,
-    "generated_projects_carry_it": false
-  },
   "solution_modules": {
     "enabled": true,
     "registry": "config/universes.json",
@@ -263,8 +252,7 @@
     "authorized_user_request_channels": [
       "VS Code Chat",
       "Claude Code",
-      "Codex",
-      "Synapse Studio"
+      "Codex"
     ],
     "content_collection_rule": "Goals, constraints, files, decisions, approvals and missing briefing fields for corporate solution creation must be collected or confirmed through assistant chat channels before using tasks, scripts or tools.",
     "shared_solution_factory_access": {

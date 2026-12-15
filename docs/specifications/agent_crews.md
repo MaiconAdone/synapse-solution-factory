@@ -2,8 +2,7 @@
 
 Cada modulo da jornada ganha uma **tripulacao**: um coordenador por tarefa que
 delega a especialistas, com orcamento e trilha de auditoria. O objetivo e
-facilitar a execucao dos projetos de cada universo, pelo Claude Code e pelo
-Synapse Studio. Fonte unica: `config/crews_policy.json`.
+facilitar a execucao dos projetos de cada universo pelo Claude Code. Fonte unica: `config/crews_policy.json`.
 
 Ordem: Engenharia de Dados (ativa, piloto) -> Analise e Visualizacao (ativa)
 -> ML -> IA (RAG e agentes) -> Chatbot (planejadas).
@@ -73,7 +72,7 @@ Pelo Claude Code: a sessao principal e o coordenador e delega aos subagentes de
 python scripts/synapse_crew.py agents --sync
 ```
 
-Pelo terminal (ou pelo Studio, botao "Rodar tripulacao de Engenharia de Dados"):
+Pelo terminal:
 
 ```powershell
 python scripts/synapse_crew.py run  --crew analytics --workdir <pasta do projeto>
@@ -91,4 +90,4 @@ promocao para staging.
 `test_agent_crews.py`: politica valida e subagentes sincronizados, recusa de
 comando livre, jornada real com fonte SQLite (para na aprovacao, a pessoa
 confirma, constroi em dev e passa nos portoes), simulacao, orcamento, halt,
-validacao de parametros e integracao com Studio, fabrica e documentos.
+validacao de parametros e integracao com a fabrica e os documentos.

@@ -83,7 +83,7 @@ class AnalyticsProject:
         return hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
     def validation_record(self, result: dict[str, Any]) -> dict[str, Any]:
-        """Aggregated numbers and names only (no rows): evidence for crews, Studio and QA."""
+        """Aggregated numbers and names only (no rows): evidence for crews and QA."""
         return {
             "schema": "synapse-analytics-validation.v1",
             "validated_at": datetime.now(timezone.utc).isoformat(),

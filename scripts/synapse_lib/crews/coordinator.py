@@ -241,7 +241,7 @@ def render_report(summary: dict[str, Any], results: list[dict[str, Any]]) -> str
     for item in results:
         lines += [f"## {item['label']} - {STATUS_LABEL.get(item['status'], item['status'])}", ""]
         if item["status"] == "awaiting_approval" and item["command"]:
-            lines += ["Aprovacao humana: rode no chat, no terminal ou no Studio:", "", f"    {item['command']}", ""]
+            lines += ["Aprovacao humana: rode no chat do Claude Code ou no terminal:", "", f"    {item['command']}", ""]
         if item["analysis"]:
             lines += [f"- {line}" for line in item["analysis"]["summary"]]
             if item["analysis"]["decisions"]:

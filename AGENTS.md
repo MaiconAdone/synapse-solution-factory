@@ -42,11 +42,10 @@
   O assistente deve perguntar no proprio chat qualquer informacao faltante;
   nao exigir navegador ou task para completar briefing.
 - Canais autorizados para conteudo solicitado pelo usuario: VS Code Chat,
-  Claude Code, Codex e o Synapse Studio (interface web local, Fase 9b,
-  `docs/specifications/studio.md`). Objetivos, restricoes, arquivos, decisoes,
-  aprovacoes e lacunas de briefing devem ser coletados ou confirmados por esses
-  canais antes de usar tasks, scripts, navegador ou ferramentas. O Studio exige
-  o mesmo briefing minimo e so executa acoes da lista de `config/studio_policy.json`.
+  Claude Code e Codex; o Claude Code e a entrada principal. Objetivos,
+  restricoes, arquivos, decisoes, aprovacoes e lacunas de briefing devem ser
+  coletados ou confirmados por esses chats antes de usar tasks, scripts,
+  navegador ou ferramentas.
 - Todos os canais devem acessar a mesma Solution Factory do Synapse:
   memoria compartilhada, `config/llm_solution_factory_policy.json`,
   `config/ai_framework_selection.json`, analisador de solucoes, governanca,

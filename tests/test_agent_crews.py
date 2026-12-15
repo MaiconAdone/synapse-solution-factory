@@ -15,7 +15,7 @@ from scripts.synapse_lib.crews.policy import crew, load_policy, validate  # noqa
 from scripts.synapse_lib.data_engineering.evaluation import build_source  # noqa: E402
 
 POLICY = load_policy(ROOT)
-LOCAL = {"data_sources.json", "data_targets.json", "studio_users.json", "data_models", "__pycache__", "crews", "studio"}
+LOCAL = {"data_sources.json", "data_targets.json", "data_models", "__pycache__", "crews"}
 
 
 def _project(tmp_path: Path) -> Path:
@@ -131,14 +131,7 @@ def test_dry_run_budget_halt_and_inputs_are_enforced(tmp_path):
         Coordinator(synapse, POLICY).plan("data_engineering", tmp_path / "nope", PARAMS)
 
 
-def test_crews_stay_in_the_synapse_and_are_reachable_from_studio_and_docs():
-    studio = json.loads((ROOT / "config" / "studio_policy.json").read_text(encoding="utf-8"))
-    action = studio["actions"]["crew_data_engineering"]
-    assert action["permission"] == "run" and "{synapse_root}/scripts/synapse_crew.py" in action["argv"]
-    stage = next(s for s in studio["journey"] if s["id"] == "data_engineering")
-    assert stage["actions"][0] == "crew_data_engineering"
-    analytics_stage = next(s for s in studio["journey"] if s["id"] == "analytics")
-    assert analytics_stage["actions"][0] == "crew_analytics" and studio["actions"]["analytics_confirm"]["permission"] == "approve"
+def test_crews_stay_in_the_synapse_and_are_documented():
     factory = (ROOT / "scripts" / "create_ai_project.ps1").read_text(encoding="utf-8-sig")
     assert '"crews"' in factory and '"synapse_crew.py"' in factory and '"crews_policy.json"' in factory
     for doc in ("CLAUDE.md", "AGENTS.md"):

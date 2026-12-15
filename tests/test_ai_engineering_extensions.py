@@ -358,7 +358,6 @@ DECLARED_RUNTIME_PATHS = {
     "config/data_sources.json",
     "config/operations.json",
     "config/data_targets.json",
-    "config/studio_users.json",  # Studio accounts, created by `synapse_studio.py user add`, kept out of Git
     "config/data_models/<projeto>.json",
 }
 

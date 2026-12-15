@@ -14,8 +14,7 @@
     "authorized_user_request_channels": [
       "VS Code Chat",
       "Claude Code chat/terminal",
-      "Codex chat",
-      "Synapse Studio (interface web local)"
+      "Codex chat"
     ],
     "content_collection_rule": "All user-provided goals, constraints, files, decisions, approvals, and missing business context for corporate solution creation must be requested and confirmed through these assistant chat channels.",
     "non_primary_channels": [
