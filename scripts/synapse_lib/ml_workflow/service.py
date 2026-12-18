@@ -2,7 +2,9 @@
 
 init (draft spec from a curated dataset) -> train (baseline + candidates on a holdout,
 ML QA) -> confirm (model owner, registers the model) -> card (model card) -> monitor
-(drift reference). Reports carry metrics and column names, never rows.
+(drift reference). Unsupervised tasks (clustering, anomaly) live in unsupervised_project.py
+and add export (segments or anomaly scores to the curated layer). Reports carry metrics and
+column names, never rows.
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.data_layers.store import DatasetStore
+from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError
+from scripts.synapse_lib.ml_workflow.unsupervised_project import OWNER_KEYS, UnsupervisedMixin
 from scripts.synapse_lib.model_service import ModelService, ModelServiceError
 from scripts.synapse_lib.qa.ml_qa import run_ml_qa
 from scripts.synapse_lib.schemas.models import ModelTrainingRequest
@@ -24,7 +28,7 @@ SYNAPSE_ROOT = Path(__file__).resolve().parents[3]
 SPEC_SCHEMA = "synapse-ml-spec.v1"
 
 
-class MlError(ValueError):
+class MlError(UnsupervisedError):
     pass
 
 
@@ -53,7 +57,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-class MlProject:
+class MlProject(UnsupervisedMixin):
     """ML workflow inside one project folder, with that folder's own policies."""
 
     def __init__(self, root: Path) -> None:
@@ -91,7 +95,7 @@ class MlProject:
         return spec
 
     def spec_hash(self) -> str:
-        spec = {k: v for k, v in self.spec().items() if k != "instructions"}
+        spec = {k: v for k, v in self.spec().items() if k != "instructions" and k not in OWNER_KEYS}
         return hashlib.sha256(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
     def dataset_version(self) -> str | None:
@@ -113,9 +117,17 @@ class MlProject:
         return record if current else None
 
     # --- init: draft spec ----------------------------------------------------------------------
-    def init(self, dataset: str, label: str, force: bool = False) -> dict[str, Any]:
+    @staticmethod
+    def _now() -> str:
+        return _now()
+
+    def init(self, dataset: str, label: str, force: bool = False, task: str = "", contamination: float | None = None) -> dict[str, Any]:
         if self.spec_path.exists() and not force:
             raise MlError(f"{self.policy['project_files']['spec']} already exists (use --force to redo the draft)")
+        if task and task != "supervised":
+            return self.init_unsupervised(dataset, self.unsupervised_task(task), label or None, contamination)
+        if not label:
+            raise MlError("init needs --label (supervised) or --task clustering|anomaly (no target)")
         data = self.policy["data"]
         header, rows, manifest = self.store.read(data["layer"], dataset)
         if label not in header:
@@ -278,6 +290,8 @@ class MlProject:
 
     def train(self) -> dict[str, Any]:
         spec = self.spec()
+        if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
+            return self.train_unsupervised(spec)
         problem, metric, target = spec["problem_type"], spec["primary_metric"], spec["target"]
         records, dropped, version = self._records(spec)
         reasons: list[str] = []
@@ -384,9 +398,14 @@ class MlProject:
         if candidate.get("spec_hash") != evaluation["spec_hash"]:
             raise MlError("the candidate model does not match the evaluation: run train again")
         spec = self.spec()
+        if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
+            missing = self.owner_check(spec, evaluation)
+            if missing:
+                raise MlError("the owner's part is missing: " + "; ".join(missing))
         registered = ModelService(self.root).register(candidate["artifact"], evaluation["chosen"]["metrics"], {
             "approved_by": approver, "spec_hash": evaluation["spec_hash"], "dataset": spec["dataset"],
-            "dataset_version": evaluation["dataset"]["version"], "metrics_scope": "holdout"})
+            "dataset_version": evaluation["dataset"]["version"],
+            "metrics_scope": "holdout" if evaluation["split"]["test"] else "full dataset (unsupervised)"})
         record = {"confirmed_by": approver, "confirmed_at": _now(), "spec_hash": evaluation["spec_hash"],
                   "dataset_version": evaluation["dataset"]["version"], "model_id": registered["model_id"],
                   "algorithm": evaluation["chosen"]["algorithm"], "metrics": evaluation["chosen"]["metrics"]}
@@ -401,6 +420,10 @@ class MlProject:
 
     def card(self) -> Path:
         spec, evaluation, approval = self._approved()
+        if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
+            self.card_path.parent.mkdir(parents=True, exist_ok=True)
+            self.card_path.write_text("\n".join(self.card_unsupervised_lines(spec, evaluation, approval)), encoding="utf-8")
+            return self.card_path
         chosen, baseline = evaluation["chosen"], evaluation["baseline"]
         qa = evaluation["ml_qa"]
         lines = [
@@ -433,9 +456,19 @@ class MlProject:
 
     def monitor(self) -> dict[str, Any]:
         spec, _, approval = self._approved()
-        records, _, version = self._records(spec)
-        train, _ = self._split(records, spec)
-        columns = spec["features"] or [spec["target"]]
+        if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
+            train, _, version = self.records_unsupervised(spec)
+            candidate = self._read(self.candidate_path) or {}
+            assigned = candidate.get("assignments") or {}
+            output = "segment" if spec["problem_type"] == "clustering" else "anomaly_score"
+            for record in train:  # segments as categories ("s0", "s1"...) so drift uses the categorical PSI
+                value = assigned.get(str(record["_row"]))
+                record[output] = f"s{value}" if output == "segment" and value is not None else value
+            columns = [*spec["features"], output]
+        else:
+            records, _, version = self._records(spec)
+            train, _ = self._split(records, spec)
+            columns = spec["features"] or [spec["target"]]
         self.reference_path.parent.mkdir(parents=True, exist_ok=True)
         with self.reference_path.open("w", encoding="utf-8") as handle:
             for record in train:

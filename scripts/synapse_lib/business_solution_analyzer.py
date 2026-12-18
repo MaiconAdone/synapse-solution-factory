@@ -124,6 +124,7 @@ class BusinessSolutionAnalyzer:
             "rag_scalability": self._rag_scalability(effective, text),
             "knowledge_strategy": self._knowledge_strategy(effective, text),
             "rag_architecture": self._rag_architecture(effective, text),
+            "ml_task": self._ml_task(effective, text, data_driven),
             "model_adaptation": self._model_adaptation(effective, text),
             "harness_engineering": self._harness_engineering(effective),
             "cicd": self._cicd(effective),
@@ -257,6 +258,12 @@ class BusinessSolutionAnalyzer:
                 "",
                 f"- Recommended universe: {analysis.get('data_driven_recommendation', {}).get('recommended_universe', 'n/a (no data profile)')}",
                 f"- Status: {analysis.get('data_driven_recommendation', {}).get('status', 'n/a')}",
+                "",
+                "## ML task",
+                "",
+                f"- Task: {analysis.get('ml_task', {}).get('task', 'n/a (no ML capability)')}",
+                f"- Init: {analysis.get('ml_task', {}).get('init_command', 'n/a')}",
+                f"- Segments/anomalies feed analytics: {analysis.get('ml_task', {}).get('export_to_analytics', False)}",
                 "",
                 "## Analytics",
                 "",
@@ -618,6 +625,57 @@ class BusinessSolutionAnalyzer:
             "ladder": catalog["ladder"],
             "candidates_from_brief": candidates,
             "rule": "Start with hybrid retrieval; each next architecture is recommended by synapse_rag.py evaluate and switched on in rag/rag_spec.json only after the person confirms; GraphRAG follows knowledge_strategy; multimodal is deferred.",
+        }
+
+    def _ml_task(self, universe: str, text: str, data_driven: dict[str, Any]) -> dict[str, Any]:
+        """Supervised, clustering or anomaly: from the brief cues and, when present, the data profile.
+
+        The ML crew reads this to frame the problem without --label/--task; the user confirms in chat.
+        """
+        if not self._has(universe, "ml"):
+            return {"active": False, "reason": "No ML capability in this universe."}
+        recommendation = self._load_optional_json("config/solution_recommendation_policy.json")
+        ml_policy = self._load_optional_json("config/ml_policy.json")
+        if not recommendation or not ml_policy or "unsupervised" not in ml_policy:
+            return {"active": False, "reason": "config/ml_policy.json#unsupervised not found."}
+        from scripts.synapse_lib.recommendation.advisor import unsupervised_tasks  # noqa: PLC0415
+
+        tasks = unsupervised_tasks(text, recommendation)
+        evidence = (data_driven.get("ladder") or [{}])
+        ml_rung = next((rung for rung in evidence if rung.get("universe") == "ml"), {}).get("evidence", {})
+        labels = [item.get("column") for item in ml_rung.get("label_candidates", []) if item.get("column")]
+        supervised_cues = [w for w in recommendation["problem_hints"]["ml"] if w in text and not any(w in hints for hints in recommendation["unsupervised_hints"].values())]
+        if tasks:
+            task = tasks[0]
+        elif supervised_cues or labels:
+            task = "supervised"
+        else:
+            task = "to_confirm"
+        unsupervised = ml_policy["unsupervised"]
+        commands = {
+            "supervised": "python scripts/synapse_ml.py init --dataset <curado> --label <coluna alvo>",
+            "clustering": "python scripts/synapse_ml.py init --dataset <curado> --task clustering",
+            "anomaly": "python scripts/synapse_ml.py init --dataset <curado> --task anomaly [--label <incidentes>]",
+        }
+        decisions = ["confirm_ml_task", "confirm_curated_dataset"]
+        if task in ("supervised", "to_confirm"):
+            decisions.append("confirm_target_column")
+        if task == "anomaly":
+            decisions += ["confirm_contamination", "confirm_incident_column_if_any"]
+        if task == "clustering":
+            decisions.append("name_segments_after_train")
+        return {
+            "active": True,
+            "task": task,
+            "tasks_from_brief": tasks,
+            "supervised_signals": supervised_cues,
+            "label_candidates_from_data": labels[:5],
+            "init_command": commands.get(task, commands["supervised"] + "  |  " + commands["clustering"]),
+            "gates": f"config/ml_policy.json#unsupervised.{task}.gates" if task in unsupervised["tasks"] else "config/ml_policy.json#gates",
+            "export_to_analytics": task in unsupervised["tasks"] and self._has(universe, "analytics"),
+            "deferred": unsupervised.get("deferred", {}),
+            "pending_user_decisions": decisions,
+            "rule": "The ML crew frames the problem with this task when no --label/--task is given; the user confirms the task, the dataset and (supervised) the target in chat.",
         }
 
     def _model_adaptation(self, universe: str, text: str) -> dict[str, Any]:

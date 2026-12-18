@@ -52,7 +52,12 @@
     "Practical Statistics for Data Scientists - Peter Bruce, Andrew Bruce and Peter Gedeck",
     "Python for Data Analysis - Wes McKinney",
     "Fundamentals of Data Visualization - Claus O. Wilke",
-    "Storytelling with Data - Cole Nussbaumer Knaflic"
+    "Storytelling with Data - Cole Nussbaumer Knaflic",
+    "Data Mining and Machine Learning: Fundamental Concepts and Algorithms - Mohammed J. Zaki and Wagner Meira Jr.",
+    "Data Mining: Concepts and Techniques - Jiawei Han, Micheline Kamber and Jian Pei",
+    "Data Mining: The Textbook - Charu C. Aggarwal",
+    "Data Clustering: Algorithms and Applications - Charu C. Aggarwal and Chandan K. Reddy",
+    "Handbook of Cluster Analysis - Christian Hennig, Marina Meila, Fionn Murtagh and Roberto Rocci (eds.)"
   ],
   "ai_architecture": {
     "capabilities": [

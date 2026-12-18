@@ -425,16 +425,26 @@ Antes de chamar LLM:
   Gate: `python scripts/run_evals.py analytics`. Confirme definicao, dono e
   meta de cada KPI com o usuario no chat.
 
-## ML Preditivo (universo `ml`)
+## ML Preditivo, Segmentacao e Anomalias (universo `ml`)
 
 - `config/ml_policy.json` e `docs/specifications/ml_workflow.md`: o modelo so
-  treina na camada curada. CLI: `python scripts/synapse_ml.py init|train|confirm|card|monitor|status`.
+  treina na camada curada. CLI: `python scripts/synapse_ml.py init|train|confirm|card|monitor|export|status`.
   `init --dataset --label` rascunha `ml/model_spec.json` (ids, tempo e colunas
   sensiveis fora das features); `train` mede baseline e candidatos no holdout
   (ganho minimo de 5% e QA de ML); `confirm --approver` e a aprovacao do dono do
   modelo e registra o modelo, presa a especificacao e a versao do dataset;
   `card` gera o model card e `monitor` a referencia de drift. Confirme no chat
   decisao apoiada, metrica de sucesso, dono e risco de vazamento.
+- Sem alvo (`config/ml_policy.json#unsupervised`, livros de mineracao de dados e
+  clustering): `init --task clustering` (k-means, Ward, HDBSCAN, mistura
+  gaussiana; silhueta >= 0,25, Jaccard >= 0,75, segmento >= 5%, ate 10) ou
+  `init --task anomaly` (z-score robusto como baseline, Isolation Forest, LOF,
+  Mahalanobis; taxa padrao 2%). O dono nomeia os segmentos ou revisa as 20
+  primeiras anomalias antes do `confirm`; `export` grava segmentos/anomalias na
+  camada curada para KPIs por segmento. Regras de associacao: fase 2.
+  Automatico: o analisador grava `ml_task` no ADR, a tripulacao de ML usa essa
+  tarefa (e o unico dataset curado) sem `--label/--task`, e o `export` rascunha
+  os KPIs por segmento quando ha Analise; confirme a tarefa no chat.
 
 ## QA (Quality Assurance)
 

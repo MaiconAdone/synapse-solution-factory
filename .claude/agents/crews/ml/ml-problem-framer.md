@@ -14,7 +14,7 @@ Responsavel (owner_role): machine-learning.
 
 ## Comandos permitidos
 
-- `python scripts/synapse_ml.py init --dataset <dataset> --label <label>`
+- `python scripts/synapse_ml.py init --dataset <dataset> [--label <label> | --task <task>]`
 
 ## Regras
 

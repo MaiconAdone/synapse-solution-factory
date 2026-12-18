@@ -598,8 +598,10 @@ python .\scripts\synapse_analytics.py dashboard
 python .\scripts\synapse_analytics.py powerbi
 ```
 
-ML preditivo ([spec](docs/specifications/ml_workflow.md)): baseline e candidatos
+ML ([spec](docs/specifications/ml_workflow.md)): baseline e candidatos
 medidos no holdout, QA de ML, aprovacao do dono do modelo, model card e drift.
+Sem alvo: segmentacao (`--task clustering`) e anomalias (`--task anomaly`), com
+`export` dos segmentos para a camada curada.
 
 ```powershell
 python .\scripts\synapse_ml.py init --dataset clientes --label churn
@@ -607,6 +609,7 @@ python .\scripts\synapse_ml.py train
 python .\scripts\synapse_ml.py confirm --approver "<dono do modelo>"
 python .\scripts\synapse_ml.py card
 python .\scripts\synapse_ml.py monitor
+python .\scripts\synapse_ml.py init --dataset clientes --task clustering --force
 ```
 
 Base de conhecimento e agentes ([spec](docs/specifications/rag_knowledge_base.md)):

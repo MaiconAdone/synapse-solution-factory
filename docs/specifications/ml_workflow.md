@@ -1,4 +1,4 @@
-# Fluxo de ML Preditivo
+# Fluxo de ML (preditivo, segmentacao e anomalias)
 
 Fonte unica: `config/ml_policy.json`. CLI: `python scripts/synapse_ml.py`.
 O projeto herda o fluxo; o modelo so treina na camada curada (`datasets/curated`).
@@ -26,11 +26,62 @@ O projeto herda o fluxo; o modelo so treina na camada curada (`datasets/curated`
 5. `monitor`: referencia de drift do treino em `artifacts/ml/reference.jsonl` e o
    comando `synapse_ci.py drift`; drift abre pedido de retreino pendente de aprovacao.
 
+## Sem alvo: segmentacao e anomalias
+
+Conceitos de *Data Mining and Machine Learning* (Zaki, Meira), *Data Mining:
+Concepts and Techniques* (Han, Kamber, Pei), *Data Mining: The Textbook*
+(Aggarwal), *Data Clustering* (Aggarwal, Reddy) e *Handbook of Cluster Analysis*
+(Hennig et al.). Numeros em `config/ml_policy.json#unsupervised`, confirmados com
+o usuario em 2026-12-18.
+
+- `init --dataset <curado> --task clustering` (ou `segmentacao`): features
+  numericas padronizadas (z-score), categoricas de ate 12 niveis viram
+  indicadores, PCA acima de 20 colunas (90% da variancia). Ids, tempo e colunas
+  sensiveis ficam fora.
+- `train` (agrupamento): k-means, Ward (ate 10 mil linhas), HDBSCAN e mistura
+  gaussiana, k de 2 a 10 pela maior silhueta (conferida com Calinski-Harabasz e
+  Davies-Bouldin). Baseline: a mesma silhueta em dados embaralhados por coluna.
+  Portoes: silhueta >= 0,25 (Kaufman e Rousseeuw), ganho >= 0,10 sobre o
+  embaralhado, estabilidade de Hennig (20 bootstraps de 80%, Jaccard medio)
+  >= 0,75 em todo segmento, segmento >= 5% e >= 30 linhas, ruido <= 10%, ate 10
+  segmentos. QA: coluna sensivel que explica os segmentos (V de Cramer > 0,3)
+  reprova; cada segmento ganha perfil (diferenca padronizada de medias >= 0,5).
+- `init --task anomaly [--label <incidente>] [--contamination 0.02]`: z-score
+  robusto (baseline, vence empate: o mais simples ganha), Isolation Forest, LOF e
+  Mahalanobis robusto. Com incidentes conhecidos: precisao no topo >= 0,5, recall
+  >= 0,7 e ganho >= 5% quando o escolhido nao e o baseline. Sem rotulo: o topo se
+  repete >= 70% entre bootstraps e o dono revisa as 20 primeiras anomalias
+  (`artifacts/ml/anomaly_review.json`, so ids e scores), com >= 50% reais.
+- `confirm`: alem da avaliacao aprovada, exige a parte do dono: nome e acao de
+  cada segmento em `segment_names` ou a revisao em `owner_review` (esses campos
+  nao mudam o hash da especificacao).
+- `monitor`: a referencia de drift inclui o segmento (categoria) ou o score de
+  anomalia, medidos pelo mesmo PSI.
+- `export`: depois da aprovacao, grava `<dataset>_segments` ou
+  `<dataset>_anomalies` na camada curada, com linhagem, para KPIs por segmento.
+- Regras de associacao (Apriori/FP-growth) ficam para a fase 2.
+
+### Integrado automaticamente
+
+- Analisador: o ADR (`config/business_solution_analysis.json`) ganha `ml_task`
+  (`supervised`, `clustering`, `anomaly` ou `to_confirm`) pelas pistas do briefing
+  (`solution_recommendation_policy.json#unsupervised_hints`) e, havendo perfil de
+  dados, pelos rotulos candidatos.
+- Tripulacao de ML: sem `--label`/`--task`, usa a tarefa do ADR e, se houver um
+  so dataset curado, esse dataset (`defaults_from_project` no plano). O alvo de um
+  problema supervisionado nunca e adivinhado.
+- Analise: `export` rascunha os KPIs e graficos por segmento quando o projeto tem
+  o modulo de Analise.
+- Projeto gerado: o CLAUDE.md/AGENTS.md de projetos com ML aponta para `ml_task`.
+
 ## Integracao
 
 - Algoritmos do `ModelService` (`scripts/synapse_lib/model_service.py`): `fit`
   treina sem registrar, `predict_artifact` preve de um artefato, `register` grava.
 - Promocao por `synapse_ci.py pipeline` (prod com aprovador nomeado).
+- Recomendacao pelos dados (`synapse_data.py recommend --problem "segmentar..."`):
+  sem rotulo, problema de segmentacao ou anomalia com >= 1000 linhas e >= 2
+  medidas aponta para ML.
 - Tripulacao de ML (Fase 10, roda a partir do Synapse, nao vem no projeto):
   curador, enquadrador do problema, auditor de features, treinador, validador,
   aprovacao do dono do modelo, documentador e monitor de drift.

@@ -1,0 +1,90 @@
+"""KPIs and charts drafted from approved ML segments and anomalies.
+
+When synapse_ml.py export writes <dataset>_segments or <dataset>_anomalies to the
+curated layer, the analytics drafts gain KPIs per segment and the anomaly rate.
+They enter as drafts: adding them changes the KPI hash, so the business owner
+approves again (synapse_analytics.py confirm).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from scripts.synapse_lib.data_layers.store import DatasetStore
+
+STEPS = {"ml_clustering": "segments", "ml_anomaly": "anomalies"}
+
+
+def ml_datasets(root: Path, layer: str = "curated") -> list[dict[str, Any]]:
+    """Curated datasets written by an approved unsupervised model (lineage step ml_*)."""
+    store = DatasetStore(root)
+    base = store.base / layer
+    found: list[dict[str, Any]] = []
+    if not base.is_dir():
+        return found
+    for folder in sorted(p for p in base.iterdir() if p.is_dir()):
+        try:
+            manifest = store.manifest(layer, folder.name)
+        except ValueError:
+            continue
+        steps = [t.get("step") for t in manifest.get("transformations", [])]
+        kind = next((STEPS[s] for s in steps if s in STEPS), None)
+        if kind:
+            parent = (manifest.get("parents") or [{}])[0].get("dataset", "")
+            numeric = [c for c in manifest.get("columns", []) if c not in ("segment", "segment_name", "anomaly_score", "is_anomaly")]
+            found.append({"dataset": folder.name, "kind": kind, "parent": parent, "columns": numeric,
+                          "model_id": next((t.get("model_id") for t in manifest["transformations"] if t.get("step") in STEPS), None)})
+    return found
+
+
+def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """KPI and chart drafts for every ML dataset; features maps dataset -> numeric columns to profile."""
+    kpis: list[dict[str, Any]] = []
+    charts: list[dict[str, Any]] = []
+    for item in ml_datasets(root):
+        name = item["dataset"]
+        if item["kind"] == "segments":
+            kpis.append({"id": f"{name}_segmentos", "title": "Segmentos de clientes", "dataset": name,
+                         "measure": {"agg": "count_distinct", "column": "segment"}, "format": "integer",
+                         "filters": [{"column": "segment", "op": ">=", "value": 0}], "source": "ml_segments", "target": None})
+            charts.append({"id": f"{name}_por_segmento", "type": "bar", "title": "Tamanho de cada segmento (revise a mensagem com o dono)",
+                           "dataset": name, "x": "segment_name", "y": {"agg": "count"}, "sort": "desc", "unit": "integer", "source": "ml_segments"})
+            for column in (features or {}).get(name, [])[:2]:
+                charts.append({"id": f"{name}_{column}_por_segmento", "type": "bar", "title": f"Media de {column} por segmento (revise a mensagem)",
+                               "dataset": name, "x": "segment_name", "y": {"agg": "avg", "column": column}, "sort": "desc", "unit": "number",
+                               "source": "ml_segments"})
+        else:
+            kpis.append({"id": f"{name}_anomalias", "title": "Registros anomalos", "dataset": name,
+                         "measure": {"agg": "count"}, "filters": [{"column": "is_anomaly", "op": "in", "value": [1]}],
+                         "format": "integer", "source": "ml_anomalies", "target": None})
+            kpis.append({"id": f"{name}_taxa_anomalias", "title": "Taxa de anomalias", "dataset": name,
+                         "measure": {"agg": "avg", "column": "is_anomaly"}, "format": "percent", "source": "ml_anomalies", "target": None})
+    return kpis, charts
+
+
+def merge(root: Path, policy: dict[str, Any], features: dict[str, list[str]] | None = None) -> dict[str, Any]:
+    """Add the ML drafts to analytics/kpis.json and dashboard.json (creating them empty if needed); idempotent by id."""
+    kpis, charts = proposals(root, features)
+    if not kpis:
+        return {"added_kpis": [], "added_charts": []}
+    files = policy["project_files"]
+    kpis_path, dash_path = root / files["kpis"], root / files["dashboard"]
+    kpis_doc: dict[str, Any] = json.loads(kpis_path.read_text(encoding="utf-8-sig")) if kpis_path.exists() else \
+        {"schema": "synapse-analytics-kpis.v1", "instructions": "KPIs leem so datasets/curated; confirme definicoes e metas com o dono do negocio.", "kpis": []}
+    dash_doc: dict[str, Any] = json.loads(dash_path.read_text(encoding="utf-8-sig")) if dash_path.exists() else \
+        {"schema": "synapse-analytics-dashboard.v1", "title": "Segmentos e anomalias", "subtitle": "Dados curados e modelo aprovado", "kpis": [], "charts": []}
+    known_kpis = {k["id"] for k in kpis_doc["kpis"]}
+    known_charts = {c["id"] for c in dash_doc.get("charts", [])}
+    added_kpis = [k for k in kpis if k["id"] not in known_kpis]
+    added_charts = [c for c in charts if c["id"] not in known_charts]
+    if added_kpis or added_charts:
+        kpis_doc["kpis"] += added_kpis
+        dash_doc.setdefault("charts", []).extend(added_charts)
+        dash_doc["kpis"] = list(dict.fromkeys([*dash_doc.get("kpis", []), *(k["id"] for k in added_kpis)]))
+        for path, doc in ((kpis_path, kpis_doc), (dash_path, dash_doc)):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"added_kpis": [k["id"] for k in added_kpis], "added_charts": [c["id"] for c in added_charts],
+            "next": "confirme titulos, metas e mensagens com o dono do negocio; depois validate e confirm" if added_kpis or added_charts else ""}

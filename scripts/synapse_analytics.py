@@ -42,7 +42,10 @@ def main() -> int:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(ROOT / policy["project_files"][f"{key}_template"], target)
                     created.append(policy["project_files"][key])
-            _print({"created": created, "next": "ajuste datasets, colunas e titulos; confirme KPIs e metas com o dono do negocio"})
+            from scripts.synapse_lib.analytics.ml_segments import merge  # noqa: PLC0415
+
+            _print({"created": created, "from_ml_segments": merge(ROOT, policy),
+                    "next": "ajuste datasets, colunas e titulos; confirme KPIs e metas com o dono do negocio"})
             return 0
         project = AnalyticsProject(ROOT, policy)
         if args.command == "kpis":

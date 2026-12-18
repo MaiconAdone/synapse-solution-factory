@@ -7,3 +7,6 @@
 {"id": "rec-007", "tables": ["historico"], "problem": "previsao de demanda de vendas", "expect": "ml", "status": "ready"}
 {"id": "rec-008", "tables": ["sujo"], "problem": "dashboard do cadastro", "expect": "analytics", "status": "needs_data_work"}
 {"id": "rec-009", "tables": ["clientes"], "problem": "dashboard de clientes", "expect": "analytics", "status": "ready", "opportunity": "ml"}
+{"id": "rec-010", "tables": ["transacoes"], "problem": "detectar anomalias nas transacoes", "expect": "ml", "status": "ready"}
+{"id": "rec-011", "tables": ["transacoes"], "problem": "segmentar clientes por comportamento de compra", "expect": "ml", "status": "ready"}
+{"id": "rec-012", "tables": ["vendas"], "problem": "segmentar clientes por comportamento de compra", "expect": "analytics", "status": "insufficient_data"}

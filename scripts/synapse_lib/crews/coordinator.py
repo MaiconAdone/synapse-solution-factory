@@ -66,16 +66,29 @@ class Coordinator:
     def _argv(self, tool_id: str, workdir: Path, params: dict[str, str]) -> list[str] | None:
         python = workdir / ".venv" / "Scripts" / "python.exe"
         values = {"python": str(python if python.exists() else Path(sys.executable)), **params}
+        tool = self.policy["tools"][tool_id]
+        if tool.get("needs_one_of") and not any(params.get(name) for name in tool["needs_one_of"]):
+            return None
         argv = []
-        for part in self.policy["tools"][tool_id]["argv"]:
+        for part in tool["argv"]:
             if any(name not in values for name in re.findall(r"\{(\w+)\}", part)):
                 return None
             argv.append(part.format(**values))
+        for name, group in tool.get("optional_args", {}).items():  # e.g. --label (supervised) or --task (no target)
+            if params.get(name):
+                argv += [part.format(**values) for part in group]
         return argv
 
     def _display(self, tool_id: str, params: dict[str, str]) -> str:
         values = {"python": "python", **{k: v for k, v in params.items()}}
-        parts = [re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), f"<{m.group(1)}>"), part) for part in self.policy["tools"][tool_id]["argv"]]
+        tool = self.policy["tools"][tool_id]
+        parts = [re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), f"<{m.group(1)}>"), part) for part in tool["argv"]]
+        optional = tool.get("optional_args", {})
+        given = [name for name in optional if params.get(name)]
+        for name in given:
+            parts += [re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)], part) for part in optional[name]]
+        if optional and not given:
+            parts.append("[" + " | ".join(" ".join(g).replace("{", "<").replace("}", ">") for g in optional.values()) + "]")
         return " ".join(parts)
 
     # --- state ---------------------------------------------------------------------------------
@@ -84,7 +97,12 @@ class Coordinator:
         if not workdir.is_dir():
             raise CrewError(f"workdir {workdir} does not exist")
         clean = self._params(spec, params)
-        ws = crew_module(crew_id).Workspace(workdir, clean)
+        module = crew_module(crew_id)
+        defaults: dict[str, str] = {}
+        if hasattr(module, "default_params"):  # e.g. the ML task from the project's ADR
+            defaults = {k: v for k, v in module.default_params(workdir, clean).items() if k not in clean}
+            clean = self._params(spec, {**clean, **defaults})
+        ws = module.Workspace(workdir, clean)
         steps: list[dict[str, Any]] = []
         states: dict[str, str] = {}
         for specialist in spec["specialists"]:
@@ -103,7 +121,7 @@ class Coordinator:
             states[specialist["id"]] = status
             steps.append({"specialist": specialist["id"], "label": specialist["label"], "tool": tool, "autonomy": autonomy_of(self.policy, tool),
                           "status": status, "command": self._display(tool, clean) if tool else None})
-        return {"crew": crew_id, "workdir": str(workdir), "params": clean, "halted": ws.halted(), "steps": steps}
+        return {"crew": crew_id, "workdir": str(workdir), "params": clean, "defaults_from_project": defaults, "halted": ws.halted(), "steps": steps}
 
     # --- run -----------------------------------------------------------------------------------
     def run(self, crew_id: str, workdir: Path, params: dict[str, str], by: str = "", dry_run: bool = False) -> dict[str, Any]:

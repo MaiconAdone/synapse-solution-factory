@@ -1,10 +1,13 @@
-"""Predictive ML workflow command line (config/ml_policy.json).
+"""ML workflow command line (config/ml_policy.json): supervised, clustering and anomaly detection.
 
     python scripts/synapse_ml.py init --dataset <curado> --label <coluna alvo>   # rascunho ml/model_spec.json
+    python scripts/synapse_ml.py init --dataset <curado> --task clustering        # segmentacao, sem alvo
+    python scripts/synapse_ml.py init --dataset <curado> --task anomaly [--label <incidente>] [--contamination 0.02]
     python scripts/synapse_ml.py train      # baseline + candidatos no holdout e QA de ML (artifacts/ml/evaluation.json)
     python scripts/synapse_ml.py confirm --approver "<dono do modelo>"   # aprova e registra o modelo (versao atual)
     python scripts/synapse_ml.py card       # artifacts/ml/model_card.md
     python scripts/synapse_ml.py monitor    # referencia de drift (artifacts/ml/reference.jsonl)
+    python scripts/synapse_ml.py export     # segmentos ou anomalias aprovados -> nova versao na camada curada
     python scripts/synapse_ml.py status
 """
 
@@ -20,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.synapse_lib.data_layers import DataLayerError  # noqa: E402
 from scripts.synapse_lib.ml_workflow import MlError, MlProject  # noqa: E402
+from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError  # noqa: E402
 from scripts.synapse_lib.model_service import ModelServiceError  # noqa: E402
 
 
@@ -29,18 +33,22 @@ def _print(payload) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse predictive ML workflow.")
-    parser.add_argument("command", choices=("init", "train", "confirm", "card", "monitor", "status"))
+    parser.add_argument("command", choices=("init", "train", "confirm", "card", "monitor", "export", "status"))
     parser.add_argument("--dataset", default="", help="init: curated dataset name")
-    parser.add_argument("--label", default="", help="init: target column")
+    parser.add_argument("--label", default="", help="init: target column (anomaly: optional column of known incidents)")
+    parser.add_argument("--task", default="", help="init: supervised (default), clustering or anomaly")
+    parser.add_argument("--contamination", type=float, default=None, help="init --task anomaly: expected share of anomalies")
     parser.add_argument("--force", action="store_true", help="init: redo the draft spec")
     parser.add_argument("--approver", default="", help="confirm: model owner")
     args = parser.parse_args()
     try:
         project = MlProject(ROOT)
         if args.command == "init":
-            if not args.dataset or not args.label:
-                raise MlError("init needs --dataset and --label")
-            _print({"draft": project.init(args.dataset, args.label, force=args.force),
+            if not args.dataset:
+                raise MlError("init needs --dataset")
+            if args.contamination is not None and not 0 < args.contamination < 0.5:
+                raise MlError("--contamination must be between 0 and 0.5")
+            _print({"draft": project.init(args.dataset, args.label, force=args.force, task=args.task, contamination=args.contamination),
                     "next": "confirme decisao, metrica de sucesso, dono e features no chat; depois rode train"})
             return 0
         if args.command == "train":
@@ -50,7 +58,8 @@ def main() -> int:
                     "evidence": project.policy["outputs"]["evaluation"]})
             return 0 if record["passed"] else 1
         if args.command == "confirm":
-            _print({"confirmed": project.confirm(args.approver), "next": "gere o model card (card) e a referencia de drift (monitor)"})
+            _print({"confirmed": project.confirm(args.approver),
+                    "next": "gere o model card (card) e a referencia de drift (monitor); sem alvo, export grava segmentos/anomalias"})
             return 0
         if args.command == "card":
             _print({"model_card": project.card().relative_to(ROOT).as_posix()})
@@ -58,11 +67,14 @@ def main() -> int:
         if args.command == "monitor":
             _print(project.monitor())
             return 0
+        if args.command == "export":
+            _print(project.export())
+            return 0
         evaluation, approval = (project.evaluation(), project.approval()) if project.spec_path.exists() else (None, None)
         _print({"spec": project.spec_path.exists(), "evaluated": bool(evaluation), "passed": bool(evaluation and evaluation["passed"]),
                 "approved": bool(approval), "model_id": (approval or {}).get("model_id")})
         return 0
-    except (MlError, DataLayerError, ModelServiceError) as error:
+    except (MlError, UnsupervisedError, DataLayerError, ModelServiceError) as error:
         _print({"error": str(error)})
         return 2
 

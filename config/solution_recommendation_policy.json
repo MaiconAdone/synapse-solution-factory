@@ -13,7 +13,7 @@
   "input": "latest artifacts/data_quality/<source>/<run>/quality_report.json (no row values, only column statistics)",
   "ladder": [
     {"universe": "analytics", "needs": "rows and at least one measure or category", "rule": "descriptive and diagnostic questions, KPIs and dashboards"},
-    {"universe": "ml", "needs": "a label candidate with enough rows per class, or enough dated history for forecasting", "rule": "prediction, classification, forecasting"},
+    {"universe": "ml", "needs": "a label candidate with enough rows per class, or enough dated history for forecasting, or (segmentation/anomaly problems) enough rows and numeric measures without a label", "rule": "prediction, classification, forecasting, clustering, anomaly detection"},
     {"universe": "chatbolt", "needs": "free-text knowledge or conversation records", "rule": "answering questions over trusted text, with handoff"},
     {"universe": "ia", "needs": "free-text knowledge plus tasks to automate", "rule": "RAG and governed agents"},
     {"universe": "hybrid", "needs": "ML signals and AI signals at the same time, and a problem that asks for both", "rule": "prediction plus language tasks"}
@@ -30,13 +30,15 @@
     "min_history_days_forecast": 365,
     "min_periods_forecast": 12,
     "free_text_min_avg_length": 60,
-    "min_text_rows": 50
+    "min_text_rows": 50,
+    "min_measures_unsupervised": 2
   },
   "label_name_hints": ["status", "resultado", "result", "target", "alvo", "classe", "class", "label", "churn", "cancel", "fraude", "fraud", "inadimpl", "default", "aprovad", "aprov", "recuperad", "convert", "evento", "situacao", "motivo", "finaliza"],
+  "unsupervised_hints": {"clustering": ["segmentar", "segmentacao", "segmentos", "agrupar", "grupos de", "perfis de"], "anomaly": ["anomalia", "atipic", "outlier", "fraude", "desvio"]},
   "id_name_hints": ["id", "codigo", "cod_", "cod-", "uuid", "chave", "key", "numero", "nr_", "pedido", "contrato"],
   "problem_hints": {
     "analytics": ["dashboard", "painel", "kpi", "indicador", "relatorio", "analise", "acompanhar", "visualizar", "entender", "comparar"],
-    "ml": ["prever", "previsao", "predizer", "classificar", "risco", "score", "probabilidade", "churn", "fraude", "inadimplencia", "demanda", "forecast", "recomendar"],
+    "ml": ["prever", "previsao", "predizer", "classificar", "risco", "score", "probabilidade", "churn", "fraude", "inadimplencia", "demanda", "forecast", "recomendar", "segmentar", "segmentacao", "agrupar", "anomalia", "atipic", "outlier"],
     "chatbolt": ["chatbot", "atendimento", "duvidas", "perguntas", "conversa", "faq", "suporte"],
     "ia": ["agente", "automatizar", "rag", "documentos", "resumir", "extrair", "redigir", "assistente"]
   },

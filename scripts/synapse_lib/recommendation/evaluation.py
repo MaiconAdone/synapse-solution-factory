@@ -45,6 +45,9 @@ def _tables(kind: str, rng: random.Random) -> tuple[str, list[str], list[tuple[A
         start = date(2023, 1, 1)
         rows = [(i, (start + timedelta(days=i)).isoformat(), round(100 + 20 * ((i % 7) / 7) + i * 0.05 + rng.uniform(-5, 5), 2), regions[i % 4]) for i in range(0, 1270)]
         return "historico_vendas", ["id INTEGER", "data_venda DATE", "valor REAL", "regiao TEXT"], rows
+    if kind == "transacoes":  # no label: only segmentation or anomaly detection fit
+        rows = [(i, channels[i % 3], round(rng.uniform(10, 900), 2), rng.randint(1, 30), (NOW.date() - timedelta(days=i % 25)).isoformat()) for i in range(1, 1501)]
+        return "transacoes", ["id INTEGER", "canal TEXT", "valor REAL", "itens INTEGER", "data_transacao DATE"], rows
     if kind == "sujo":
         rows = [(i, None if i % 3 else regions[i % 4], None if i % 2 else round(rng.uniform(1, 9), 2), None if i % 4 else "x", (NOW.date() - timedelta(days=i % 15)).isoformat()) for i in range(1, 401)]
         return "cadastro", ["id INTEGER", "regiao TEXT", "valor REAL", "obs TEXT", "data_cadastro DATE"], rows
@@ -61,6 +64,9 @@ SCENARIOS = [
     {"id": "rec-007", "tables": ["historico"], "problem": "previsao de demanda de vendas", "expect": "ml", "status": "ready"},
     {"id": "rec-008", "tables": ["sujo"], "problem": "dashboard do cadastro", "expect": "analytics", "status": "needs_data_work"},
     {"id": "rec-009", "tables": ["clientes"], "problem": "dashboard de clientes", "expect": "analytics", "status": "ready", "opportunity": "ml"},
+    {"id": "rec-010", "tables": ["transacoes"], "problem": "detectar anomalias nas transacoes", "expect": "ml", "status": "ready"},
+    {"id": "rec-011", "tables": ["transacoes"], "problem": "segmentar clientes por comportamento de compra", "expect": "ml", "status": "ready"},
+    {"id": "rec-012", "tables": ["vendas"], "problem": "segmentar clientes por comportamento de compra", "expect": "analytics", "status": "insufficient_data"},
 ]
 
 

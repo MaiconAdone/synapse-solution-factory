@@ -26,7 +26,7 @@
     "forecasting": ["moving_average_forecast", "seasonal_naive_forecast"]
   },
   "baselines": {"classification": "majority_class", "regression": "train_mean", "forecasting": "last_value"},
-  "primary_metric": {"classification": "f1", "regression": "rmse", "forecasting": "mae"},
+  "primary_metric": {"classification": "f1", "regression": "rmse", "forecasting": "mae", "clustering": "silhouette", "anomaly": "precision_at_k"},
   "lower_is_better": ["rmse", "mae", "log_loss"],
   "gates": {
     "min_relative_gain_over_baseline": 0.05,
@@ -38,6 +38,40 @@
     "requires_passing_evaluation": true
   },
   "privacy": "sensitive columns are never features by default; they are only used to measure fairness gaps. Reports carry metrics and column names, never rows.",
+  "unsupervised": {
+    "decided_with_user": "2026-12-18: clustering and anomaly detection from Data Mining and Machine Learning (Zaki, Meira), Data Mining: Concepts and Techniques (Han, Kamber, Pei), Data Mining: The Textbook (Aggarwal), Data Clustering (Aggarwal, Reddy) and Handbook of Cluster Analysis (Hennig et al.); silhouette and Jaccard thresholds follow the literature, the other numbers were proposed by the Synapse and confirmed by the user",
+    "tasks": ["clustering", "anomaly"],
+    "task_aliases": {"clustering": "clustering", "segmentacao": "clustering", "anomaly": "anomaly", "anomalias": "anomaly"},
+    "deferred": {"association": "fase 2: Apriori/FP-growth implementados no Synapse; suporte >= 0.01, confianca >= 0.5, lift >= 1.2, itemsets de ate 4 itens, itens sensiveis fora"},
+    "preparation": {"standardize": "z-score", "categorical_max_levels_from": "data.segment_max_levels", "pca_above_features": 20, "pca_variance": 0.90},
+    "clustering": {
+      "candidates": ["kmeans", "ward", "hdbscan", "gaussian_mixture"],
+      "k_min": 2, "k_max": 10,
+      "selection": "highest silhouette per algorithm, cross-checked with calinski_harabasz and davies_bouldin",
+      "baseline": "the same algorithm and k on column-permuted data (no structure)",
+      "gates": {"silhouette_min": 0.25, "silhouette_gain_over_permuted_min": 0.10, "jaccard_stability_min": 0.75,
+                "min_segment_share": 0.05, "min_segment_rows": 30, "max_noise_share": 0.10},
+      "stability": {"bootstraps": 20, "sample_fraction": 0.8, "method": "Hennig subsetting: mean Jaccard of each segment with its best match"},
+      "hierarchical_max_rows": 10000,
+      "selection_sample_rows": 10000,
+      "qa": {"sensitive_cramers_v_max": 0.3, "profile_min_std_mean_diff": 0.5},
+      "sources": {"silhouette_min": "Kaufman and Rousseeuw: below 0.25 no substantial structure", "jaccard_stability_min": "Hennig: below 0.6 the segment dissolves, above 0.85 highly stable"},
+      "approval": "the model owner names each segment and its action in ml/model_spec.json#segment_names before confirm"
+    },
+    "anomaly": {
+      "candidates": ["robust_zscore", "isolation_forest", "local_outlier_factor", "robust_mahalanobis"],
+      "baseline": "robust_zscore",
+      "simplest_wins": "the baseline is also a candidate and wins ties; the gain gate applies only when a heavier model is chosen",
+      "default_contamination": 0.02,
+      "incident_truthy": ["1", "true", "sim", "yes", "s", "y"],
+      "gates": {"precision_at_k_min": 0.5, "recall_min": 0.7, "min_relative_gain_over_baseline": 0.05,
+                "topk_stability_min": 0.7, "review_size": 20, "review_precision_min": 0.5},
+      "stability": {"bootstraps": 20, "sample_fraction": 0.8},
+      "metrics_rule": "with known incidents (--label <coluna de incidente>): precision at k = contamination x rows and recall in the top max(k, incidents); without labels: top-k overlap across bootstraps, and the owner reviews the top review_size ids before confirm",
+      "review_output": "artifacts/ml/anomaly_review.json"
+    },
+    "exports": {"clustering": "<dataset>_segments", "anomaly": "<dataset>_anomalies", "rule": "after the approval, export writes a curated dataset with the original columns plus the segment or the anomaly score, with lineage to the source version, for KPIs per segment"}
+  },
   "monitoring": {
     "drift_command": "python scripts/synapse_ci.py drift --reference artifacts/ml/reference.jsonl --current <novo lote .jsonl ou .csv>",
     "rule": "drift opens a retraining request pending approval; the model is never retrained by itself"

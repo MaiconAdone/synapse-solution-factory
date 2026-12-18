@@ -19,7 +19,13 @@ def _needs(problem: str, policy: dict[str, Any]) -> set[str]:
     return {universe for universe, hints in policy["problem_hints"].items() if any(hint in text for hint in hints)}
 
 
-def _viability(signals: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def unsupervised_tasks(problem: str, policy: dict[str, Any]) -> list[str]:
+    """Segmentation / anomaly tasks the problem text asks for (policy unsupervised_hints)."""
+    text = normalize(problem)
+    return [task for task, hints in policy.get("unsupervised_hints", {}).items() if any(hint in text for hint in hints)]
+
+
+def _viability(signals: list[dict[str, Any]], policy: dict[str, Any], tasks: list[str] | None = None) -> dict[str, dict[str, Any]]:
     limits = policy["thresholds"]
     rows = max((s["rows"] for s in signals), default=0)
     analytics = [s["table"] for s in signals if s["rows"] >= limits["min_rows_analytics"] and (s["measures"] or s["categories"])]
@@ -35,11 +41,17 @@ def _viability(signals: list[dict[str, Any]], policy: dict[str, Any]) -> dict[st
     text = [
         {"table": s["table"], **column} for s in signals if s["rows"] >= limits["min_text_rows"] for column in s["free_text"]
     ]
-    ml_ok, ai_ok = bool(labels or forecast), bool(text)
+    # Segmentation / anomaly problems need no label: enough rows and numeric measures (Han; Aggarwal).
+    unsupervised = [
+        s["table"] for s in signals
+        if tasks and s["rows"] >= limits["min_rows_ml"] and len(s["measures"]) >= limits.get("min_measures_unsupervised", 2)
+    ]
+    ml_ok, ai_ok = bool(labels or forecast or unsupervised), bool(text)
     return {
         "analytics": {"viable": bool(analytics), "evidence": {"tables": analytics},
                       "missing": [] if analytics else [f"a table with >= {limits['min_rows_analytics']} rows and a measure or category"]},
-        "ml": {"viable": ml_ok, "evidence": {"label_candidates": labels[:5], "forecast_tables": forecast},
+        "ml": {"viable": ml_ok, "evidence": {"label_candidates": labels[:5], "forecast_tables": forecast,
+                                             "unsupervised_tables": unsupervised, "unsupervised_tasks": tasks or []},
                "missing": [] if ml_ok else [f"a label with >= {limits['min_rows_per_class']} rows per class in a table with >= {limits['min_rows_ml']} rows, or >= {limits['min_history_days_forecast']} days of dated history with a measure"]},
         "chatbolt": {"viable": ai_ok, "evidence": {"free_text": text[:5]},
                      "missing": [] if ai_ok else [f"free-text columns (average length >= {limits['free_text_min_avg_length']}) or documents for RAG"]},
@@ -52,7 +64,8 @@ def _viability(signals: list[dict[str, Any]], policy: dict[str, Any]) -> dict[st
 
 
 def recommend(signals: list[dict[str, Any]], policy: dict[str, Any], problem: str | None = None, requested: str | None = None) -> dict[str, Any]:
-    viability = _viability(signals, policy)
+    tasks = unsupervised_tasks(problem or "", policy)
+    viability = _viability(signals, policy, tasks)
     viability.pop("_rows")
     needs = _needs(problem or "", policy)
     if {"ml"} <= needs and needs & {"chatbolt", "ia"}:
@@ -81,8 +94,10 @@ def recommend(signals: list[dict[str, Any]], policy: dict[str, Any], problem: st
         status = "needs_data_work"
     opportunities = [u for u in LADDER if viability[u]["viable"] and LADDER.index(u) > LADDER.index(recommended)]
     decisions = list(policy["pending_user_decisions"])
-    if recommended not in {"ml", "hybrid"}:
+    if recommended not in {"ml", "hybrid"} or (tasks and not viability["ml"]["evidence"]["label_candidates"]):
         decisions.remove("confirm_target_column")
+    if recommended in {"ml", "hybrid"} and tasks:
+        decisions.append("confirm_ml_task")
     if problem:
         decisions.remove("confirm_business_problem")
     return {

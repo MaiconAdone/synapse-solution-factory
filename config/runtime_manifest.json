@@ -160,15 +160,19 @@
     "policy_file": "config/analytics_policy.json",
     "service": "scripts/synapse_lib/analytics/service.py",
     "cli": "scripts/synapse_analytics.py",
+    "ml_segments": "scripts/synapse_lib/analytics/ml_segments.py",
     "outputs": ["artifacts/analytics/dashboard.html", "artifacts/analytics/powerbi"],
     "eval_command": "python scripts/run_evals.py analytics"
   },
   "ml_workflow": {
     "policy_file": "config/ml_policy.json",
     "service": "scripts/synapse_lib/ml_workflow/service.py",
+    "unsupervised": "scripts/synapse_lib/ml_workflow/unsupervised.py",
+    "unsupervised_tasks": "config/ml_policy.json#unsupervised",
+    "task_from_adr": "config/business_solution_analysis.json#ml_task",
     "cli": "scripts/synapse_ml.py",
     "spec_path": "docs/specifications/ml_workflow.md",
-    "outputs": ["artifacts/ml/evaluation.json", "artifacts/ml/model_card.md", "artifacts/ml/reference.jsonl"]
+    "outputs": ["artifacts/ml/evaluation.json", "artifacts/ml/model_card.md", "artifacts/ml/reference.jsonl", "artifacts/ml/anomaly_review.json"]
   },
   "knowledge_base": {
     "policy_file": "config/rag_policy.json",

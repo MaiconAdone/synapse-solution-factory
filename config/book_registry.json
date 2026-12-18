@@ -635,6 +635,114 @@
         "templates/analytics/dashboard.example.json",
         "config/analytics_policy.json"
       ]
+    },
+    {
+      "id": "data-mining-and-machine-learning",
+      "title": "Data Mining and Machine Learning: Fundamental Concepts and Algorithms",
+      "authors": "Mohammed J. Zaki and Wagner Meira Jr.",
+      "domains": [
+        "ml",
+        "data_mining",
+        "statistics"
+      ],
+      "universes": [
+        "ml",
+        "hybrid",
+        "complete"
+      ],
+      "lessons": "mathematical and computational base of mining: distances, standardization before distance-based methods, PCA by explained variance, density and representative-based clustering, internal validity measures",
+      "applied_in": [
+        "config/ml_policy.json",
+        "scripts/synapse_lib/ml_workflow/unsupervised.py",
+        "scripts/synapse_lib/ml_workflow/unsupervised_project.py"
+      ]
+    },
+    {
+      "id": "data-mining-concepts-and-techniques",
+      "title": "Data Mining: Concepts and Techniques",
+      "authors": "Jiawei Han, Micheline Kamber and Jian Pei",
+      "domains": [
+        "ml",
+        "data_mining",
+        "data_analysis"
+      ],
+      "universes": [
+        "ml",
+        "hybrid",
+        "complete",
+        "analytics"
+      ],
+      "lessons": "knowledge discovery process (selection, cleaning, transformation, mining, evaluation) mapped to raw/clean/curated, cluster analysis, outlier detection and frequent patterns with support, confidence and lift (association rules deferred to phase 2)",
+      "applied_in": [
+        "config/ml_policy.json",
+        "scripts/synapse_lib/ml_workflow/unsupervised.py",
+        "scripts/synapse_lib/ml_workflow/unsupervised_project.py",
+        "docs/specifications/ml_workflow.md",
+        "config/solution_recommendation_policy.json",
+        "scripts/synapse_lib/recommendation/advisor.py"
+      ]
+    },
+    {
+      "id": "data-mining-the-textbook",
+      "title": "Data Mining: The Textbook",
+      "authors": "Charu C. Aggarwal",
+      "domains": [
+        "ml",
+        "data_mining"
+      ],
+      "universes": [
+        "ml",
+        "hybrid",
+        "complete"
+      ],
+      "lessons": "mining by data type and outlier analysis: extreme-value (robust z-score) as the simple baseline, isolation and density (LOF) and Mahalanobis for joint anomalies, top-k evaluation with known incidents",
+      "applied_in": [
+        "config/ml_policy.json",
+        "scripts/synapse_lib/ml_workflow/unsupervised.py",
+        "docs/specifications/ml_workflow.md"
+      ]
+    },
+    {
+      "id": "data-clustering-algorithms-and-applications",
+      "title": "Data Clustering: Algorithms and Applications",
+      "authors": "Charu C. Aggarwal and Chandan K. Reddy",
+      "domains": [
+        "ml",
+        "data_mining",
+        "clustering"
+      ],
+      "universes": [
+        "ml",
+        "hybrid",
+        "complete"
+      ],
+      "lessons": "choosing the clustering family by data shape: k-means for compact groups, Ward hierarchical for small data, HDBSCAN for irregular shapes with noise, Gaussian mixtures for overlapping groups; k chosen by internal indices",
+      "applied_in": [
+        "config/ml_policy.json",
+        "scripts/synapse_lib/ml_workflow/unsupervised.py"
+      ]
+    },
+    {
+      "id": "handbook-of-cluster-analysis",
+      "title": "Handbook of Cluster Analysis",
+      "authors": "Christian Hennig, Marina Meila, Fionn Murtagh and Roberto Rocci (eds.)",
+      "domains": [
+        "ml",
+        "clustering",
+        "statistics",
+        "evaluation"
+      ],
+      "universes": [
+        "ml",
+        "hybrid",
+        "complete"
+      ],
+      "lessons": "scientific rigor in clustering: compare with a no-structure baseline, cluster-wise stability by bootstrap Jaccard (below 0.6 dissolved, above 0.85 highly stable), silhouette, Calinski-Harabasz and Davies-Bouldin, interpretation of clusters by distinguishing features",
+      "applied_in": [
+        "config/ml_policy.json",
+        "scripts/synapse_lib/ml_workflow/unsupervised.py",
+        "scripts/synapse_lib/ml_workflow/unsupervised_project.py"
+      ]
     }
   ],
   "own_implementations": [
@@ -1017,6 +1125,23 @@
         "scripts/synapse_lib/knowledge_base/service.py",
         "scripts/synapse_lib/business_solution_analyzer.py",
         "scripts/synapse_lib/chatbot/engine.py"
+      ]
+    },
+    {
+      "id": "unsupervised-gate-numbers",
+      "decision": "Numbers proposed by the Synapse and confirmed by the user on 2026-12-18 (the books give the criteria, not fixed values): segment >= 5% of rows and >= 30 rows, at most 10 segments, noise <= 10%, silhouette gain >= 0.10 over column-permuted data, Cramer's V > 0.3 between a sensitive column and the segments is a high issue, profile threshold 0.5 standardized mean difference; anomaly default contamination 2%, precision at k >= 0.5, recall >= 0.7, top-k bootstrap overlap >= 0.7, owner review of the top 20 with >= 50% real. Silhouette 0.25 (Kaufman and Rousseeuw) and Jaccard 0.75 (Hennig) come from the literature.",
+      "basis": "user decision in chat after the Synapse proposal; literature for silhouette and Jaccard",
+      "applied_in": [
+        "config/ml_policy.json"
+      ]
+    },
+    {
+      "id": "anomaly-simplest-wins",
+      "decision": "The robust z-score baseline is also an anomaly candidate and wins ties; the 5% gain gate applies only when a heavier model is chosen, so simple extreme values never force Isolation Forest, LOF or Mahalanobis.",
+      "basis": "own decision, in the spirit of the solution ladder (never a heavier solution than the data needs)",
+      "applied_in": [
+        "config/ml_policy.json",
+        "scripts/synapse_lib/ml_workflow/unsupervised.py"
       ]
     }
   ]

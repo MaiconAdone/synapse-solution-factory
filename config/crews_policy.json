@@ -24,7 +24,8 @@
     "model": "^[A-Za-z0-9_-]{1,64}$",
     "target": "^[A-Za-z0-9_-]{1,64}$",
     "dataset": "^[a-z0-9_]{1,64}$",
-    "label": "^[A-Za-z0-9_]{1,64}$"
+    "label": "^[A-Za-z0-9_]{1,64}$",
+    "task": "^(supervised|clustering|segmentacao|anomaly|anomalias)$"
   },
   "audit": {
     "dir": "artifacts/crews",
@@ -60,7 +61,7 @@
     "an_dashboard": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "dashboard"]},
     "an_powerbi": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "powerbi"]},
     "ml_datasets": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_data.py", "datasets"]},
-    "ml_init": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "init", "--dataset", "{dataset}", "--label", "{label}"]},
+    "ml_init": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "init", "--dataset", "{dataset}"], "optional_args": {"label": ["--label", "{label}"], "task": ["--task", "{task}"]}, "needs_one_of": ["label", "task"]},
     "ml_train": {"autonomy": "dev_build", "argv": ["{python}", "scripts/synapse_ml.py", "train"]},
     "ml_confirm": {"autonomy": "confirm_model", "argv": ["{python}", "scripts/synapse_ml.py", "confirm", "--approver", "\"<dono do modelo>\""]},
     "ml_card": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_ml.py", "card"]},
@@ -293,7 +294,7 @@
       "module": "ml",
       "label": "Tripulacao de ML",
       "status": "active",
-      "params": ["dataset", "label"],
+      "params": ["dataset", "label", "task"],
       "coordinator": {
         "id": "ml-coordinator",
         "label": "Coordenador de ML",

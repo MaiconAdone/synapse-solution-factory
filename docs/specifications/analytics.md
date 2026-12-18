@@ -41,6 +41,13 @@ python scripts/run_evals.py analytics
 
 ## Integracao
 
+- Segmentos e anomalias do ML (`scripts/synapse_lib/analytics/ml_segments.py`):
+  quando `synapse_ml.py export` grava `<dataset>_segments` ou
+  `<dataset>_anomalies` (linhagem `ml_clustering`/`ml_anomaly`), os KPIs (numero
+  de segmentos, registros anomalos, taxa de anomalias) e os graficos por segmento
+  entram como rascunho em `analytics/kpis.json` e `dashboard.json`, tambem no
+  `init`. Entrar KPI novo muda o hash: o dono do negocio aprova de novo.
+
 - Analisador: secao `analytics` no ADR (arquetipo, decisoes pendentes: definicao
   e dono dos KPIs, metas, publico e frequencia, HTML/Power BI).
 - Harness: componente `analytics`; CI/CD: gates `data_quality`, `data_layers`,

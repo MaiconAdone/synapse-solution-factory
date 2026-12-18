@@ -56,6 +56,9 @@ def validate(policy: dict[str, Any], root: Path | None = None) -> list[str]:
             problems.append(f"tool {tool_id}: unknown autonomy {tool['autonomy']}")
         if not tool["argv"] or tool["argv"][0] != "{python}" or not str(tool["argv"][1]).startswith("scripts/"):
             problems.append(f"tool {tool_id}: argv must run a Synapse script with {{python}}, never a free command")
+        for name in [*tool.get("optional_args", {}), *tool.get("needs_one_of", [])]:
+            if name not in policy["parameters"]:
+                problems.append(f"tool {tool_id}: optional parameter {name} is not declared in parameters")
     if policy["order"] != [item["id"] for item in policy["crews"]]:
         problems.append("order must list the crews in the journey order")
     for item in policy["crews"]:
