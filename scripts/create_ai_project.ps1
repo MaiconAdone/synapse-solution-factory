@@ -2586,6 +2586,7 @@ function Finalize-SynapseSolutionProject {
             "config\rag_policy.json",
             "scripts\synapse_rag.py",
             "requirements-llm.txt",
+            "requirements-multimodal.txt",
             "scripts\synapse_agents.py",
             "docs\specifications\rag_knowledge_base.md"
         )) {

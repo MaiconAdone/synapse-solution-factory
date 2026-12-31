@@ -165,7 +165,7 @@ class ChatbotProject:
         path = self.root / self.policy["answerers"]["llm"]["prompt"]
         base = path.read_text(encoding="utf-8-sig") if path.exists() else "Responda so com o contexto recuperado e cite as fontes."
         spec = self.spec()
-        return f"{base}\n\nPersona: {spec.get('persona')}\nEscopo: {spec.get('scope')}\nCite cada fonte como [fonte: caminho]."
+        return f"{base}\n\nPersona: {spec.get('persona')}\nEscopo: {spec.get('scope')}\nCite cada fonte copiando a marca do trecho: [fonte: ...]."
 
     def log_session(self, record: dict[str, Any]) -> None:
         self.sessions_log.parent.mkdir(parents=True, exist_ok=True)

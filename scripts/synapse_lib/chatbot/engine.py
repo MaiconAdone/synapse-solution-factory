@@ -21,6 +21,7 @@ from typing import Any, Callable, Protocol
 
 from scripts.synapse_lib.guardrails_runtime import find_pii, find_secrets
 from scripts.synapse_lib.knowledge_base import redact
+from scripts.synapse_lib.knowledge_base.strategies import passage_label
 
 
 class ChatbotError(ValueError):
@@ -63,7 +64,7 @@ class ExtractiveAnswerer:
 
     def answer(self, question: str, hits: list[dict[str, Any]]) -> dict[str, Any]:
         chosen = hits[: self.passages]
-        lines = [self.intro] + [f"- {' '.join(h['text'].split())[:280]} [fonte: {h['source']}]" for h in chosen]
+        lines = [self.intro] + [f"- {' '.join(h['text'].split())[:280]} [fonte: {h.get('label') or h['source']}]" for h in chosen]
         return {"outcome": "answered", "text": "\n".join(lines), "sources": [h["source"] for h in chosen]}
 
 
@@ -88,7 +89,7 @@ class LlmAnswerer:
         sources = [h["source"] for h in hits]
         result = self.gateway.complete(LlmRequest(
             task_type=self.task_type, user_message=question, stable_context=self.stable_context,
-            dynamic_context=[f"[fonte: {h['source']}]\n{h['text']}" for h in hits], agent_id="project-chatbot",
+            dynamic_context=[f"[fonte: {h.get('label') or h['source']}]\n{h['text']}" for h in hits], agent_id="project-chatbot",
             prompt_id="chatbot_assistant", sources=sources, profile=self.profile))
         # The gateway drops the last passages when the budget is short: cite and check only what the model saw.
         hits = hits[: len(hits) - int(result.get("context_chunks_trimmed") or 0)]
@@ -186,7 +187,7 @@ class Chatbot:
         confidence = float(result.diagnostics.get("dense_top_score", 0.0))
         if not result.chunks or confidence < self.clarify_below:
             return self._failure(session, text, confidence)
-        hits = [{"source": c.metadata.get("source_id"), "text": c.text, "score": c.fused_score} for c in result.chunks]
+        hits = [{"source": c.metadata.get("source_id"), "label": passage_label(c.metadata), "text": c.text, "score": c.fused_score} for c in result.chunks]
         answered = self.answerer.answer(query, hits)
         if answered["outcome"] == "clarify":
             return self._failure(session, text, confidence)

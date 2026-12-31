@@ -185,6 +185,8 @@
     "spec_path": "docs/specifications/rag_knowledge_base.md",
     "answer_evaluation": "scripts/synapse_lib/knowledge_base/answer_eval.py",
     "llm_requirements": "requirements-llm.txt",
+    "multimodal": "scripts/synapse_lib/knowledge_base/media.py",
+    "multimodal_requirements": "requirements-multimodal.txt",
     "outputs": ["artifacts/rag/index", "artifacts/rag/evaluation.json", "artifacts/rag/answers.json"]
   },
   "agent_readiness": {

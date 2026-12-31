@@ -8,9 +8,11 @@ import json
 import os
 import re
 import urllib.request
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable
+from xml.etree import ElementTree
 
 import numpy as np
 
@@ -55,6 +57,53 @@ def _flatten(value: Any, prefix: str = "") -> list[str]:
     return [f"{prefix.rstrip('.')}: {value}"]
 
 
+def pdf_page_texts(path: Path) -> list[str]:
+    try:
+        from pypdf import PdfReader  # noqa: PLC0415 - optional dependency, only for PDFs
+        from pypdf.errors import PyPdfError  # noqa: PLC0415
+    except ImportError as error:  # pragma: no cover - pypdf is in requirements.txt
+        raise KnowledgeBaseError("PDF needs pypdf: pip install pypdf") from error
+    try:
+        return [page.extract_text() or "" for page in PdfReader(str(path)).pages]
+    except PyPdfError as error:
+        raise KnowledgeBaseError(f"PDF could not be read: {error}") from error
+
+
+WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+DOCX_XML_LIMIT = 100_000_000
+
+
+def _read_docx(path: Path) -> str:
+    """Paragraphs, headings and tables of a Word file, in order (standard library only)."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            if archive.getinfo("word/document.xml").file_size > DOCX_XML_LIMIT:
+                raise KnowledgeBaseError("Word file too large")
+            body = ElementTree.fromstring(archive.read("word/document.xml")).find(f"{WORD}body")
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as error:
+        raise KnowledgeBaseError("not a valid Word file") from error
+
+    def text(node: Any) -> str:
+        parts = {f"{WORD}tab": " ", f"{WORD}br": " "}
+        return "".join(n.text or "" if n.tag == f"{WORD}t" else parts.get(n.tag, "") for n in node.iter()).strip()
+
+    def blocks(parent: Any) -> list[str]:
+        out: list[str] = []
+        for node in parent:
+            if node.tag == f"{WORD}p":
+                style = node.find(f"{WORD}pPr/{WORD}pStyle")
+                heading = style is not None and re.match(r"(?i)(heading|t[ií]?tulo|title)", style.get(f"{WORD}val", ""))
+                out.append(f"# {text(node)}" if heading and text(node) else text(node))
+            elif node.tag == f"{WORD}tbl":
+                out += ["; ".join(c for c in (text(cell) for cell in row.findall(f"{WORD}tc")) if c) for row in node.iter(f"{WORD}tr")]
+            elif node.tag == f"{WORD}sdt":
+                content = node.find(f"{WORD}sdtContent")
+                out += blocks(content) if content is not None else []
+        return out
+
+    return "\n\n".join(b for b in (blocks(body) if body is not None else []) if b)
+
+
 def read_document(path: Path) -> str:
     """Plain text of a supported document. PDF needs pypdf (already in requirements)."""
     suffix = path.suffix.lower()
@@ -70,11 +119,9 @@ def read_document(path: Path) -> str:
     if suffix == ".json":
         return "\n".join(_flatten(json.loads(path.read_text(encoding="utf-8-sig"))))
     if suffix == ".pdf":
-        try:
-            from pypdf import PdfReader  # noqa: PLC0415 - optional dependency, only for PDFs
-        except ImportError as error:  # pragma: no cover - pypdf is in requirements.txt
-            raise KnowledgeBaseError("PDF needs pypdf: pip install pypdf") from error
-        return "\n\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
+        return "\n\n".join(pdf_page_texts(path))
+    if suffix == ".docx":
+        return _read_docx(path)
     raise KnowledgeBaseError(f"unsupported format: {suffix}")
 
 

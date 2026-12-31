@@ -2,6 +2,9 @@
 
     python scripts/synapse_rag.py init         # pasta knowledge/ e rascunho rag/rag_spec.json
     python scripts/synapse_rag.py index        # nova versao do indice (incremental, sem misturar embeddings)
+    python scripts/synapse_rag.py media        # imagem, PDF escaneado e audio: le localmente e lista o que espera revisao
+    python scripts/synapse_rag.py media --download-audio-model    # modelo de voz (cerca de 0,5 GB), uma vez por computador
+    python scripts/synapse_rag.py media --describe [--file knowledge/x.png]   # so a lista e o custo; envia com --approver
     python scripts/synapse_rag.py questions    # rascunho rag/golden_questions.jsonl (o dono do conhecimento revisa)
     python scripts/synapse_rag.py evaluate     # recall/MRR/nDCG em k, precisao de contexto, ACL e latencia
     python scripts/synapse_rag.py answers      # fidelidade das respostas com o modelo real: mostra so a estimativa de custo
@@ -23,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.synapse_lib.knowledge_base import KnowledgeBase, KnowledgeBaseError  # noqa: E402
 from scripts.synapse_lib.knowledge_base.answer_eval import AnswerEvaluator  # noqa: E402
+from scripts.synapse_lib.knowledge_base.media import download_audio_model  # noqa: E402
 
 
 def _print(payload) -> None:
@@ -31,9 +35,12 @@ def _print(payload) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse knowledge base (RAG).")
-    parser.add_argument("command", choices=("init", "index", "questions", "evaluate", "answers", "confirm", "search", "status"))
+    parser.add_argument("command", choices=("init", "index", "media", "questions", "evaluate", "answers", "confirm", "search", "status"))
     parser.add_argument("--force", action="store_true", help="questions: redo the draft")
-    parser.add_argument("--approver", default="", help="confirm: knowledge owner; answers: who authorizes the cost and the provider")
+    parser.add_argument("--approver", default="", help="confirm: knowledge owner; answers and media --describe: who authorizes the cost and the provider")
+    parser.add_argument("--download-audio-model", action="store_true", help="media: download the pinned speech model")
+    parser.add_argument("--describe", action="store_true", help="media: pictures without text described by the model (external, unmasked)")
+    parser.add_argument("--file", action="append", default=[], help="media --describe: also this image (repeatable)")
     parser.add_argument("--sample", type=int, default=0, help="answers: only the first N questions (never counts as a gate)")
     parser.add_argument("--query", default="", help="search: question")
     parser.add_argument("--principal", action="append", default=[], help="search: caller permission (repeatable)")
@@ -45,6 +52,17 @@ def main() -> int:
             return 0
         if args.command == "index":
             _print(kb.index())
+            return 0
+        if args.command == "media":
+            library = kb.media()
+            if args.download_audio_model:
+                _print(download_audio_model(library.policy["audio"]))
+            elif args.describe:
+                record = library.describe(args.approver, args.file)
+                _print(record if record["sent"] else {**record, "next": "nada foi enviado nem cobrado; as imagens vao SEM mascara: para enviar, repita com --approver"})
+                return 1 if record.get("errors") else 0
+            else:
+                _print(library.status())
             return 0
         if args.command == "questions":
             _print(kb.draft_questions(force=args.force))

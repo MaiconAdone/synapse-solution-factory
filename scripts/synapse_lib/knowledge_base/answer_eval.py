@@ -25,7 +25,7 @@ from typing import Any
 
 from scripts.synapse_lib.knowledge_base.documents import KnowledgeBaseError, redact
 from scripts.synapse_lib.knowledge_base.service import KnowledgeBase, _now, _sha
-from scripts.synapse_lib.knowledge_base.strategies import content_tokens
+from scripts.synapse_lib.knowledge_base.strategies import content_tokens, passage_label
 from scripts.synapse_lib.llm_gateway import LlmRequest, ModelRouter, estimate_tokens
 
 VERDICTS = ("supported", "contradicted", "not_found")
@@ -87,7 +87,7 @@ class AnswerEvaluator:
         path = self.kb.root / answers["prompt"]
         base = path.read_text(encoding="utf-8-sig") if path.exists() else "Responda so com o contexto recuperado."
         self_rag = self.kb.policy["architectures"]["self_rag"]
-        return LlmAnswerer(gateway, f"{base}\n\nCite cada fonte como [fonte: caminho].", answers["task_type"], self.kb.answer_checker(),
+        return LlmAnswerer(gateway, f"{base}\n\nCite cada fonte copiando a marca do trecho: [fonte: ...].", answers["task_type"], self.kb.answer_checker(),
                            float(self_rag["min_support_rate"]), profile=answers["profile"])
 
     def _routes(self, answerer: Any) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -209,7 +209,7 @@ class AnswerEvaluator:
         row: dict[str, Any] = {"id": q.get("id"), "question": q["question"]}
         try:
             result = pipeline.retrieve(q["question"], principals=principals)
-            hits = [{"source": c.metadata.get("source_id"), "text": c.text, "score": c.fused_score} for c in result.chunks]
+            hits = [{"source": c.metadata.get("source_id"), "label": passage_label(c.metadata), "text": c.text, "score": c.fused_score} for c in result.chunks]
             if not hits:
                 return {**row, "status": "not_answered", "reason": "no passage found"}
             answer = answerer.answer(q["question"], hits)

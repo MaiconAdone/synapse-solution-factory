@@ -361,7 +361,7 @@ DECLARED_RUNTIME_PATHS = {
     "config/data_models/<projeto>.json",
     # knowledge base and agents approvals, created by synapse_rag.py / synapse_agents.py
     "rag/rag_spec.json",
-    "rag/golden_questions.jsonl",
+    "rag/golden_questions.jsonl", "rag/media_review.json",
     "rag/approval.json",
     "agents/approval.json",
     "chatbot/chatbot_spec.json",

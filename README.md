@@ -619,6 +619,7 @@ aprovacao do dono do conhecimento e do responsavel pelas ferramentas.
 
 ```powershell
 python .\scripts\synapse_rag.py init
+python .\scripts\synapse_rag.py media     # imagem, PDF escaneado e audio (opcional: requirements-multimodal.txt)
 python .\scripts\synapse_rag.py index
 python .\scripts\synapse_rag.py questions
 python .\scripts\synapse_rag.py evaluate

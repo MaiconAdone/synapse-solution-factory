@@ -1,0 +1,9 @@
+# Imagens, PDF escaneado e audio na base de conhecimento (rag_spec.architecture.multimodal).
+# Tudo roda neste computador. pip install -r requirements-multimodal.txt
+pypdfium2==5.16.1
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pillow==13.0.0
+faster-whisper==1.2.1
+# faster-whisper 1.2.1 nao abre arquivos com PyAV 19
+av==17.1.0

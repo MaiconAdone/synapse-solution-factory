@@ -292,14 +292,21 @@ Use:
 - Gate de retrieval: `python scripts/run_evals.py retrieval` (recall@6 >= 0,85, MRR, nDCG).
 - Base de conhecimento do projeto (`config/rag_policy.json`,
   `docs/specifications/rag_knowledge_base.md`): `python scripts/synapse_rag.py
-  init|index|questions|evaluate|answers|confirm|search|status` com os parametros dos
+  init|media|index|questions|evaluate|answers|confirm|search|status` com os parametros dos
   livros base lidos de `rag_scalability_policy.json` e `quality_gates.yaml`
   (nunca repetidos). `confirm --approver` e do dono do conhecimento e troca o
   alias do indice. Agentes: `python scripts/synapse_agents.py check|confirm`
   (contrato, harness, pass^k e inventario de ferramentas; aprovacao presa ao
   hash dos agentes e do registro). Arquiteturas de RAG (`rag_policy.json#architectures`):
   hibrido sempre; reranking, corrective, HyDE, Self-RAG, GraphRAG e agentic sobem
-  como escada quando o `evaluate` recomenda e a pessoa confirma; multimodal adiado.
+  como escada quando o `evaluate` recomenda e a pessoa confirma.
+- Imagem, PDF escaneado e audio (`rag_policy.json#multimodal`): ligar com
+  `architecture.multimodal` no `rag_spec.json` depois de confirmar no chat;
+  `pip install -r requirements-multimodal.txt`. `python scripts/synapse_rag.py media`
+  le tudo neste computador; pagina ou trecho duvidoso fica fora do indice ate uma
+  pessoa aceitar em `rag/media_review.json` (nunca preencha a revisao por ela).
+  `media --describe` manda imagem SEM mascara ao provedor: so mostra lista e custo
+  sem `--approver`; nunca rode com `--approver` por conta propria. Video esta fora.
 - Fidelidade das respostas geradas (`config/rag_policy.json#answer_evaluation`):
   `python scripts/synapse_rag.py answers` mostra so a estimativa de custo; medir
   exige `--approver`, porque envia trechos mascarados ao provedor e cobra. Um juiz

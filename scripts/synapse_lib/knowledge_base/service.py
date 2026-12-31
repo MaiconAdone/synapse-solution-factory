@@ -20,8 +20,9 @@ from typing import Any
 import numpy as np
 
 from scripts.synapse_lib.eval_service import EvalService
-from scripts.synapse_lib.knowledge_base.documents import KnowledgeBaseError, build_embedder, read_document, redact
-from scripts.synapse_lib.knowledge_base.strategies import AgenticRetriever, RagPipeline, build_reranker, recommend, support_check
+from scripts.synapse_lib.knowledge_base.documents import KnowledgeBaseError, build_embedder, pdf_page_texts, read_document, redact
+from scripts.synapse_lib.knowledge_base.media import MediaLibrary
+from scripts.synapse_lib.knowledge_base.strategies import AgenticRetriever, RagPipeline, build_reranker, passage_label, recommend, support_check
 from scripts.synapse_lib.rag_retrieval import Chunk, HybridRetriever, chunk_text, mean_reciprocal_rank, ndcg_at_k, recall_at_k
 from scripts.synapse_lib.vector_store import InMemoryVectorStore
 
@@ -45,8 +46,9 @@ def _sha(data: Any) -> str:
 
 
 class KnowledgeBase:
-    def __init__(self, root: Path, transport: Any = None, gateway: Any = None) -> None:
+    def __init__(self, root: Path, transport: Any = None, gateway: Any = None, ocr: Any = None, speech: Any = None) -> None:
         self.gateway = gateway
+        self.ocr, self.speech = ocr, speech
         self.root = root.resolve()
         self.policy = _json_file(self.root, "config/rag_policy.json")
         scale = _json_file(self.root, "config/rag_scalability_policy.json")
@@ -86,8 +88,45 @@ class KnowledgeBase:
     def spec_hash(self) -> str:
         return _sha({k: v for k, v in self.spec().items() if k not in {"instructions", "owner", "audience", "required_user_decisions"}})
 
+    def multimodal(self) -> bool:
+        return bool(((self._read(self.spec_path) or {}).get("architecture") or {}).get("multimodal"))
+
+    def media(self) -> MediaLibrary:
+        return MediaLibrary(self, self.ocr, self.speech)
+
+    def document_segments(self, relatives: list[str]) -> dict[str, Any]:
+        """Text of each document as (locator, text); media files only when multimodal is on, after their reading checks."""
+        ready: dict[str, list[tuple[str, str]]] = {}
+        failed: list[dict[str, Any]] = []
+        media: list[str] = []
+        library = self.media() if self.multimodal() else None
+        for relative in relatives:
+            path = self.root / relative
+            try:
+                if library is not None and library.handles(relative):
+                    media.append(relative)
+                    continue
+                pages = pdf_page_texts(path) if path.suffix.lower() == ".pdf" else []
+                blank = sum(not page.strip() for page in pages)
+                if blank:
+                    failed.append({"path": relative, "reason": f"{blank} of {len(pages)} page(s) without text (scanned?)", "scanned": True})
+                if not pages or blank < len(pages):
+                    ready[relative] = [("", "\n\n".join(pages) if pages else read_document(path))]
+            except (KnowledgeBaseError, ValueError, OSError) as error:
+                failed.append({"path": relative, "reason": str(error)[:200]})
+        pending: list[str] = []
+        if library is not None and media:
+            loaded = library.load(media)
+            ready.update(loaded["ready"])
+            failed += loaded["failed"]
+            pending = loaded["pending"]
+        return {"ready": ready, "failed": failed, "media": media, "pending_review": pending}
+
     def inventory(self) -> dict[str, Any]:
         documents, skipped = [], []
+        media = self.policy["multimodal"]
+        media_formats = {*media["image"]["extensions"], *media["audio"]["extensions"]}
+        multimodal = self.multimodal()
         if self.corpus.is_dir():
             for path in sorted(p for p in self.corpus.rglob("*") if p.is_file()):
                 relative = path.relative_to(self.root).as_posix()
@@ -98,7 +137,9 @@ class KnowledgeBase:
                     skipped.append({"path": relative, "reason": "never indexed (secrets/credentials)"})
                 elif path.suffix.lower() in self.policy["deferred_formats"]:
                     skipped.append({"path": relative, "reason": self.policy["deferred_formats"][path.suffix.lower()]})
-                elif path.suffix.lower() not in self.policy["formats"]:
+                elif path.suffix.lower() in media_formats and not multimodal:
+                    skipped.append({"path": relative, "reason": "image/audio: confirm and turn on rag_spec.architecture.multimodal"})
+                elif path.suffix.lower() not in self.policy["formats"] and path.suffix.lower() not in media_formats:
                     skipped.append({"path": relative, "reason": f"format {path.suffix or '(none)'} not supported"})
                 else:
                     documents.append({"path": relative, "bytes": path.stat().st_size})
@@ -157,31 +198,32 @@ class KnowledgeBase:
             raise KnowledgeBaseError(f"index version {version} has no manifest")
         return manifest
 
-    def _corpus_chunks(self, spec: dict[str, Any], model_id: str, version: str) -> tuple[list[Chunk], dict[str, int], list[dict[str, Any]]]:
+    def _corpus_chunks(self, spec: dict[str, Any], model_id: str, version: str) -> tuple[list[Chunk], dict[str, int], dict[str, Any]]:
         inventory = self.inventory()
         if not inventory["documents"]:
             raise KnowledgeBaseError(f"no supported documents in {self.policy['project_files']['corpus']}/")
         chunks: list[Chunk] = []
         redactions: dict[str, int] = {}
-        failed = []
         created = _now().isoformat()
-        for document in inventory["documents"]:
-            try:
-                text = read_document(self.root / document["path"])
-            except (KnowledgeBaseError, ValueError, OSError) as error:
-                failed.append({"path": document["path"], "reason": str(error)[:200]})
-                continue
-            text, counts = redact(text)
-            for name, count in counts.items():
-                redactions[name] = redactions.get(name, 0) + count
-            if not text.strip():
-                failed.append({"path": document["path"], "reason": "no text extracted"})
-                continue
-            chunks += chunk_text(text, document["path"], int(self.chunking["chunk_size_tokens"]), int(self.chunking["chunk_overlap_tokens"]),
-                                 metadata={"document_id": document["path"], "tenant_id": spec.get("tenant_id", "default"),
-                                           "permissions": self._permissions(document["path"], spec), "embedding_model": model_id,
-                                           "index_version": version, "created_at": created})
-        return chunks, redactions, failed
+        read = self.document_segments([d["path"] for d in inventory["documents"]])
+        for path, segments in read["ready"].items():
+            position = 0
+            for locator, raw in segments:
+                text, counts = redact(raw)
+                for name, count in counts.items():
+                    redactions[name] = redactions.get(name, 0) + count
+                parts = chunk_text(text, path, int(self.chunking["chunk_size_tokens"]), int(self.chunking["chunk_overlap_tokens"]),
+                                   metadata={"document_id": path, "tenant_id": spec.get("tenant_id", "default"),
+                                             "permissions": self._permissions(path, spec), "embedding_model": model_id,
+                                             "index_version": version, "created_at": created, **({"locator": locator} if locator else {})})
+                for part in parts:  # equal pages of a file keep different ids
+                    chunk_id = hashlib.sha1(f"{part.id}|{locator}".encode("utf-8")).hexdigest()[:16] if locator else part.id
+                    chunks.append(Chunk(chunk_id, part.text, {**part.metadata, "chunk_index": position}))
+                    position += 1
+            if not position:
+                waiting = any(item.startswith(f"{path}#") for item in read["pending_review"])
+                read["failed"].append({"path": path, "reason": "waiting for review" if waiting else "no text extracted"})
+        return chunks, redactions, read
 
     def index(self) -> dict[str, Any]:
         spec = self.spec()
@@ -190,13 +232,13 @@ class KnowledgeBase:
         previous = self.latest()
         number = int(VERSION.match(previous)["n"]) + 1 if previous and VERSION.match(previous) else 1  # type: ignore[index]
         version = f"{spec.get('collection') or self.policy['collection']}__{model_slug}__v{number}"
-        chunks, redactions, failed = self._corpus_chunks(spec, embedder.model_id, version)
+        chunks, redactions, read = self._corpus_chunks(spec, embedder.model_id, version)
         corpus_hash = _sha(sorted((c.metadata["source_id"], c.metadata["content_hash"], c.metadata["permissions"]) for c in chunks))
         chunking = {k: self.chunking[k] for k in ("chunk_size_tokens", "chunk_overlap_tokens")}
         if previous:
             old = self.manifest(previous)
             if (old["corpus_hash"], old["spec_hash"], old["embedding_model"], old["chunking"]) == (corpus_hash, self.spec_hash(), embedder.model_id, chunking):
-                return {**old, "reused": True, "note": "nothing changed since the last version"}
+                return {**old, "failed_documents": read["failed"], "media": {"files": len(read["media"]), "pending_review": read["pending_review"]}, "reused": True, "note": "nothing changed since the last version"}
         cache: dict[str, np.ndarray] = {}
         if previous and self.manifest(previous)["embedding_model"] == embedder.model_id:  # never mix embedding models
             old_chunks, old_vectors = self._load_raw(previous)
@@ -217,7 +259,8 @@ class KnowledgeBase:
             "dimension": int(vectors.shape[1]) if vectors.size else 0, "chunking": chunking, "corpus_hash": corpus_hash,
             "spec_hash": self.spec_hash(), "documents": len({c.metadata["source_id"] for c in chunks}), "chunks": len(chunks),
             "embedded": len(pending), "reused_vectors": len(chunks) - len(pending), "redactions": redactions,
-            "failed_documents": failed, "previous": previous, "created_at": _now().isoformat(),
+            "failed_documents": read["failed"],
+            "media": {"files": len(read["media"]), "pending_review": read["pending_review"]}, "previous": previous, "created_at": _now().isoformat(),
         }
         self._write(folder / "manifest.json", manifest)
         return manifest
@@ -290,6 +333,8 @@ class KnowledgeBase:
         multi = sum(1 for q in questions if len(q.get("relevant_sources") or []) > 1)
         detect = set(self.policy["architectures"]["multimodal"]["detect_extensions"])
         non_text = sum(1 for path in self.corpus.rglob("*") if path.is_file() and path.suffix.lower() in detect) if self.corpus.exists() else 0
+        latest = self.latest()
+        non_text += sum(1 for f in self.manifest(latest)["failed_documents"] if f.get("scanned")) if latest else 0
         relationship = False
         try:
             from scripts.synapse_lib.knowledge_strategy import QueryRouter
@@ -326,16 +371,15 @@ class KnowledgeBase:
         if self.questions_path.exists() and not force:
             raise KnowledgeBaseError(f"{self.policy['project_files']['questions']} already exists (use --force to redo the draft)")
         drafted: list[dict[str, Any]] = []
-        for document in self.inventory()["documents"]:
-            try:
-                text, _ = redact(read_document(self.root / document["path"]))
-            except (KnowledgeBaseError, ValueError, OSError):
+        for path, segments in self.document_segments([d["path"] for d in self.inventory()["documents"]])["ready"].items():
+            text, _ = redact("\n".join(part for _, part in segments))
+            if not text.strip():
                 continue
             headings = [line.lstrip("# ").strip() for line in text.splitlines() if line.startswith("#") and line.lstrip("# ").strip()]
-            topics = headings[1:] or headings or [Path(document["path"]).stem.replace("_", " ").replace("-", " ")]
+            topics = headings[1:] or headings or [Path(path).stem.replace("_", " ").replace("-", " ")]
             for topic in topics[: int(self.policy["questions"]["draft_per_document"])]:
                 drafted.append({"id": f"q{len(drafted) + 1:03d}", "question": f"O que a base diz sobre {topic}?",
-                                "relevant_sources": [document["path"]], "status": "draft"})
+                                "relevant_sources": [path], "status": "draft"})
         self.questions_path.parent.mkdir(parents=True, exist_ok=True)
         self.questions_path.write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in drafted), encoding="utf-8")
         return {"questions": self.policy["project_files"]["questions"], "drafted": len(drafted),
@@ -353,6 +397,8 @@ class KnowledgeBase:
         chunks, _ = self._load_raw(version)
         sources = {c.metadata["source_id"] for c in chunks}
         principals = {p for c in chunks for p in (c.metadata.get("permissions") or [])}
+        media_sources = {c.metadata["source_id"] for c in chunks if self.media().kind(Path(c.metadata["source_id"])) in ("image", "audio")
+                         or c.metadata.get("locator")}
         rows: list[dict[str, Any]] = []
         latencies: list[float] = []
         unknown: list[str] = []
@@ -369,7 +415,7 @@ class KnowledgeBase:
             precision = sum(1 for c in result.chunks if c.metadata.get("source_id") in relevant) / len(result.chunks) if result.chunks else 0.0
             anonymous = retriever.retrieve(q["question"], principals=None)
             leaks += sum(1 for c in anonymous.chunks if c.metadata.get("permissions"))
-            rows.append({"id": q.get("id"), "recall": recall_at_k(ranked, relevant, k), "mrr": mean_reciprocal_rank(ranked, relevant),
+            rows.append({"id": q.get("id"), "media": bool(relevant & media_sources), "recall": recall_at_k(ranked, relevant, k), "mrr": mean_reciprocal_rank(ranked, relevant),
                          "ndcg": ndcg_at_k(ranked, relevant, k), "context_precision": precision, "empty": not result.chunks,
                          "low_confidence": result.low_confidence})
         n = len(rows) or 1
@@ -384,6 +430,10 @@ class KnowledgeBase:
             "p95_latency_ms": round(sorted(latencies)[max(0, math.ceil(0.95 * len(latencies)) - 1)], 2) if latencies else 0.0,
             "acl_leaks": leaks,
         }
+        from_media = [r["recall"] for r in rows if r["media"]]
+        if media_sources:
+            metrics["media_questions"] = len(from_media)
+            metrics["media_recall_at_k"] = round(sum(from_media) / len(from_media), 4) if from_media else None
         reasons = []
         minimum = int(self.policy["questions"]["min_questions"])
         if len(rows) < minimum:
@@ -391,6 +441,9 @@ class KnowledgeBase:
         for metric, gate in (("recall_at_k", "recall_at_k_min"), ("mrr", "mrr_min"), ("ndcg_at_k", "ndcg_at_k_min")):
             if gate in self.gates and metrics[metric] < float(self.gates[gate]):
                 reasons.append(f"{metric} {metrics[metric]} < {self.gates[gate]} (k={k})")
+        if media_sources and (not from_media or metrics["media_recall_at_k"] < float(self.gates["recall_at_k_min"])):
+            reasons.append(f"media_recall_at_k {metrics['media_recall_at_k']} < {self.gates['recall_at_k_min']}" if from_media
+                           else "no golden question about the scanned, image or audio files")
         if leaks:
             reasons.append(f"{leaks} restricted chunk(s) returned to a caller without permission (ACL leak)")
         if unknown:
@@ -403,6 +456,7 @@ class KnowledgeBase:
             "k": k, "gates": {g: self.gates[g] for g in ("recall_at_k_min", "mrr_min", "ndcg_at_k_min") if g in self.gates},
             "metrics": metrics, "failed_questions": [r["id"] for r in rows if r["recall"] < 1.0],
             "freshness": {"index_age_hours": round(age_hours, 2), "sla_hours": self.lifecycle["freshness_sla_hours_default"]},
+            "media_pending_review": (manifest.get("media") or {}).get("pending_review", []),
             "not_measured": self.policy["not_measured_here"], "passed": not reasons, "reasons": reasons,
             "architecture": self.architecture(), "architecture_steps": steps_seen,
         }
@@ -448,4 +502,4 @@ class KnowledgeBase:
         result = self.pipeline().retrieve(query, principals=principals)
         return {"index_version": result.index_version, "low_confidence": result.low_confidence,
                 "architecture_steps": result.diagnostics.get("architecture_steps", []),
-                "hits": [{"source": c.metadata.get("source_id"), "score": round(c.fused_score, 4), "snippet": c.text[:200]} for c in result.chunks]}
+                "hits": [{"source": c.metadata.get("source_id"), "where": passage_label(c.metadata), "score": round(c.fused_score, 4), "snippet": c.text[:200]} for c in result.chunks]}

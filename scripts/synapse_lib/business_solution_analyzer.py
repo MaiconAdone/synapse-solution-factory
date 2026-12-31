@@ -625,7 +625,7 @@ class BusinessSolutionAnalyzer:
             "start": ["hybrid", "reranking (auto: only below the confidence threshold)"],
             "ladder": catalog["ladder"],
             "candidates_from_brief": candidates,
-            "rule": "Start with hybrid retrieval; each next architecture is recommended by synapse_rag.py evaluate and switched on in rag/rag_spec.json only after the person confirms; GraphRAG follows knowledge_strategy; multimodal is deferred.",
+            "rule": "Start with hybrid retrieval; each next architecture is recommended by synapse_rag.py evaluate and switched on in rag/rag_spec.json only after the person confirms; GraphRAG follows knowledge_strategy; multimodal reads images, scanned PDFs and audio on this computer (requirements-multimodal.txt), video is out.",
         }
 
     def _chatbot_channels(self, universe: str, text: str) -> dict[str, Any]:

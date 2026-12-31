@@ -1119,7 +1119,7 @@
     },
     {
       "id": "rag-architecture-ladder",
-      "decision": "The nine RAG architectures (naive, hybrid, reranking, HyDE, GraphRAG, agentic, Self-RAG, corrective, multimodal) are a ladder over the book-based hybrid retrieval: evaluate recommends the next step from measurements (reranking when low confidence > 20% or MRR below the gate; corrective when empty > 10% or low confidence > 30%; HyDE when recall stays below the gate with corrective; Self-RAG when generated answers lack measured faithfulness; agentic when > 20% of the questions need several sources; GraphRAG by knowledge_strategy) and the person confirms before it is switched on; multimodal is deferred (user decision 2026-12-15)",
+      "decision": "The nine RAG architectures (naive, hybrid, reranking, HyDE, GraphRAG, agentic, Self-RAG, corrective, multimodal) are a ladder over the book-based hybrid retrieval: evaluate recommends the next step from measurements (reranking when low confidence > 20% or MRR below the gate; corrective when empty > 10% or low confidence > 30%; HyDE when recall stays below the gate with corrective; Self-RAG when generated answers lack measured faithfulness; agentic when > 20% of the questions need several sources; GraphRAG by knowledge_strategy) and the person confirms before it is switched on; multimodal was deferred on 2026-12-15 and built on 2026-12-31",
       "basis": "User decision on a reference list of RAG architectures (thresholds proposed by the Synapse; the books give none)",
       "applied_in": [
         "config/rag_policy.json",
@@ -1127,6 +1127,18 @@
         "scripts/synapse_lib/knowledge_base/service.py",
         "scripts/synapse_lib/business_solution_analyzer.py",
         "scripts/synapse_lib/chatbot/engine.py"
+      ]
+    },
+    {
+      "id": "rag-multimodal-local-reading",
+      "decision": "Images, scanned PDFs and audio become text on this computer (rapidocr, pypdfium2, faster-whisper small) and enter the index only after reading checks: OCR confidence >= 0.97, uncovered ink <= 5% and equal numbers in a second enlarged reading; speech confidence >= 0.70 and no-speech <= 0.60; anything else waits for a person. Describing a picture with the model sends it unmasked, so it is off by default and needs a named approver and a later review. Numbers calibrated on 144 generated pages (2026-12-31)",
+      "basis": "User decision in chat on 2026-12-31; own measurement (the books give no numbers)",
+      "applied_in": [
+        "config/rag_policy.json",
+        "scripts/synapse_lib/knowledge_base/media.py",
+        "scripts/synapse_lib/knowledge_base/service.py",
+        "scripts/synapse_lib/llm_gateway.py",
+        "scripts/synapse_rag.py"
       ]
     },
     {

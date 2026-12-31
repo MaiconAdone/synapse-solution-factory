@@ -49,11 +49,12 @@ def kb_with(tmp_path: Path, **architecture) -> KnowledgeBase:
     return kb
 
 
-def test_the_catalog_knows_the_nine_architectures_and_defers_multimodal():
+def test_the_catalog_knows_the_nine_architectures_and_multimodal_is_opt_in():
     arch = POLICY["architectures"]
     names = ["naive", "hybrid", "reranking", "hyde", "graph_rag", "agentic", "self_rag", "corrective", "multimodal"]
     assert all(name in arch and arch[name]["label"] for name in names)
-    assert arch["hybrid"]["status"] == "default" and arch["naive"]["status"] == "not_used" and arch["multimodal"]["status"] == "deferred"
+    assert arch["hybrid"]["status"] == "default" and arch["naive"]["status"] == "not_used" and arch["multimodal"]["status"] == "available"
+    assert arch["spec_defaults"]["multimodal"] is False
     assert arch["ladder"][0] == "hybrid" and arch["spec_defaults"]["rerank"] == "auto"
 
 
@@ -161,7 +162,7 @@ def test_evaluation_recommends_the_next_step_of_the_ladder(tmp_path):
     record = kb.evaluate()
     assert record["architecture"]["rerank"] == "auto" and record["architecture_steps"]["hybrid"] == len(kb.questions())
     names = [r["architecture"] for r in record["recommendations"]]
-    assert "multimodal" in names and "adiado" in next(r for r in record["recommendations"] if r["architecture"] == "multimodal")["enable"]
+    assert "multimodal" in names and "requirements-multimodal.txt" in next(r for r in record["recommendations"] if r["architecture"] == "multimodal")["enable"]
 
     gates = {"mrr_min": 0.5, "recall_at_k_min": 0.85, "faithfulness_min": 0.9}
     metrics = {"low_confidence_rate": 0.5, "empty_result_rate": 0.2, "mrr": 0.4, "recall_at_k": 0.6}

@@ -87,7 +87,13 @@ def _corpus(ws: Workspace) -> dict[str, Any]:
         decisions.append(f"Definir no rag_spec: {', '.join(missing)} (dono do conhecimento e quem pergunta).")
     if spec and not spec.get("folder_permissions") and not spec.get("default_permissions"):
         decisions.append("Confirmar se todos os documentos sao publicos para quem usa ou definir folder_permissions.")
-    return {"summary": lines, "facts": {"documents": len(docs), "skipped": skipped}, "decisions": decisions}
+    if any("multimodal" in s["reason"] for s in skipped):
+        decisions.append("Ha imagem ou audio: confirmar architecture.multimodal no rag_spec e instalar requirements-multimodal.txt (leitura local).")
+    waiting = [item["id"] for item in ws.kb.media().review_items() if ws.kb.media().pending(item)] if ws.kb.multimodal() else []
+    if waiting:
+        decisions.append(f"Revisar {len(waiting)} trecho(s) de imagem, PDF escaneado ou audio em {ws.kb.policy['multimodal']['review_file']} "
+                         "(ficam fora do indice ate alguem aceitar).")
+    return {"summary": lines, "facts": {"documents": len(docs), "skipped": skipped, "media_pending_review": len(waiting)}, "decisions": decisions}
 
 
 def _architecture(ws: Workspace) -> dict[str, Any]:
@@ -100,7 +106,7 @@ def _architecture(ws: Workspace) -> dict[str, Any]:
              f"Indice {ws.kb.lifecycle['naming']} servido por alias, blue/green, sem misturar modelos de embedding.",
              f"Embedder: {spec.get('embedder') or ws.kb.policy['embedders']['default']}.",
              "Arquiteturas: " + ", ".join(f"{k}={v}" for k, v in (ws._safe("architecture") or {}).items())
-             + " (escada em rag_policy.json#architectures: hibrido -> reranking -> corrective -> HyDE -> Self-RAG -> GraphRAG -> agentic; multimodal adiado).",
+             + " (escada em rag_policy.json#architectures: hibrido -> reranking -> corrective -> HyDE -> Self-RAG -> GraphRAG -> agentic; multimodal para imagem, audio e PDF escaneado).",
              f"Gates: recall@{int(ws.kb.gates.get('k', 0))} >= {ws.kb.gates.get('recall_at_k_min')}, MRR >= {ws.kb.gates.get('mrr_min')}, "
              f"nDCG >= {ws.kb.gates.get('ndcg_at_k_min')}; fidelidade >= {ws.kb.gates.get('faithfulness_min')} nas respostas, com citacao."]
     pending = [name for name, value in (spec.get("required_user_decisions") or {}).items() if value in (None, "")]

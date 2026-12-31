@@ -74,12 +74,41 @@ arquiteturas e aplica conforme a necessidade medida:
 | Self-RAG | respostas geradas sem fidelidade medida ou abaixo de 0,90 | `architecture.self_check` (so ficam frases com suporte nos trechos) |
 | GraphRAG | perguntas de relacao entre entidades | `knowledge_graph_policy.json` e `QueryRouter` |
 | Agentic RAG | mais de 20% das perguntas precisam de varias fontes | `architecture.agentic` (subperguntas fundidas por RRF; agentes usam `hybrid_retrieve` pelo gateway MCP) |
-| Multimodal | imagem, audio ou PDF escaneado | adiado (decisao do usuario) |
+| Multimodal | imagem, audio ou PDF escaneado em `knowledge/` | `architecture.multimodal` (secao abaixo) |
 
 `evaluate` mede com a arquitetura ligada no `rag_spec.json`, registra os passos
 aplicados e recomenda o proximo degrau; a pessoa confirma no chat antes de ligar.
 O analisador grava em `rag_architecture` do ADR os candidatos vistos no briefing.
 Os limiares sao proposta do Synapse confirmada pelo usuario (os livros nao trazem numeros).
+
+## Imagem, PDF escaneado e audio (`synapse_rag.py media`)
+
+Modulo `scripts/synapse_lib/knowledge_base/media.py`, politica
+`rag_policy.json#multimodal`, bibliotecas em `requirements-multimodal.txt`. Tudo vira
+texto neste computador e segue o fluxo normal (mascara, permissoes, perguntas,
+aprovacao, fidelidade). A citacao traz a pagina ou o minuto.
+
+| Conteudo | Leitura | Checagem para entrar no indice |
+|---|---|---|
+| Imagem e PDF escaneado | `rapidocr` (PDF a 200 dpi por `pypdfium2`) | confianca >= 0,97, tinta nao lida <= 5% e os mesmos numeros em uma segunda leitura ampliada |
+| Audio | `faster-whisper` `small` (`media --download-audio-model`, revisao e hash fixos) | confianca >= 0,70 e chance de ruido <= 0,60 |
+| Word `.docx` | biblioteca padrao, sem precisar ligar nada | - |
+
+O que nao passa vai para `rag/media_review.json` e fica fora do indice. A pessoa
+compara com o original, corrige em `corrected_text`, preenche `decision`
+(`accept` ou `reject`) e `reviewed_by`, e roda `index`. Se o arquivo mudar, a
+revisao antiga deixa de valer. O `evaluate` exige pergunta de referencia sobre
+esses arquivos, com o mesmo recall minimo.
+
+Calibracao (2026-12-31, 144 paginas geradas, em portugues): so a confianca >= 0,80
+aceitava 52 paginas ruins; as tres checagens juntas aceitaram 57 paginas, 1 com
+digito errado. Sao arquivos sinteticos: confira de novo com documentos do cliente,
+e valores criticos sempre no original. Limites: 200 paginas, 2 horas de audio.
+
+`media --describe` descreve imagem sem texto (grafico, foto) com o Claude. A imagem
+sai do computador SEM mascara; sem `--approver` mostra so a lista e o custo maximo.
+A descricao tambem espera revisao. Fora do escopo: video, busca por semelhanca
+visual e identificacao de quem fala.
 
 ## Agentes (`python scripts/synapse_agents.py`)
 

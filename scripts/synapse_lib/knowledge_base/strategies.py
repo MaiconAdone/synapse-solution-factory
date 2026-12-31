@@ -2,9 +2,9 @@
 
 The catalog and the triggers live in config/rag_policy.json#architectures. Hybrid
 retrieval is always the base; reranking, corrective retry, HyDE, the self-check
-of answers (Self-RAG) and agentic retrieval are switched on in rag/rag_spec.json
+of answers (Self-RAG), agentic retrieval and multimodal reading (media.py) are switched on in rag/rag_spec.json
 when the evaluation recommends them and the person confirms. GraphRAG is routed
-by knowledge_strategy.QueryRouter; multimodal is deferred.
+by knowledge_strategy.QueryRouter.
 """
 
 from __future__ import annotations
@@ -19,6 +19,12 @@ from scripts.synapse_lib.rag_retrieval import RetrievalResult, RetrievedChunk, r
 from scripts.synapse_lib.vector_store import tokenize
 
 Transport = Callable[[str, dict[str, Any], dict[str, str]], dict[str, Any]]
+
+
+def passage_label(metadata: dict[str, Any]) -> str:
+    """How a passage is cited: the file, plus the page or the time when there is one."""
+    source, locator = str(metadata.get("source_id")), metadata.get("locator")
+    return f"{source}, {locator}" if locator else source
 
 
 def content_tokens(text: str, stopwords: set[str]) -> set[str]:
@@ -220,7 +226,7 @@ def knowledge_tool_handlers(retrieve: Callable[[str, set[str] | None], Retrieval
     def hybrid_retrieve(args: dict[str, Any], simulate: bool) -> dict[str, Any]:
         result = retrieve(str(args["query"]), set(args.get("principals") or []) or None)
         return {"index_version": result.index_version, "low_confidence": result.low_confidence,
-                "hits": [{"source": c.metadata.get("source_id"), "text": c.text[:800]} for c in result.chunks]}
+                "hits": [{"source": c.metadata.get("source_id"), "where": passage_label(c.metadata), "text": c.text[:800]} for c in result.chunks]}
 
     return {"hybrid_retrieve": hybrid_retrieve}
 
@@ -253,7 +259,7 @@ def recommend(policy: dict[str, Any], metrics: dict[str, Any], gates: dict[str, 
         add("self_rag", "respostas geradas sem fidelidade medida ou abaixo do gate")
     if signals.get("relationship_signals"):
         add("graph_rag", "perguntas de relacao entre entidades (knowledge_graph_policy.json)")
-    if signals.get("non_text_files"):
-        out.append({"architecture": "multimodal", "label": arch["multimodal"]["label"], "reason": f"{signals['non_text_files']} arquivo(s) de imagem/audio ou PDF sem texto",
-                    "enable": "adiado: decisao do usuario (OCR, visao e transcricao exigem bibliotecas e provedor)"})
+    if signals.get("non_text_files") and not settings.get("multimodal"):
+        out.append({"architecture": "multimodal", "label": arch["multimodal"]["label"], "reason": f"{signals['non_text_files']} arquivo(s) de imagem/audio ou PDF escaneado",
+                    "enable": arch["multimodal"]["enable"]})
     return out

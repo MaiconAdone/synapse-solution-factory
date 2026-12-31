@@ -108,10 +108,10 @@ def test_inventory_skips_secrets_and_deferred_formats(tmp_path):
     work = knowledge_project(tmp_path)
     (work / "knowledge" / "geral" / ".env").write_text("TOKEN=x", encoding="utf-8")
     (work / "knowledge" / "geral" / "credentials.json").write_text("{}", encoding="utf-8")
-    (work / "knowledge" / "geral" / "manual.docx").write_bytes(b"PK")
+    (work / "knowledge" / "geral" / "manual.doc").write_bytes(b"x")
     (work / "knowledge" / "geral" / "foto.png").write_bytes(b"x")
     skipped = {Path(s["path"]).name: s["reason"] for s in KnowledgeBase(work).inventory()["skipped"]}
-    assert "credentials.json" in skipped and "Word" in skipped["manual.docx"] and "not supported" in skipped["foto.png"]
+    assert "credentials.json" in skipped and "Word" in skipped["manual.doc"] and "multimodal" in skipped["foto.png"]
     assert ".env" not in {Path(d["path"]).name for d in KnowledgeBase(work).inventory()["documents"]}
 
 

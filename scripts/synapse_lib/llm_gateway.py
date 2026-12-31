@@ -6,7 +6,8 @@ rules of config/cost_optimization_policy.json and config/model_providers.json:
 1. route: task type -> tier (model_routing) -> request profile (token budget)
    -> model of the selected provider (model_tiers, env override
    ``<PROVIDER>_MODEL_<TIER>``);
-2. input guard: secrets always blocked, personal data blocked for external providers;
+2. input guard: secrets always blocked, personal data blocked for external providers,
+   images to external providers only with a named approver (they cannot be masked);
 3. prompt layout for prompt caching: stable context first as a system block with
    ``cache_control``, dynamic context and the user message after the breakpoint;
    the stable context hash is traced so silent cache invalidation is visible;
@@ -55,6 +56,8 @@ class LlmRequest:
     max_output_tokens: int | None = None
     sources: list[str] = field(default_factory=list)
     output_schema: dict[str, Any] | None = None
+    images: list[dict[str, Any]] = field(default_factory=list)  # {media_type, data (base64), tokens}
+    images_approved_by: str = ""  # an image cannot be masked: external providers only with a named approver
 
 
 @dataclass
@@ -133,6 +136,9 @@ def build_prompt(request: LlmRequest, dynamic: list[str]) -> dict[str, Any]:
         system.append({"type": "text", "text": request.stable_context, "cache_control": {"type": "ephemeral"}})
     context = "\n\n".join(f"<context>\n{chunk}\n</context>" for chunk in dynamic)
     content = f"{context}\n\n{request.user_message}" if context else request.user_message
+    if request.images:
+        blocks: list[dict[str, Any]] = [{"type": "image", "source": {"type": "base64", "media_type": i["media_type"], "data": i["data"]}} for i in request.images]
+        return {"system": system, "messages": [{"role": "user", "content": [*blocks, {"type": "text", "text": content}]}]}
     return {"system": system, "messages": [{"role": "user", "content": content}]}
 
 
@@ -176,6 +182,9 @@ class LlmGateway:
         )
         if not screened.passed:
             return self._finish(record, "blocked_input", {"safety_result": screened.as_dict()})
+
+        if request.images and external and not request.images_approved_by.strip():
+            return self._finish(record, "blocked_input", {"safety_result": {"action": "block", "passed": False, "findings": ["image: cannot be masked, needs a named approver"]}})
 
         max_output = int(request.max_output_tokens or min(1024, route["token_budget"] // 2))
         dynamic = list(request.dynamic_context)
@@ -226,7 +235,7 @@ class LlmGateway:
         return target
 
     def _dynamic_tokens(self, request: LlmRequest, dynamic: list[str]) -> int:
-        return estimate_tokens(request.user_message) + sum(estimate_tokens(chunk) for chunk in dynamic)
+        return sum(int(i.get("tokens", 0)) for i in request.images) + estimate_tokens(request.user_message) + sum(estimate_tokens(chunk) for chunk in dynamic)
 
     def _cost(self, model: str, usage: dict[str, int]) -> float | None:
         price = self.settings.get("pricing_usd_per_million_tokens", {}).get(model)
