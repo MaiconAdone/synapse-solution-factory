@@ -42,7 +42,7 @@ def main() -> int:
         command.add_argument("--target")
         command.add_argument("--dataset", help="curated dataset (crew ml)")
         command.add_argument("--label", help="target column of the model (crew ml)")
-        command.add_argument("--task", help="crew ml without a target: clustering or anomaly")
+        command.add_argument("--task", help="crew ml without --label: clustering, anomaly, association or forecasting")
         if name == "run":
             command.add_argument("--dry-run", action="store_true", help="show what each specialist would run")
             command.add_argument("--no-llm", action="store_true", help="skip the optional LLM briefings")

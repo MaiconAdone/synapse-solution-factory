@@ -192,6 +192,11 @@ dias contam ate a ultima venda registrada, nao ate hoje. O total dos clientes ma
 cliente precisa bater com o DW. Sem cliente, data ou valor vendido no fato, o resumo nao e gerado e
 o motivo aparece no relatorio (`config/data_engineering_policy.json#customer_summary`).
 
+E grava `dw_<fato>_por_mes` (ou `_por_semana`, com menos de 24 meses completos): total vendido e
+pedidos por periodo, para prever vendas. So entram periodos completos; periodo sem venda e zero.
+Periodos abertos, vendas sem data e vendas com data depois da carga sao informados a parte, e tudo
+somado bate com o DW (`config/data_engineering_policy.json#period_summary`).
+
 ## 10. Os 12 portoes de validacao
 
 1. contrato de esquema (colunas e tipos esperados);

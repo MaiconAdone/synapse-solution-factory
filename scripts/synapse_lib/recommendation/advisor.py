@@ -25,6 +25,12 @@ def unsupervised_tasks(problem: str, policy: dict[str, Any]) -> list[str]:
     return [task for task, hints in policy.get("unsupervised_hints", {}).items() if any(hint in text for hint in hints)]
 
 
+def forecasting_wanted(problem: str, policy: dict[str, Any]) -> bool:
+    """The problem text asks for future sales or demand (policy forecast_hints)."""
+    text = normalize(problem)
+    return any(hint in text for hint in policy.get("forecast_hints", []))
+
+
 def _viability(signals: list[dict[str, Any]], policy: dict[str, Any], tasks: list[str] | None = None) -> dict[str, dict[str, Any]]:
     limits = policy["thresholds"]
     rows = max((s["rows"] for s in signals), default=0)

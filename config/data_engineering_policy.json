@@ -190,6 +190,12 @@
     "not_additive_words": ["unitario", "medio", "media", "preco", "price", "custo", "cost", "desconto", "discount", "frete", "imposto", "margem", "taxa", "percentual"],
     "order_words": ["pedido", "nota", "nf", "cupom", "order", "invoice"]
   },
+  "period_summary": {
+    "rule": "serve also writes sales per month (per week while there are fewer than min_months whole months), for the forecast: only whole periods, zero when nothing was sold; open periods, sales without date and sales dated after the load are reported apart, and everything together matches the warehouse.",
+    "min_months": 24,
+    "edge_tolerance_days": {"month": 3, "week": 2},
+    "measure_words_from": "customer_summary"
+  },
   "morning_report": {"time": "09:00", "dir": "artifacts/data_engineering/morning", "task_prefix": "Synapse relatorio matinal"},
   "outputs": {
     "dir": "artifacts/data_engineering",

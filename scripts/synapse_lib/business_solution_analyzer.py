@@ -653,7 +653,7 @@ class BusinessSolutionAnalyzer:
         }
 
     def _ml_task(self, universe: str, text: str, data_driven: dict[str, Any]) -> dict[str, Any]:
-        """Supervised, clustering, anomaly or association: from the brief cues and, when present, the data profile.
+        """Supervised, clustering, anomaly, association or forecasting: from the brief cues and, when present, the data profile.
 
         The ML crew reads this to frame the problem without --label/--task; the user confirms in chat.
         """
@@ -663,13 +663,15 @@ class BusinessSolutionAnalyzer:
         ml_policy = self._load_optional_json("config/ml_policy.json")
         if not recommendation or not ml_policy or "unsupervised" not in ml_policy:
             return {"active": False, "reason": "config/ml_policy.json#unsupervised not found."}
-        from scripts.synapse_lib.recommendation.advisor import unsupervised_tasks  # noqa: PLC0415
+        from scripts.synapse_lib.recommendation.advisor import forecasting_wanted, unsupervised_tasks  # noqa: PLC0415
 
         tasks = unsupervised_tasks(text, recommendation)
         evidence = (data_driven.get("ladder") or [{}])
         ml_rung = next((rung for rung in evidence if rung.get("universe") == "ml"), {}).get("evidence", {})
         labels = [item.get("column") for item in ml_rung.get("label_candidates", []) if item.get("column")]
         supervised_cues = [w for w in recommendation["problem_hints"]["ml"] if w in text and not any(w in hints for hints in recommendation["unsupervised_hints"].values())]
+        if forecasting_wanted(text, recommendation) and "forecasting" in ml_policy:
+            tasks.append("forecasting")
         if tasks:
             task = tasks[0]
         elif supervised_cues or labels:
@@ -681,6 +683,7 @@ class BusinessSolutionAnalyzer:
             "supervised": "python scripts/synapse_ml.py init --dataset <curado> --label <coluna alvo>",
             "clustering": "python scripts/synapse_ml.py init --dataset <curado> --task clustering",
             "anomaly": "python scripts/synapse_ml.py init --dataset <curado> --task anomaly [--label <incidentes>]",
+            "forecasting": "python scripts/synapse_ml.py init --dataset <vendas por periodo> --task forecasting",
             "association": "python scripts/synapse_ml.py init --dataset <curado> --task association [--transaction <coluna> --item <coluna>]",
         }
         decisions = ["confirm_ml_task", "confirm_curated_dataset"]
@@ -688,6 +691,8 @@ class BusinessSolutionAnalyzer:
             decisions.append("confirm_target_column")
         if task == "anomaly":
             decisions += ["confirm_contamination", "confirm_incident_column_if_any"]
+        if task == "forecasting":
+            decisions += ["confirm_forecast_horizon", "confirm_acceptable_error"]
         if task == "clustering":
             decisions.append("name_segments_after_train")
         if task == "association":
@@ -700,7 +705,7 @@ class BusinessSolutionAnalyzer:
             "label_candidates_from_data": labels[:5],
             "init_command": commands.get(task, commands["supervised"] + "  |  " + commands["clustering"]),
             "gates": f"config/ml_policy.json#unsupervised.{task}.gates" if task in unsupervised["tasks"] else "config/ml_policy.json#gates",
-            "export_to_analytics": task in unsupervised["tasks"] and self._has(universe, "analytics"),
+            "export_to_analytics": (task in unsupervised["tasks"] or task == "forecasting") and self._has(universe, "analytics"),
             "deferred": unsupervised.get("deferred", {}),
             "pending_user_decisions": decisions,
             "rule": "The ML crew frames the problem with this task when no --label/--task is given; the user confirms the task, the dataset and (supervised) the target in chat.",

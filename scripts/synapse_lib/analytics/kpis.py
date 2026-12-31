@@ -132,6 +132,8 @@ def compute_series(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str
     column = table.column(chart["y"]["column"]) if agg != "count" else None
     groups: dict[str, list[Any]] = {}
     for row in table.rows:
+        if chart.get("forecast") and column and row[column] is None:
+            continue  # the periods ahead have a forecast, not a zero
         if all(_matches(row, flt, table.numeric) for flt in chart.get("filters", [])):
             raw = row[x]
             key = "" if raw is None else str(int(raw) if isinstance(raw, float) and raw.is_integer() else raw)
@@ -149,6 +151,15 @@ def compute_series(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str
     if chart.get("last_n"):
         series = series[-int(chart["last_n"]):]
     return series[: int(chart["top_n"])] if chart.get("top_n") else series
+
+
+def compute_forecast(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str, float, float, float]]:
+    """(period, forecast, low, high) of the periods ahead; [] when the chart has no forecast."""
+    names = chart.get("forecast")
+    if not names:
+        return []
+    x, value, low, high = (table.column(c) for c in (chart["x"], names["value"], names["low"], names["high"]))
+    return sorted((str(r[x]), float(r[value]), float(r[low]), float(r[high])) for r in table.rows if r[value] is not None)
 
 
 def is_fresh(manifest: dict[str, Any], max_days: int, now: datetime | None = None) -> bool:

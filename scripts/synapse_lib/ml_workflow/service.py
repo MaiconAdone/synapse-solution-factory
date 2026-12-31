@@ -21,6 +21,7 @@ from typing import Any
 from scripts.synapse_lib.data_layers.store import DatasetStore
 from scripts.synapse_lib.ml_workflow.association_project import AssociationMixin
 from scripts.synapse_lib.column_names import code_columns, is_sensitive
+from scripts.synapse_lib.ml_workflow.forecasting_project import ForecastMixin, frequency_of, parse_period
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError
 from scripts.synapse_lib.ml_workflow.unsupervised_project import OWNER_KEYS, UnsupervisedMixin
 from scripts.synapse_lib.model_service import ModelService, ModelServiceError
@@ -60,7 +61,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-class MlProject(UnsupervisedMixin, AssociationMixin):
+class MlProject(UnsupervisedMixin, AssociationMixin, ForecastMixin):
     """ML workflow inside one project folder, with that folder's own policies."""
 
     def __init__(self, root: Path) -> None:
@@ -128,6 +129,8 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
              transaction: str = "", item: str = "") -> dict[str, Any]:
         if self.spec_path.exists() and not force:
             raise MlError(f"{self.policy['project_files']['spec']} already exists (use --force to redo the draft)")
+        if task and self.is_forecast_task(task):
+            return self.init_forecast(dataset, label)
         if task and task != "supervised" and self.unsupervised_task(task) == "association":
             if label:
                 raise MlError("association has no target: use --transaction and --item instead of --label")
@@ -135,7 +138,7 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
         if task and task != "supervised":
             return self.init_unsupervised(dataset, self.unsupervised_task(task), label or None, contamination)
         if not label:
-            raise MlError("init needs --label (supervised) or --task clustering|anomaly|association (no target)")
+            raise MlError("init needs --label (supervised) or --task clustering|anomaly|association (no target) or --task forecasting")
         data = self.policy["data"]
         header, rows, manifest = self.store.read(data["layer"], dataset)
         if label not in header:
@@ -169,6 +172,9 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
         segment = next((c for c in header if c not in excluded and c not in flags and not numeric(c) and 2 <= distinct(c) <= data["segment_max_levels"]), None)
         if not features and time_column and problem == "regression":
             problem = "forecasting"
+            starts = sorted(d for d in map(parse_period, columns[time_column]) if d)
+            if frequency_of(starts):  # one row per month or week: tested on several moments of the past
+                return self.init_forecast(dataset, label, time_column)
         if not features and problem != "forecasting":
             raise MlError(f"no numeric feature columns in {dataset} besides ids, time, sensitive columns and the target")
         spec = {
@@ -302,6 +308,8 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
         spec = self.spec()
         if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
             return self.train_association(spec) if spec["problem_type"] == "association" else self.train_unsupervised(spec)
+        if spec.get("frequency"):
+            return self.train_forecast(spec)
         problem, metric, target = spec["problem_type"], spec["primary_metric"], spec["target"]
         records, dropped, version = self._records(spec)
         reasons: list[str] = []
@@ -457,6 +465,8 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
         ]
         lines += [f"| {c['algorithm']} | " + " | ".join(str(c["metrics"].get(k, "-")) for k in chosen["metrics"]) + " |"
                   for c in evaluation["candidates"] if "metrics" in c]
+        if spec.get("frequency"):
+            lines += self.card_forecast_lines(spec, evaluation)
         lines += ["", f"Ganho do escolhido sobre o baseline em {evaluation['primary_metric']}: {chosen['gain_over_baseline']:.1%}.", "",
                   "## QA de ML", ""]
         lines += [f"- {name}: {value}" for name, value in qa["checks"].items()]
@@ -482,6 +492,9 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
                 value = assigned.get(str(record["_row"]))
                 record[output] = f"s{value}" if output == "segment" and value is not None else value
             columns = [*spec["features"], output]
+        elif spec.get("frequency"):
+            y, _, _, version = self.series_of(spec)
+            train, columns = [{spec["target"]: float(v)} for v in y], [spec["target"]]
         else:
             records, _, version = self._records(spec)
             train, _ = self._split(records, spec)

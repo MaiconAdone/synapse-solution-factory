@@ -241,8 +241,10 @@ class UnsupervisedMixin:
     def export(self) -> dict[str, Any]:
         """Write the approved segments, anomaly scores or association rules as a new curated dataset, with lineage."""
         spec, evaluation, approval = self._approved()  # type: ignore[attr-defined]
+        if spec.get("frequency"):
+            return self._with_analytics(self.export_forecast(spec, evaluation, approval), [])  # type: ignore[attr-defined]
         if spec["problem_type"] not in self.policy["unsupervised"]["tasks"]:
-            raise UnsupervisedError("export is for models without a target (clustering, anomaly, association)")
+            raise UnsupervisedError("export is for forecasts and models without a target (clustering, anomaly, association)")
         if spec["problem_type"] == "association":
             return self._with_analytics(self.export_association(), [])  # type: ignore[attr-defined]
         candidate = self._read(self.candidate_path) or {}  # type: ignore[attr-defined]

@@ -11,7 +11,7 @@ and the period is always reported - never a silent cut.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,7 @@ from scripts.synapse_lib.data_engineering.customer_summary import FEATURES, summ
 from scripts.synapse_lib.data_engineering.design import model_hash
 from scripts.synapse_lib.data_engineering.gold import dimensions, fact_dimensions
 from scripts.synapse_lib.data_engineering.incremental import is_incremental
+from scripts.synapse_lib.data_engineering.period_summary import summarize_periods
 from scripts.synapse_lib.data_engineering.service import latest_validation
 from scripts.synapse_lib.data_layers.store import DatasetStore
 
@@ -123,6 +124,19 @@ def _write_customers(store: DatasetStore, dataset: str, summary: dict[str, Any],
     return {"dataset": name, "version": done["version"], "columns": summary["columns"], **info}
 
 
+def _write_periods(store: DatasetStore, dataset: str, summary: dict[str, Any], source: dict[str, Any]) -> dict[str, Any]:
+    if "skipped" in summary:
+        return summary
+    info = summary["info"]
+    name = f"{dataset[:52]}_{'por_mes' if info['frequency'] == 'month' else 'por_semana'}"
+    source = {**source, "period": {"since": info["first"], "until": info["last"], "complete": True}, "dimension_columns": [],
+              "series": {"time_column": "periodo", "target": "total_vendido", "frequency": info["frequency"]}}
+    raw = store.write_rows("raw", name, summary["columns"], summary["rows"], source=source)
+    done = store.write_rows("curated", name, summary["columns"], summary["rows"], source=source, parents=[{k: raw[k] for k in ("dataset", "layer", "version", "sha256")}],
+                            transformations=[{"step": "serve_periods", "reason": "one row per whole period, zero when nothing was sold; totals compared with the warehouse"}])
+    return {"dataset": name, "version": done["version"], **info}
+
+
 def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any, dataset: str | None = None) -> dict[str, Any]:
     """Write the curated dataset of a confirmed model whose last run passed the gates; raises when the totals do not match."""
     star = model.get("star")
@@ -149,6 +163,7 @@ def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any
     if wrong:
         raise ValueError("dataset not released, it does not match the warehouse: " + "; ".join(wrong))
     customers = summarize(target, model, policy["customer_summary"], int(store.policy["extraction"]["max_rows"]))
+    periods = summarize_periods(target, model, policy, date.fromisoformat(str(validation["validated_at"])[:10]))
     period = {"since": _date(since) if since else None, "rows_in_warehouse": total, "rows_served": len(rows), "complete": since is None}
     source = {"source_id": model["target"], "engine": target.dialect.name, "data_model": model["project"], "model_hash": model_hash(model),
               "env": target.env, "table": target.q("gold", fact["name"]).replace('"', ""), "truncated": False, "masked_columns": [], "period": period,
@@ -157,7 +172,8 @@ def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any
     done = store.write_rows("curated", dataset, columns, rows, source=source, parents=[{k: raw[k] for k in ("dataset", "layer", "version", "sha256")}],
                             transformations=[{"step": "serve_gold", "reason": "cleaned in silver and approved by the 12 gates; no statistical treatment, so the KPIs match the warehouse"}])
     receipt = {"project": model["project"], "env": target.env, "run_id": validation["run_id"], "dataset": dataset, "version": done["version"], "columns": columns,
-               "totals": dict(zip(["rows", *fact["measures"]], found)), "matches_warehouse": True, "period": period, "customers": _write_customers(store, dataset, customers, source), "at": datetime.now(timezone.utc).isoformat()}
+               "totals": dict(zip(["rows", *fact["measures"]], found)), "matches_warehouse": True, "period": period, "customers": _write_customers(store, dataset, customers, source),
+               "periods": _write_periods(store, dataset, periods, source), "at": datetime.now(timezone.utc).isoformat()}
     path = receipt_path(root, policy, model["project"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(receipt, indent=2, ensure_ascii=False), encoding="utf-8")

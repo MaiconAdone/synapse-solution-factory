@@ -186,6 +186,9 @@ def propose(root: Path, policy: dict[str, Any]) -> dict[str, Any]:
     for name, manifest in curated_manifests(root).items():
         if any(str(t.get("step", "")).startswith("ml_") for t in manifest.get("transformations", [])):
             continue  # segments, anomalies and rules have their own drafts (ml_segments.py)
+        if any(t.get("step") == "serve_periods" for t in manifest.get("transformations", [])):
+            skipped[name] = "vendas por periodo para a previsao; os totais ja estao no dataset de vendas"
+            continue
         if any(t.get("step") == "serve_customers" for t in manifest.get("transformations", [])):
             skipped[name] = "resumo por cliente para segmentacao; os totais ja estao no dataset de vendas"
             continue

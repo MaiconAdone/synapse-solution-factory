@@ -13,7 +13,7 @@ from typing import Any
 from scripts.synapse_lib.analytics.dashboard import render_dashboard
 from scripts.synapse_lib.analytics.design import lint_chart
 from scripts.synapse_lib.analytics.drafts import data_problems
-from scripts.synapse_lib.analytics.kpis import AnalyticsError, CuratedTable, compute_kpi, compute_series, is_fresh, load_policy
+from scripts.synapse_lib.analytics.kpis import AnalyticsError, CuratedTable, compute_forecast, compute_kpi, compute_series, is_fresh, load_policy
 from scripts.synapse_lib.analytics.powerbi import export_kit
 from scripts.synapse_lib.data_layers.store import DatasetStore
 
@@ -71,7 +71,7 @@ class AnalyticsProject:
             table = self.table(chart["dataset"])
             series = compute_series(table, chart)
             issues += lint_chart(chart, len(series), self.policy)
-            charts.append({"spec": chart, "series": series, "dataset": table.dataset, "version": table.manifest["version"]})
+            charts.append({"spec": chart, "series": series, "forecast": compute_forecast(table, chart), "dataset": table.dataset, "version": table.manifest["version"]})
         fresh = {name: is_fresh(table.manifest, int(self.policy["freshness_max_days"])) for name, table in self._tables.items()}
         return {
             "kpis": [shown[k] for k in self.dashboard_doc.get("kpis", [])] or kpis,

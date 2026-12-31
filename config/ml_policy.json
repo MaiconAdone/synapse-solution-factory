@@ -91,6 +91,23 @@
     },
     "exports": {"clustering": "<dataset>_segments", "anomaly": "<dataset>_anomalies", "association": "<dataset>_rules (one row per approved rule)", "rule": "after the approval, export writes a curated dataset with the original columns plus the segment or the anomaly score, with lineage to the source version, for KPIs per segment"}
   },
+  "forecasting": {
+    "decided_with_user": "2026-12-31: monthly, or weekly under 24 months of history; 3 months or 12 weeks ahead; company total first, per product or store later. No book in the registry covers forecasting: own decision.",
+    "task_aliases": {"forecasting": "forecasting", "forecast": "forecasting", "previsao": "forecasting"},
+    "frequencies": {
+      "month": {"season_length": 12, "horizon": 3, "min_train": 12, "max_folds": 6},
+      "week": {"season_length": 52, "horizon": 12, "min_train": 26, "max_folds": 4}
+    },
+    "min_folds": 2,
+    "candidates": ["moving_average", "exponential_smoothing", "calendar_regression"],
+    "baselines": ["last_value", "seasonal_naive"],
+    "baseline_rule": "the reference is the better of repeating the last value and repeating the same period of the previous year",
+    "test": "rolling origin: at each moment of the past the methods see only what was known then",
+    "interval": 0.8,
+    "qa": {"min_share_of_moments_better": 0.5, "max_bias": 0.1, "min_interval_coverage": 0.6},
+    "export": "<dataset>_forecast: history, forecast and range, for the dashboard",
+    "refresh": "each closed period: synapse_de.py serve, then train; the new forecast needs the owner's approval again"
+  },
   "monitoring": {
     "drift_command": "python scripts/synapse_ci.py drift --reference artifacts/ml/reference.jsonl --current <novo lote .jsonl ou .csv>",
     "rule": "drift opens a retraining request pending approval; the model is never retrained by itself"

@@ -45,21 +45,51 @@ def _bar_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str]
     return f"<svg viewBox='0 0 {width} {height}' width='100%'>{''.join(parts)}</svg>"
 
 
-def _line_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str]) -> str:
+def _period_labels(xs: list[float], names: list[str], y: float) -> str:
+    """Period names without overlap: the last one always, the others as they fit."""
+    kept, limit = [], float("inf")
+    for x, name in zip(reversed(xs), reversed(names)):
+        if x + 5 * len(name) <= limit:
+            kept.append(f"<text x='{x:.1f}' y='{y}' text-anchor='middle' class='axis'>{escape(name)}</text>")
+            limit = x - 5 * len(name) - 6
+    return "".join(reversed(kept))
+
+
+def _line_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str], forecast: list[tuple[str, float, float, float]] | None = None) -> str:
     if not series:
         return "<p class='empty'>Sem dados</p>"
+    ahead = forecast or []
     width, height, pad = 520, 260, 44
-    low, high = min(v for _, v in series), max(v for _, v in series)
+    low = min([v for _, v in series] + [f[2] for f in ahead])
+    high = max([v for _, v in series] + [f[3] for f in ahead])
     span = (high - low) or 1.0
-    step = (width - 2 * pad) / max(1, len(series) - 1)
-    points = [(pad + i * step, height - pad - (value - low) / span * (height - 2 * pad)) for i, (_, value) in enumerate(series)]
-    path = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
-    last_x, last_y = points[-1]
-    labels = "".join(f"<text x='{x:.1f}' y='{height - 12}' text-anchor='middle' class='axis'>{escape(label)}</text>" for (x, _), (label, _) in zip(points, series))
+    names = [name for name, _ in series] + [f[0] for f in ahead]
+    step = (width - 2 * pad) / max(1, len(names) - 1)
+    xs = [pad + i * step for i in range(len(names))]
+
+    def at(value: float) -> float:
+        return height - pad - (value - low) / span * (height - 2 * pad)
+
+    path = " ".join(f"{x:.1f},{at(v):.1f}" for x, (_, v) in zip(xs, series))
+    last_x, last_y = xs[len(series) - 1], at(series[-1][1])
+    ahead_svg = ""
+    if ahead:
+        future = xs[len(series):]
+        upper = [(last_x, last_y), *((x, at(f[3])) for x, f in zip(future, ahead))]
+        lower = [(x, at(f[2])) for x, f in zip(future, ahead)]
+        band = " ".join(f"{x:.1f},{y:.1f}" for x, y in [*upper, *reversed(lower)])
+        dashed = " ".join(f"{x:.1f},{y:.1f}" for x, y in [(last_x, last_y), *((x, at(f[1])) for x, f in zip(future, ahead))])
+        ahead_svg = (f"<polygon points='{band}' fill='{style['accent']}' fill-opacity='0.18'/>"
+                     f"<polyline points='{dashed}' fill='none' stroke='{style['accent']}' stroke-width='3' stroke-dasharray='6 5'/>")
+        last_x, last_y, shown = future[-1], at(ahead[-1][1]), ahead[-1][1]
+        value_y = at(max(f[3] for f in ahead)) - 8
+    else:
+        shown, value_y = series[-1][1], min(at(v) for _, v in series[-3:]) - 10  # above the end of the line, never across it
     return (
-        f"<svg viewBox='0 0 {width} {height}' width='100%'><polyline points='{path}' fill='none' stroke='{style['accent']}' stroke-width='3'/>"
+        f"<svg viewBox='0 0 {width} {height}' width='100%'>{ahead_svg}<polyline points='{path}' fill='none' stroke='{style['accent']}' stroke-width='3'/>"
         f"<circle cx='{last_x:.1f}' cy='{last_y:.1f}' r='4' fill='{style['accent']}'/>"
-        f"<text x='{last_x - 6:.1f}' y='{last_y - 10:.1f}' text-anchor='end' class='value'>{escape(format_value(series[-1][1], unit))}</text>{labels}</svg>"
+        f"<text x='{min(last_x + 30, width - 4):.1f}' y='{max(value_y, 16):.1f}' text-anchor='end' class='value'>{escape(format_value(shown, unit))}</text>"
+        f"{_period_labels(xs, names, height - 12)}</svg>"
     )
 
 
@@ -73,11 +103,16 @@ def render_dashboard(spec: dict[str, Any], kpis: list[dict[str, Any]], charts: l
     for chart in charts:
         unit = chart["spec"].get("unit", "number")
         kind = chart["spec"]["type"]
-        svg = _line_chart(chart["series"], unit, style) if kind == "line" else _bar_chart(chart["series"], unit, style, horizontal=kind == "bar")
-        summary = "; ".join(f"{label}: {format_value(value, unit)}" for label, value in chart["series"][:12])
+        ahead = chart.get("forecast") or []
+        svg = _line_chart(chart["series"], unit, style, ahead) if kind == "line" else _bar_chart(chart["series"], unit, style, horizontal=kind == "bar")
+        summary = "; ".join(f"{label}: {format_value(value, unit)}" for label, value in chart["series"][-12:])
+        legend = ""
+        if ahead:
+            summary += "; previsto: " + "; ".join(f"{p}: {format_value(v, unit)} (de {format_value(lo, unit)} a {format_value(hi, unit)})" for p, v, lo, hi in ahead)
+            legend = "<p class='meta'>Linha cheia: realizado. Tracejada: previsto. Area clara: faixa provavel, cerca de 8 em cada 10 casos.</p>"
         blocks.append(
             f"<section class='chart'><h2>{escape(chart['spec']['title'])}</h2>"
-            f"<div role='img' aria-label='{escape(summary, quote=True)}'>{svg}</div>"
+            f"<div role='img' aria-label='{escape(summary, quote=True)}'>{svg}</div>{legend}"
             f"<p class='meta'>Fonte: {escape(chart['dataset'])}@{escape(chart['version'])}</p></section>"
         )
     warnings = "".join(f"<li>{escape(item['chart'])}: {escape(item['code'])} - {escape(item['detail'])}</li>" for item in issues)
@@ -95,7 +130,7 @@ h1 {{ font-size: 1.6rem; margin: 0 0 4px; }} h2 {{ font-size: 1.05rem; margin: 0
 .value {{ fill: var(--text); font-size: 0.8rem; font-weight: 600; }}
 svg .axis, svg .value {{ font-size: 16px; }}
 .tiles {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 20px 0; }}
-.tile, .chart {{ border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); border-radius: 8px; padding: 14px; }}
+.tile, .chart {{ min-width: 0; overflow-wrap: anywhere; border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); border-radius: 8px; padding: 14px; }}
 .kpi {{ font-size: 1.7rem; font-weight: 700; margin: 4px 0; }} .label {{ color: var(--muted); font-size: 0.85rem; }}
 .charts {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }}
 .warnings {{ color: #b45309; font-size: 0.85rem; }}

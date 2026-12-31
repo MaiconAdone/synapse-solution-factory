@@ -94,7 +94,8 @@
   confirme definicao e meta dos KPIs no chat.
 - ML (`config/ml_policy.json`, `python scripts/synapse_ml.py`): supervisionado com
   baseline no holdout, ou sem alvo (`init --task clustering|anomaly|association`) com silhueta,
-  estabilidade e revisao do dono; `confirm --approver` e do dono do modelo.
+  estabilidade e revisao do dono, ou previsao de vendas (`--task forecasting`) testada em varios
+  momentos do passado; `confirm --approver` e do dono do modelo.
 - QA segue `config/qa_policy.json` (`python scripts/synapse_qa.py`): plano e
   criterios confirmados no chat, defeitos, UAT antes de prod, lint/tipos/cobertura.
 - CI/CD local sem nuvem/Docker segue `config/cicd_policy.json`

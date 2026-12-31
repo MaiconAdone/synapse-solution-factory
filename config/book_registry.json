@@ -1240,6 +1240,18 @@
         "config/data_engineering_policy.json",
         "config/ml_policy.json"
       ]
+    },
+    {
+      "id": "sales-forecast",
+      "decision": "Sales forecast on whole months (whole weeks under 24 months of history) reconciled with the warehouse, 3 months or 12 weeks ahead, company total. Exponential smoothing and calendar regression on numpy are tested at several moments of the past and must beat, by 5% of the mean absolute error, the better of repeating the last value and the same period of the previous year. The range comes from those errors.",
+      "basis": "own decision confirmed by the user on 2026-12-31; no book in the registry covers forecasting",
+      "applied_in": [
+        "scripts/synapse_lib/data_engineering/period_summary.py",
+        "scripts/synapse_lib/ml_workflow/forecasting.py",
+        "scripts/synapse_lib/ml_workflow/forecasting_project.py",
+        "config/ml_policy.json",
+        "config/data_engineering_policy.json"
+      ]
     }
   ]
 }

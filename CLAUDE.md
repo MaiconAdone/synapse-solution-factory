@@ -418,7 +418,8 @@ Antes de chamar LLM:
   `datasets/curated/dw_<fato>`, so se linhas e totais baterem com o DW; depois,
   `synapse_analytics.py init` rascunha os KPIs. A tripulacao faz isso sozinha apos o build.
   O `serve` grava tambem `dw_<fato>_por_cliente` (total comprado, pedidos, valor medio, dias desde
-  a ultima compra); a segmentacao de clientes usa esse dataset. Confirme no chat.
+  a ultima compra); a segmentacao de clientes usa esse dataset. Confirme no chat. E grava
+  `dw_<fato>_por_mes` (ou `_por_semana`) para a previsao de vendas.
 - Fase 8b: destinos PostgreSQL, SQL Server e MySQL (Oracle nao sera destino; segue como fonte somente leitura). Depois do primeiro build em
   dev, `suggest` detecta hierarquias (Snowflake) na Silver; `refine` aplica o que o usuario
   confirmou no chat (`--snowflake`, `--attribute`, `--scd2`, `--mart`, `--vault on|off`) e volta o
@@ -473,6 +474,11 @@ Antes de chamar LLM:
   Automatico: o analisador grava `ml_task` no ADR, a tripulacao de ML usa essa
   tarefa (e o unico dataset curado) sem `--label/--task`, e o `export` rascunha
   os KPIs por segmento quando ha Analise; confirme a tarefa no chat.
+- Previsao de vendas (`config/ml_policy.json#forecasting`): `init --dataset dw_<fato>_por_mes
+  --task forecasting`; mensal (3 meses a frente) ou semanal (12 semanas) com menos de 24 meses de
+  historico. O modelo e testado em varios momentos do passado e precisa errar 5% menos que repetir o
+  ultimo valor ou o mesmo periodo do ano anterior. `export` leva previsao e faixa ao painel. A cada
+  periodo fechado: `serve`, `train` e nova aprovacao. Confirme no chat horizonte e erro aceitavel.
 - Itens que aparecem juntos: `init --task association` (Apriori proprio; suporte
   >= 1%, confianca >= 0,5, lift >= 1,2, ate 4 itens) detecta as colunas de
   transacao e de item e tira itens sensiveis. A regra so fica se tambem vale nas

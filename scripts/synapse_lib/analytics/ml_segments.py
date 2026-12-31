@@ -14,7 +14,7 @@ from typing import Any
 
 from scripts.synapse_lib.data_layers.store import DatasetStore
 
-STEPS = {"ml_clustering": "segments", "ml_anomaly": "anomalies", "ml_association": "rules"}
+STEPS = {"ml_clustering": "segments", "ml_anomaly": "anomalies", "ml_association": "rules", "ml_forecasting": "forecast"}
 
 
 def ml_datasets(root: Path, layer: str = "curated") -> list[dict[str, Any]]:
@@ -55,6 +55,12 @@ def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple
                 charts.append({"id": f"{name}_{column}_por_segmento", "type": "bar", "title": f"Media de {column} por segmento (revise a mensagem)",
                                "dataset": name, "x": "segment_name", "y": {"agg": "avg", "column": column}, "sort": "desc", "unit": "number",
                                "source": "ml_segments"})
+        elif item["kind"] == "forecast":
+            kpis.append({"id": f"{name}_previsto", "title": "Vendas previstas para os proximos periodos", "dataset": name,
+                         "measure": {"agg": "sum", "column": "previsto"}, "format": "currency_brl", "source": "ml_forecast", "target": None})
+            charts.append({"id": f"{name}_por_periodo", "type": "line", "title": "Vendas realizadas e previstas, com a faixa provavel (revise a mensagem com o dono)",
+                           "dataset": name, "x": "periodo", "y": {"agg": "sum", "column": "realizado"}, "sort": "natural", "last_n": 12, "unit": "currency_brl",
+                           "forecast": {"value": "previsto", "low": "minimo", "high": "maximo"}, "source": "ml_forecast"})
         elif item["kind"] == "rules":
             kpis.append({"id": f"{name}_regras", "title": "Regras de associacao aprovadas", "dataset": name,
                          "measure": {"agg": "count"}, "format": "integer", "source": "ml_rules", "target": None})

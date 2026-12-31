@@ -35,6 +35,7 @@
   },
   "label_name_hints": ["status", "resultado", "result", "target", "alvo", "classe", "class", "label", "churn", "cancel", "fraude", "fraud", "inadimpl", "default", "aprovad", "aprov", "recuperad", "convert", "evento", "situacao", "motivo", "finaliza"],
   "unsupervised_hints": {"clustering": ["segmentar", "segmentacao", "segmentos", "agrupar", "grupos de", "perfis de"], "anomaly": ["anomalia", "atipic", "outlier", "fraude", "desvio"], "association": ["cesta de compras", "comprados juntos", "comprado junto", "compram juntos", "compra conjunta", "venda cruzada", "vendas cruzadas", "cross-sell", "cross sell", "regras de associacao", "market basket"]},
+  "forecast_hints": ["prever venda", "prever as venda", "prever o faturamento", "prever faturamento", "prever receita", "prever a receita", "prever demanda", "prever a demanda", "previsao de venda", "previsao das venda", "previsao de faturamento", "previsao de receita", "previsao de demanda", "previsao da demanda", "projetar venda", "projetar as venda", "projecao de venda", "projecao de faturamento", "projecao de receita", "vendas futuras", "sales forecast", "demand forecast"],
   "basket_column_hints": {"transaction": ["pedido", "transacao", "cupom", "nota", "venda", "compra", "order", "basket", "ticket", "invoice", "atendimento"], "item": ["produto", "item", "sku", "servico", "product", "procedimento", "artigo"]},
   "id_name_hints": ["id", "codigo", "cod_", "cod-", "uuid", "chave", "key", "numero", "nr_", "pedido", "contrato"],
   "problem_hints": {

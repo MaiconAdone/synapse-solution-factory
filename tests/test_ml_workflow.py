@@ -7,6 +7,7 @@ import random
 import shutil
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -97,10 +98,17 @@ def test_regression_without_signal_does_not_beat_the_baseline(tmp_path):
     assert not record["passed"] and "over the baseline" in record["reasons"][0]
 
 
-def test_series_without_features_becomes_forecasting(tmp_path):
+def test_monthly_series_is_tested_on_several_moments(tmp_path):
     rows = [[f"{2020 + i // 12}-{(i % 12) + 1:02d}", 100 + i * 2 + (i % 4)] for i in range(72)]
     ml = MlProject(project(tmp_path, ["mes", "receita"], rows, dataset="receita_mensal"))
-    draft = ml.init("receita_mensal", "receita")
+    assert ml.init("receita_mensal", "receita")["frequency"] == "month"
+    assert ml.train()["split"]["method"] == "rolling_origin"
+
+
+def test_daily_series_without_features_becomes_forecasting(tmp_path):
+    rows = [[(date(2026, 1, 1) + timedelta(days=i)).isoformat(), 100 + i * 2 + (i % 4)] for i in range(72)]
+    ml = MlProject(project(tmp_path, ["dia", "receita"], rows, dataset="receita_diaria"))
+    draft = ml.init("receita_diaria", "receita")
     assert draft["problem_type"] == "forecasting"
     record = ml.train()
     assert record["split"]["method"] == "time" and record["primary_metric"] == "mae"

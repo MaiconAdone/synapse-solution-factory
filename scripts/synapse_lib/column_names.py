@@ -40,3 +40,8 @@ def code_columns(header: list[str], manifest: dict[str, Any], code_words: list[s
 def behavior(manifest: dict[str, Any]) -> dict[str, Any]:
     """{entity, id_column, features} when each row of the dataset summarizes one customer; {} otherwise."""
     return (manifest.get("source") or {}).get("behavior") or {}
+
+
+def series(manifest: dict[str, Any]) -> dict[str, Any]:
+    """{time_column, target, frequency} when each row of the dataset is one month or week; {} otherwise."""
+    return (manifest.get("source") or {}).get("series") or {}

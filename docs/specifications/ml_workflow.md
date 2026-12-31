@@ -104,6 +104,22 @@ biblioteca nova (`scripts/synapse_lib/ml_workflow/association.py`).
   o modulo de Analise.
 - Projeto gerado: o CLAUDE.md/AGENTS.md de projetos com ML aponta para `ml_task`.
 
+## Previsao de vendas
+
+Parametros em `config/ml_policy.json#forecasting`; codigo em `scripts/synapse_lib/ml_workflow/forecasting.py`
+(metodos) e `forecasting_project.py` (fluxo). Nenhum livro do registro trata de previsao: e decisao propria.
+
+- Dados: uma linha por mes ou semana, sem buracos. O DW grava essa serie no `serve`.
+- Metodos: media movel, suavizacao exponencial (tendencia amortecida, sazonalidade aditiva ou multiplicativa) e
+  regressao com calendario e periodos anteriores. So numpy; mesma serie, mesma previsao.
+- Teste: em ate 6 momentos do passado (4 no semanal), cada metodo preve com o que se sabia ali. A referencia e o melhor
+  entre repetir o ultimo valor e repetir o mesmo periodo do ano anterior; o ganho minimo e 5% no erro absoluto medio.
+- Faixa provavel: feita para conter cerca de 80% dos casos, pelos erros desses testes; a cobertura e medida deixando um momento de fora.
+- Avisos do QA: ganho em poucos momentos, previsao sempre acima ou abaixo, faixa estreita, menos de dois anos de historico.
+- `export` grava `<dataset>_forecast` e rascunha o KPI e o grafico (realizado, previsto e faixa).
+- Dado novo derruba a aprovacao: a cada periodo fechado, `serve`, `train` e nova aprovacao do dono.
+- Limites: total da empresa; promocoes, precos e entrada ou saida de clientes grandes nao entram.
+
 ## Integracao
 
 - Algoritmos do `ModelService` (`scripts/synapse_lib/model_service.py`): `fit`

@@ -18,29 +18,37 @@ from scripts.synapse_lib.column_names import words
 FEATURES = ["total_comprado", "pedidos", "valor_medio_por_pedido", "dias_desde_ultima_compra"]
 
 
-def _day(key: Any) -> date | None:
+def parse_day(key: Any) -> date | None:
     text = str(int(key)) if key is not None else ""
     return date(int(text[:4]), int(text[4:6]), int(text[6:])) if len(text) == 8 else None
+
+
+def _named(options: list[str], *names: str) -> bool:
+    return any(set(words(n)) & set(options) for n in names)
+
+
+def sales_measure(model: dict[str, Any], rules: dict[str, Any]) -> str | None:
+    return next((m for m in model["star"]["fact"]["measures"] if _named(rules["money_words"], m) and not _named(rules["not_additive_words"], m)), None)
+
+
+def order_dimension(model: dict[str, Any], rules: dict[str, Any], *skip: str) -> dict[str, Any] | None:
+    linked, dims = (model["star"]["fact"].get("header") or {}).get("column"), fact_dimensions(model["star"])
+    return next((d for d in dims if d["column"] == linked), None) or \
+        next((d for d in dims if d["name"] not in skip and _named(rules["order_words"], d["column"])), None)
 
 
 def choose(model: dict[str, Any], rules: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
     """({customer, measure, order}, "") or (None, why there is no summary)."""
     fact, dims = model["star"]["fact"], fact_dimensions(model["star"])
-
-    def named(options: list[str], *names: str) -> bool:
-        return any(set(words(n)) & set(options) for n in names)
-
-    customer = next((d for d in dims if named(rules["customer_words"], d["name"], d["column"])), None)
+    customer = next((d for d in dims if _named(rules["customer_words"], d["name"], d["column"])), None)
     if customer is None:
         return None, "o fato nao tem dimensao de cliente"
     if not fact.get("date"):
         return None, "o fato nao tem data para calcular a ultima compra"
-    measure = next((m for m in fact["measures"] if named(rules["money_words"], m) and not named(rules["not_additive_words"], m)), None)
+    measure = sales_measure(model, rules)
     if measure is None:
         return None, "o fato nao tem medida de valor vendido"
-    linked = (fact.get("header") or {}).get("column")
-    order = next((d for d in dims if d["column"] == linked), None) or next((d for d in dims if d is not customer and named(rules["order_words"], d["column"])), None)
-    return {"customer": customer, "measure": measure, "order": order}, ""
+    return {"customer": customer, "measure": measure, "order": order_dimension(model, rules, customer["name"])}, ""
 
 
 def summarize(target: Any, model: dict[str, Any], rules: dict[str, Any], limit: int) -> dict[str, Any]:
@@ -62,7 +70,7 @@ def summarize(target: Any, model: dict[str, Any], rules: dict[str, Any], limit: 
     unknown = [r for r in found if r[0] is None]
     if len(known) > limit:
         return {"skipped": f"{len(known)} clientes passam do limite de {limit} linhas da camada curada"}
-    last = max((d for d in (_day(r[4]) for r in known) if d), default=None)
+    last = max((d for d in (parse_day(r[4]) for r in known) if d), default=None)
     if last is None:
         return {"skipped": "nenhuma venda tem cliente e data"}
     # the highest key is the current version of a customer with history (SCD 2)
@@ -70,7 +78,7 @@ def summarize(target: Any, model: dict[str, Any], rules: dict[str, Any], limit: 
     details = {r[0]: list(r[1:]) for r in target.query(f'SELECT {picked} FROM {members} WHERE "{code}_key" <> -1 ORDER BY "{code}_key"')}
     rows, bought = [], 0.0
     for who_id, _, value, bought_orders, latest in known:
-        amount, day = round(float(value or 0), 6), _day(latest)
+        amount, day = round(float(value or 0), 6), parse_day(latest)
         bought += amount
         rows.append([who_id, *details[who_id], amount, int(bought_orders), round(amount / bought_orders, 6) if bought_orders else None, (last - day).days if day else None])
     without = {"rows": sum(int(r[1]) for r in unknown), "total": round(sum(float(r[2] or 0) for r in unknown), 6)}

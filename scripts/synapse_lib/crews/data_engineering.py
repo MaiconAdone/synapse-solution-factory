@@ -281,7 +281,19 @@ def _served(ws: Workspace) -> dict[str, Any]:
             decisions.append("O fato nao tem numero de pedido: no resumo por cliente, cada linha do fato conta como um pedido. Confirmar com o dono do negocio.")
     elif customers.get("skipped"):
         lines.append(f"sem resumo por cliente: {customers['skipped']}.")
-    return {"summary": lines, "facts": {k: receipt.get(k) for k in ("dataset", "version", "totals", "period", "customers")}, "decisions": decisions}
+    periods = receipt.get("periods") or {}
+    if periods.get("dataset"):
+        unit = "meses completos" if periods["frequency"] == "month" else "semanas completas"
+        lines.append(f"{periods['dataset']}: {periods['periods']} {unit}, de {periods['first']} a {periods['last']} (para prever vendas).")
+        if periods["open_periods"]["periods"]:
+            lines.append(f"{int(periods['open_periods']['periods'])} periodo(s) incompleto(s) fora da serie ({periods['open_periods']['total']:,.2f}).")
+        if periods["empty_periods"]:
+            decisions.append(f"{periods['empty_periods']} periodo(s) sem nenhuma venda entraram como zero: confirmar se a empresa parou ou se faltam dados.")
+        if periods["after_load"]["rows"]:
+            decisions.append(f"{int(periods['after_load']['rows'])} linhas de venda com data depois da carga ({periods['after_load']['total']:,.2f}) ficaram fora da serie: corrigir na fonte.")
+    elif periods.get("skipped"):
+        lines.append(f"sem vendas por periodo: {periods['skipped']}.")
+    return {"summary": lines, "facts": {k: receipt.get(k) for k in ("dataset", "version", "totals", "period", "customers", "periods")}, "decisions": decisions}
 
 
 def _review(ws: Workspace) -> dict[str, Any]:

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.ml_workflow import MlError, MlProject
-from scripts.synapse_lib.column_names import behavior
+from scripts.synapse_lib.column_names import behavior, series
 
 
 ADR = "config/business_solution_analysis.json"
@@ -30,15 +30,19 @@ def default_params(workdir: Path, params: dict[str, str]) -> dict[str, str]:
         except (OSError, ValueError):
             adr = {}
         task = (adr.get("ml_task") or {}).get("task")
-        if task in ("clustering", "anomaly", "association"):
+        if task in ("clustering", "anomaly", "association", "forecasting"):
             defaults["task"] = task
     if not params.get("dataset"):
         found = [d for d in Workspace(workdir, params).curated() if not d["model_output"]]
         customers = [d["dataset"] for d in found if d["per_customer"]]
-        if (params.get("task") or defaults.get("task")) == "clustering" and customers:
+        periods = sorted((d for d in found if d["per_period"]), key=lambda d: str(d["created_at"]))
+        task = params.get("task") or defaults.get("task")
+        if task == "clustering" and customers:
             names = customers  # groups of customers need one row per customer
+        elif task == "forecasting" and periods:
+            names = [periods[-1]["dataset"]]  # the latest: weekly becomes monthly when the history grows
         else:
-            names = [d["dataset"] for d in found if not d["per_customer"]]
+            names = [d["dataset"] for d in found if not d["per_customer"] and not d["per_period"]]
         if len(names) == 1:
             defaults["dataset"] = names[0]
     return defaults
@@ -61,7 +65,7 @@ class Workspace:
                 except ValueError:
                     continue
                 found.append({"dataset": folder.name, "version": manifest["version"], "rows": manifest.get("rows"),
-                              "columns": manifest.get("columns"), "created_at": manifest.get("created_at"), "per_customer": bool(behavior(manifest)),
+                              "columns": manifest.get("columns"), "created_at": manifest.get("created_at"), "per_customer": bool(behavior(manifest)), "per_period": bool(series(manifest)),
                               "model_output": any(str(t.get("step", "")).startswith("ml_") for t in manifest.get("transformations") or [])})
         return found
 
@@ -129,7 +133,7 @@ def _datasets(ws: Workspace) -> dict[str, Any]:
     if not ws.spec() and not (ws.params.get("dataset") and ws.params.get("label")):
         decisions.append("Informar o dataset curado e a coluna alvo (--dataset e --label) para o enquadramento do problema; "
                          "sem alvo, --task clustering (segmentacao), --task anomaly (anomalias, --label opcional com incidentes) "
-                         "ou --task association (itens que aparecem juntos).")
+                         "--task association (itens que aparecem juntos) ou --task forecasting (previsao de vendas por mes ou semana).")
     return {"summary": lines, "facts": {"datasets": found}, "decisions": decisions}
 
 
@@ -144,6 +148,13 @@ def _framing(ws: Workspace) -> dict[str, Any]:
                  "Regras mineradas no treino so ficam se tambem valem no teste."]
         decisions.append("Confirmar com o dono as colunas de transacao e de item.")
         return {"summary": lines, "facts": {"problem_type": "association", "missing": missing}, "decisions": decisions}
+    if spec.get("frequency"):
+        unit = {"month": "meses", "week": "semanas"}[spec["frequency"]]
+        lines = [f"Problema: prever `{spec['target']}` dos proximos {spec['horizon']} {unit} no dataset {spec['dataset']}.",
+                 f"Candidatos: {', '.join(spec['algorithms'])}; testados em ate {spec['split']['max_folds']} momentos do passado, so com o que se sabia em cada um.",
+                 "Referencia: o melhor entre repetir o ultimo valor e repetir o mesmo periodo do ano anterior."]
+        decisions.append(f"Confirmar com o dono o horizonte ({spec['horizon']} {unit}) e o erro aceitavel.")
+        return {"summary": lines, "facts": {"problem_type": "forecasting", "missing": missing}, "decisions": decisions}
     if spec["problem_type"] in ws.project.policy["unsupervised"]["tasks"]:
         lines = [f"Problema: {spec['problem_type']} (sem alvo) no dataset {spec['dataset']}; metrica principal {spec['primary_metric']}.",
                  f"Candidatos: {', '.join(spec['algorithms'])}; avaliacao no dataset inteiro com estabilidade por bootstrap."]
@@ -168,6 +179,9 @@ def _features(ws: Workspace) -> dict[str, Any]:
         return {"summary": [f"Usa so `{spec['transaction_column']}` e `{spec['item_column']}`; {len(excluded)} item(ns) sensivel(is) fora das regras."],
                 "facts": {"features": [], "leaked": [], "excluded_items": len(excluded)},
                 "decisions": ["Confirmar com seguranca/LGPD a lista de itens sensiveis fora das regras (excluded_items)."]}
+    if spec.get("frequency"):
+        return {"summary": [f"Usa so o historico de `{spec['target']}` e o calendario; nenhum dado de fora."], "facts": {"features": [], "leaked": []},
+                "decisions": ["Perguntar ao dono por fatos que o historico nao mostra: promocoes, precos, clientes grandes que entram ou saem."]}
     lines = [f"{len(spec['features'])} features: {', '.join(spec['features']) or 'serie temporal (sem features)'}.",
              f"Fora das features: id `{spec.get('id_column')}`, tempo `{spec.get('time_column')}`, "
              f"sensiveis {', '.join(spec.get('sensitive_columns') or []) or 'nenhuma'}.",
@@ -212,6 +226,9 @@ def _training(ws: Workspace) -> dict[str, Any]:
         lines.append(f"{chosen['metrics']['rules']} de {chosen['metrics']['mined']} regras se mantiveram no teste; maior lift {chosen['metrics']['best_lift']}.")
     else:
         lines.append(f"escolhido: {chosen['algorithm']}, ganho de {chosen['gain_over_baseline']:.1%} sobre o baseline.")
+    if record.get("forecast"):
+        lines.append(f"erro medio nos {record['ml_qa']['checks']['moments_tested']} momentos testados: {chosen['metrics']['wape']:.1%} do valor real.")
+        lines += [f"{f['period']}: {f['value']:,.2f} (faixa provavel de {f['low']:,.2f} a {f['high']:,.2f})" for f in record["forecast"]]
     decisions = [f"Resolver: {reason}" for reason in record["reasons"]]
     return {"summary": lines, "facts": {"passed": record["passed"], "chosen": chosen}, "decisions": decisions}
 
@@ -263,6 +280,10 @@ def _review(ws: Workspace) -> dict[str, Any]:
         spec = ws.spec() or {}
         if spec.get("problem_type") in ws.project.policy["unsupervised"]["tasks"]:
             decisions.insert(0, "Exportar segmentos, anomalias ou regras para a camada curada (synapse_ml.py export) e usar nos KPIs.")
+        if spec.get("frequency"):
+            decisions = ["Exportar a previsao para o painel (synapse_ml.py export).",
+                         "A cada periodo fechado: publicar o DW (synapse_de.py serve), treinar de novo e pedir nova aprovacao da previsao.",
+                         "Fazer o UAT com o dono do modelo e registrar o aceite (synapse_qa.py)."]
         if spec.get("problem_type") == "association":
             decisions[2] = f"Checar as regras em cada carga nova: {ws.project.association_policy['monitor_command']}"
     return {"summary": lines, "facts": {"ready_for_shadow": delivered, "model_id": (approval or {}).get("model_id")}, "decisions": decisions}

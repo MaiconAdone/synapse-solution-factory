@@ -603,7 +603,8 @@ ML ([spec](docs/specifications/ml_workflow.md)): baseline e candidatos
 medidos no holdout, QA de ML, aprovacao do dono do modelo, model card e drift.
 Sem alvo: segmentacao (`--task clustering`), anomalias (`--task anomaly`) e itens
 que aparecem juntos (`--task association`), com
-`export` dos segmentos para a camada curada.
+`export` dos segmentos para a camada curada. Previsao de vendas (`--task forecasting`)
+por mes ou semana, testada em varios momentos do passado, com faixa provavel no painel.
 
 ```powershell
 python .\scripts\synapse_ml.py init --dataset clientes --label churn

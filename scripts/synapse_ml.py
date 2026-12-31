@@ -4,6 +4,7 @@
     python scripts/synapse_ml.py init --dataset <curado> --task clustering        # segmentacao, sem alvo
     python scripts/synapse_ml.py init --dataset <curado> --task anomaly [--label <incidente>] [--contamination 0.02]
     python scripts/synapse_ml.py init --dataset <curado> --task association [--transaction <coluna> --item <coluna>]
+    python scripts/synapse_ml.py init --dataset <vendas por periodo> --task forecasting   # previsao de vendas (mes ou semana)
     python scripts/synapse_ml.py train      # baseline + candidatos no holdout e QA de ML (artifacts/ml/evaluation.json)
     python scripts/synapse_ml.py confirm --approver "<dono do modelo>"   # aprova e registra o modelo (versao atual)
     python scripts/synapse_ml.py card       # artifacts/ml/model_card.md
@@ -38,7 +39,7 @@ def main() -> int:
     parser.add_argument("command", choices=("init", "train", "confirm", "card", "monitor", "export", "status"))
     parser.add_argument("--dataset", default="", help="init: curated dataset name; monitor (association): newer curated dataset to check")
     parser.add_argument("--label", default="", help="init: target column (anomaly: optional column of known incidents)")
-    parser.add_argument("--task", default="", help="init: supervised (default), clustering, anomaly or association")
+    parser.add_argument("--task", default="", help="init: supervised (default), clustering, anomaly, association or forecasting")
     parser.add_argument("--transaction", default="", help="init --task association: transaction column (detected when omitted)")
     parser.add_argument("--item", default="", help="init --task association: item column (detected when omitted)")
     parser.add_argument("--contamination", type=float, default=None, help="init --task anomaly: expected share of anomalies")
@@ -61,11 +62,12 @@ def main() -> int:
             _print({"passed": record["passed"], "reasons": record["reasons"], "baseline": record["baseline"],
                     "chosen": record["chosen"], "ml_qa_issues": record["ml_qa"]["issues"],
                     "evidence": project.policy["outputs"]["evaluation"],
+                    **({"forecast": record["forecast"], "tested_at": record["split"]["moments"]} if "forecast" in record else {}),
                     **({"owner_part_reset": record["owner_part_reset"]} if "owner_part_reset" in record else {})})
             return 0 if record["passed"] else 1
         if args.command == "confirm":
             _print({"confirmed": project.confirm(args.approver),
-                    "next": "gere o model card (card) e a referencia de drift (monitor); sem alvo, export grava segmentos, anomalias ou regras"})
+                    "next": "gere o model card (card) e a referencia de drift (monitor); sem alvo ou com previsao, export grava segmentos, anomalias, regras ou a previsao"})
             return 0
         if args.command == "card":
             _print({"model_card": project.card().relative_to(ROOT).as_posix()})
