@@ -16,7 +16,9 @@
     "min_rows": 50,
     "id_like_unique_ratio": 0.98,
     "time_column_names": ["data", "date", "dia", "mes", "month", "periodo", "period", "ano_mes", "competencia", "semana", "week"],
-    "sensitive_column_patterns": ["sexo", "genero", "gender", "raca", "etnia", "race", "religiao", "idade", "age", "cpf", "nascimento"],
+    "sensitive_column_patterns": ["sexo", "genero", "gender", "^raca", "etnia", "=race", "religiao", "^idade", "=age", "cpf", "nascimento"],
+    "sensitive_pattern_rule": "names are compared word by word: =word is a whole word, ^word starts a word, anything else may be anywhere (idade never matches cidade or quantidade)",
+    "code_words": ["id", "cod", "codigo", "code", "uuid", "chave", "key", "matricula", "cep", "ibge", "cnpj", "telefone"],
     "segment_max_levels": 12,
     "technical_flag_suffixes": ["_was_missing", "_is_outlier_iqr", "_is_outlier_zscore"]
   },

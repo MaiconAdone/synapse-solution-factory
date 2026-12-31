@@ -20,6 +20,7 @@ from typing import Any
 
 from scripts.synapse_lib.data_layers.store import DatasetStore
 from scripts.synapse_lib.ml_workflow.association_project import AssociationMixin
+from scripts.synapse_lib.column_names import code_columns, is_sensitive
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError
 from scripts.synapse_lib.ml_workflow.unsupervised_project import OWNER_KEYS, UnsupervisedMixin
 from scripts.synapse_lib.model_service import ModelService, ModelServiceError
@@ -149,7 +150,7 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
         def distinct(name: str) -> int:
             return len({v for v in columns[name] if v not in (None, "")})
 
-        sensitive = [c for c in header if c != label and any(p in c.lower() for p in data["sensitive_column_patterns"])]
+        sensitive = [c for c in header if c != label and is_sensitive(c, data["sensitive_column_patterns"])]
         time_column = next((c for c in header if c != label and c.lower() in data["time_column_names"]), None)
         id_like = [c for c in header if c != label and (c.lower() == "id" or c.lower().endswith("_id") or c.lower().startswith("id_"))
                    and distinct(c) / n >= data["id_like_unique_ratio"]]
@@ -162,6 +163,7 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
         else:
             raise MlError(f"{label} has {label_levels} classes; classification supports exactly two (or use a numeric target)")
         excluded = set(sensitive) | set(id_like) | {label} | ({time_column} if time_column else set())
+        excluded |= {c for c in code_columns(header, manifest, data["code_words"]) if c != label and numeric(c)}  # digits that name something
         features = [c for c in header if c not in excluded and numeric(c) and not c.lower().endswith("_id")]
         flags = [c for c in header if c.endswith(tuple(data["technical_flag_suffixes"]))]  # marks of the treatment, not behavior
         segment = next((c for c in header if c not in excluded and c not in flags and not numeric(c) and 2 <= distinct(c) <= data["segment_max_levels"]), None)

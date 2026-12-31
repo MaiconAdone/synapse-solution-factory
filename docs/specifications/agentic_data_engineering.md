@@ -186,6 +186,12 @@ Acima do limite da camada curada (200 mil linhas), publica os meses completos ma
 que cabem e informa o periodo. A tripulacao roda o `serve` depois do build; a pessoa continua
 aprovando os KPIs. Rode de novo depois de cada carga, ou com `--env staging|prod`.
 
+O `serve` tambem grava `dw_<fato>_por_cliente`: uma linha por cliente, com total comprado, numero
+de pedidos, valor medio por pedido e dias desde a ultima compra, sobre todo o historico do DW. Os
+dias contam ate a ultima venda registrada, nao ate hoje. O total dos clientes mais as vendas sem
+cliente precisa bater com o DW. Sem cliente, data ou valor vendido no fato, o resumo nao e gerado e
+o motivo aparece no relatorio (`config/data_engineering_policy.json#customer_summary`).
+
 ## 10. Os 12 portoes de validacao
 
 1. contrato de esquema (colunas e tipos esperados);

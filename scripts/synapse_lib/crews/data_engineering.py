@@ -272,7 +272,16 @@ def _served(ws: Workspace) -> dict[str, Any]:
     if not period["complete"]:
         lines.append(f"periodo: desde {period['since']}, {period['rows_served']} de {period['rows_in_warehouse']} linhas (limite da camada curada).")
         decisions.append(f"Os KPIs vao cobrir so desde {period['since']}: confirmar o periodo com o dono do negocio.")
-    return {"summary": lines, "facts": {k: receipt[k] for k in ("dataset", "version", "totals", "period")}, "decisions": decisions}
+    customers = receipt.get("customers") or {}
+    if customers.get("dataset"):
+        lines.append(f"{customers['dataset']}: {customers['customers']} clientes, um por linha, com todo o historico ate {customers['last_sale']} (para segmentar clientes).")
+        if customers["without_customer"]["rows"]:
+            lines.append(f"{customers['without_customer']['rows']} linhas de venda sem cliente ({customers['without_customer']['total']:,.2f}) ficam fora do resumo por cliente.")
+        if not customers["orders_by"]:
+            decisions.append("O fato nao tem numero de pedido: no resumo por cliente, cada linha do fato conta como um pedido. Confirmar com o dono do negocio.")
+    elif customers.get("skipped"):
+        lines.append(f"sem resumo por cliente: {customers['skipped']}.")
+    return {"summary": lines, "facts": {k: receipt.get(k) for k in ("dataset", "version", "totals", "period", "customers")}, "decisions": decisions}
 
 
 def _review(ws: Workspace) -> dict[str, Any]:

@@ -34,6 +34,10 @@ Concepts and Techniques* (Han, Kamber, Pei), *Data Mining: The Textbook*
 (Hennig et al.). Numeros em `config/ml_policy.json#unsupervised`, confirmados com
 o usuario em 2026-12-18.
 
+- Clientes vindos do DW: a tripulacao usa `dw_<fato>_por_cliente` (uma linha por cliente) e agrupa so
+  pelas quatro medidas de compra; nome, cidade e UF descrevem os grupos, mas nao os formam.
+- Nomes de coluna sao comparados palavra por palavra: `idade` nao e achada em `cidade` ou `quantidade`.
+  Codigos numericos (vendedor, categoria) nunca entram como medida (`config/ml_policy.json#data`).
 - `init --dataset <curado> --task clustering` (ou `segmentacao`): features
   numericas padronizadas (z-score), categoricas de ate 12 niveis viram
   indicadores, PCA acima de 20 colunas (90% da variancia). Ids, tempo, colunas

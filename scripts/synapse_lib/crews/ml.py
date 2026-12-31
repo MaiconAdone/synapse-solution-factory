@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.ml_workflow import MlError, MlProject
+from scripts.synapse_lib.column_names import behavior
 
 
 ADR = "config/business_solution_analysis.json"
@@ -32,7 +33,12 @@ def default_params(workdir: Path, params: dict[str, str]) -> dict[str, str]:
         if task in ("clustering", "anomaly", "association"):
             defaults["task"] = task
     if not params.get("dataset"):
-        names = [d["dataset"] for d in Workspace(workdir, params).curated()]
+        found = [d for d in Workspace(workdir, params).curated() if not d["model_output"]]
+        customers = [d["dataset"] for d in found if d["per_customer"]]
+        if (params.get("task") or defaults.get("task")) == "clustering" and customers:
+            names = customers  # groups of customers need one row per customer
+        else:
+            names = [d["dataset"] for d in found if not d["per_customer"]]
         if len(names) == 1:
             defaults["dataset"] = names[0]
     return defaults
@@ -55,7 +61,8 @@ class Workspace:
                 except ValueError:
                     continue
                 found.append({"dataset": folder.name, "version": manifest["version"], "rows": manifest.get("rows"),
-                              "columns": manifest.get("columns"), "created_at": manifest.get("created_at")})
+                              "columns": manifest.get("columns"), "created_at": manifest.get("created_at"), "per_customer": bool(behavior(manifest)),
+                              "model_output": any(str(t.get("step", "")).startswith("ml_") for t in manifest.get("transformations") or [])})
         return found
 
     def spec(self) -> dict[str, Any] | None:
@@ -140,6 +147,9 @@ def _framing(ws: Workspace) -> dict[str, Any]:
     if spec["problem_type"] in ws.project.policy["unsupervised"]["tasks"]:
         lines = [f"Problema: {spec['problem_type']} (sem alvo) no dataset {spec['dataset']}; metrica principal {spec['primary_metric']}.",
                  f"Candidatos: {', '.join(spec['algorithms'])}; avaliacao no dataset inteiro com estabilidade por bootstrap."]
+        if any(d["dataset"] == spec["dataset"] and d["per_customer"] for d in ws.curated()):
+            lines.append(f"Uma linha por cliente ({spec['id_column']}); os grupos usam so: {', '.join(spec['features'])}.")
+            decisions.append("Confirmar que os grupos sao de clientes e que estas medidas descrevem bem a compra.")
         if spec["problem_type"] == "anomaly":
             lines.append(f"Taxa esperada de anomalias: {spec.get('contamination')}; incidentes conhecidos: {spec.get('incident_column') or 'nenhum'}.")
             decisions.append("Confirmar com o dono a taxa esperada de anomalias (contamination).")

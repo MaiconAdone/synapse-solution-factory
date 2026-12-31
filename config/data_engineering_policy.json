@@ -183,6 +183,13 @@
     "never_sent": ["row values", "credentials", "masked columns"],
     "rule": "optional: without an API key every step runs; the LLM only adds explanation and review through the LlmGateway"
   },
+  "customer_summary": {
+    "rule": "serve also writes one row per customer (total bought, orders, average per order, days since the last purchase) over the whole history, compared with the warehouse; it is the dataset of customer segmentation. No customer, date or sales value in the fact: no summary, and the reason is reported.",
+    "customer_words": ["cliente", "clientes", "customer", "customers", "consumidor", "consumidores", "comprador", "compradores"],
+    "money_words": ["valor", "receita", "faturamento", "venda", "vendas", "total", "amount", "revenue", "sales"],
+    "not_additive_words": ["unitario", "medio", "media", "preco", "price", "custo", "cost", "desconto", "discount", "frete", "imposto", "margem", "taxa", "percentual"],
+    "order_words": ["pedido", "nota", "nf", "cupom", "order", "invoice"]
+  },
   "morning_report": {"time": "09:00", "dir": "artifacts/data_engineering/morning", "task_prefix": "Synapse relatorio matinal"},
   "outputs": {
     "dir": "artifacts/data_engineering",

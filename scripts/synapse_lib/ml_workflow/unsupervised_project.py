@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from scripts.synapse_lib.column_names import behavior, code_columns, is_sensitive
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError, cluster, detect
 
 OWNER_KEYS = ("segment_names", "segment_names_previous", "owner_review", "approved_rules")  # filled by the owner after train; outside the spec hash
@@ -52,14 +53,19 @@ class UnsupervisedMixin:
         def distinct(name: str) -> int:
             return len({v for v in columns[name] if v not in (None, "")})
 
-        sensitive = [c for c in header if any(p in c.lower() for p in data["sensitive_column_patterns"])]
+        sensitive = [c for c in header if is_sensitive(c, data["sensitive_column_patterns"])]
         time_column = next((c for c in header if c.lower() in data["time_column_names"]), None)
         id_like = [c for c in header if (c.lower() == "id" or c.lower().endswith("_id") or c.lower().startswith("id_"))
                    and distinct(c) / n >= data["id_like_unique_ratio"]]
         flags = [c for c in header if c.endswith(tuple(data["technical_flag_suffixes"]))]  # marks of the treatment, not behavior
         excluded = set(sensitive) | set(id_like) | set(flags) | ({time_column} if time_column else set()) | ({incident} if incident else set())
+        codes = {c for c in code_columns(header, manifest, data["code_words"]) if numeric(c)}  # digits that name something
+        excluded |= codes
         features = [c for c in header if c not in excluded and numeric(c) and not c.lower().endswith("_id")]
         categorical = [c for c in header if c not in excluded and not numeric(c) and 2 <= distinct(c) <= data["segment_max_levels"]]
+        entity = behavior(manifest)
+        if entity:  # one row per customer: only the behavior forms the groups, the register (name, city) describes them
+            features, categorical = [c for c in entity["features"] if c in features], []
         if not features:
             raise UnsupervisedError(f"no numeric feature columns in {dataset} besides ids, time and sensitive columns")
         spec: dict[str, Any] = {
@@ -70,7 +76,7 @@ class UnsupervisedMixin:
             "problem_type": task,
             "features": features,
             "categorical_features": categorical,
-            "id_column": next(iter(id_like), None),
+            "id_column": entity.get("id_column") or next(iter(id_like), None),
             "time_column": time_column,
             "segment_column": None,
             "sensitive_columns": sensitive,

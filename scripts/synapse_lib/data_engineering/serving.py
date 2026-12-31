@@ -16,6 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from scripts.synapse_lib.data_engineering.customer_summary import FEATURES, summarize
 from scripts.synapse_lib.data_engineering.design import model_hash
 from scripts.synapse_lib.data_engineering.gold import dimensions, fact_dimensions
 from scripts.synapse_lib.data_engineering.incremental import is_incremental
@@ -109,6 +110,19 @@ def receipt_path(root: Path, policy: dict[str, Any], project: str) -> Path:
     return root / policy["outputs"]["served"] / f"{project}.json"
 
 
+def _write_customers(store: DatasetStore, dataset: str, summary: dict[str, Any], source: dict[str, Any]) -> dict[str, Any]:
+    if "skipped" in summary:
+        return summary
+    name, info = f"{dataset[:52]}_por_cliente", summary["info"]
+    rows = [[_value(v) for v in row] for row in summary["rows"]]
+    source = {**source, "period": {"since": None, "until": info["last_sale"], "complete": True}, "dimension_columns": [info["customer_column"]],
+              "behavior": {"entity": "customer", "id_column": info["customer_column"], "features": FEATURES}}
+    raw = store.write_rows("raw", name, summary["columns"], rows, source=source)
+    done = store.write_rows("curated", name, summary["columns"], rows, source=source, parents=[{k: raw[k] for k in ("dataset", "layer", "version", "sha256")}],
+                            transformations=[{"step": "serve_customers", "reason": "one row per customer over the whole history; totals compared with the warehouse"}])
+    return {"dataset": name, "version": done["version"], "columns": summary["columns"], **info}
+
+
 def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any, dataset: str | None = None) -> dict[str, Any]:
     """Write the curated dataset of a confirmed model whose last run passed the gates; raises when the totals do not match."""
     star = model.get("star")
@@ -134,14 +148,16 @@ def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any
     wrong = [f"{name}: warehouse {a} != dataset {b}" for name, a, b in zip(["rows", *fact["measures"]], expected, found) if abs(a - b) > 1e-6 * max(1.0, abs(a))]
     if wrong:
         raise ValueError("dataset not released, it does not match the warehouse: " + "; ".join(wrong))
+    customers = summarize(target, model, policy["customer_summary"], int(store.policy["extraction"]["max_rows"]))
     period = {"since": _date(since) if since else None, "rows_in_warehouse": total, "rows_served": len(rows), "complete": since is None}
     source = {"source_id": model["target"], "engine": target.dialect.name, "data_model": model["project"], "model_hash": model_hash(model),
-              "env": target.env, "table": target.q("gold", fact["name"]).replace('"', ""), "truncated": False, "masked_columns": [], "period": period}
+              "env": target.env, "table": target.q("gold", fact["name"]).replace('"', ""), "truncated": False, "masked_columns": [], "period": period,
+              "dimension_columns": sorted({c for dim, _ in _served_dimensions(star) for c in columns if c == dim["column"]})}
     raw = store.write_rows("raw", dataset, columns, rows, source=source)
     done = store.write_rows("curated", dataset, columns, rows, source=source, parents=[{k: raw[k] for k in ("dataset", "layer", "version", "sha256")}],
                             transformations=[{"step": "serve_gold", "reason": "cleaned in silver and approved by the 12 gates; no statistical treatment, so the KPIs match the warehouse"}])
     receipt = {"project": model["project"], "env": target.env, "run_id": validation["run_id"], "dataset": dataset, "version": done["version"], "columns": columns,
-               "totals": dict(zip(["rows", *fact["measures"]], found)), "matches_warehouse": True, "period": period, "at": datetime.now(timezone.utc).isoformat()}
+               "totals": dict(zip(["rows", *fact["measures"]], found)), "matches_warehouse": True, "period": period, "customers": _write_customers(store, dataset, customers, source), "at": datetime.now(timezone.utc).isoformat()}
     path = receipt_path(root, policy, model["project"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(receipt, indent=2, ensure_ascii=False), encoding="utf-8")

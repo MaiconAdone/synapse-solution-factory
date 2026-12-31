@@ -417,6 +417,8 @@ Antes de chamar LLM:
 - Do DW aos KPIs: `python scripts/synapse_de.py serve --project <p>` leva a Gold aprovada para
   `datasets/curated/dw_<fato>`, so se linhas e totais baterem com o DW; depois,
   `synapse_analytics.py init` rascunha os KPIs. A tripulacao faz isso sozinha apos o build.
+  O `serve` grava tambem `dw_<fato>_por_cliente` (total comprado, pedidos, valor medio, dias desde
+  a ultima compra); a segmentacao de clientes usa esse dataset. Confirme no chat.
 - Fase 8b: destinos PostgreSQL, SQL Server e MySQL (Oracle nao sera destino; segue como fonte somente leitura). Depois do primeiro build em
   dev, `suggest` detecta hierarquias (Snowflake) na Silver; `refine` aplica o que o usuario
   confirmou no chat (`--snowflake`, `--attribute`, `--scd2`, `--mart`, `--vault on|off`) e volta o

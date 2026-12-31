@@ -2848,6 +2848,8 @@ function Run-ProjectValidation {
         "scripts\synapse_lib\data_engineering\vault.py",
         "scripts\synapse_lib\data_engineering\gold.py",
         "scripts\synapse_lib\data_engineering\serving.py",
+        "scripts\synapse_lib\data_engineering\customer_summary.py",
+        "scripts\synapse_lib\column_names.py",
         "scripts\synapse_lib\data_engineering\lake.py",
         "scripts\synapse_lib\data_engineering\doctor.py",
         "scripts\synapse_lib\data_engineering\incremental.py",

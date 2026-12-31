@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.ml_workflow.association import associate, holds, measure, to_baskets
+from scripts.synapse_lib.column_names import is_sensitive
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError
 
 RULE_COLUMNS = ["rule_rank", "rule_id", "rule", "antecedent", "consequent", "support", "confidence", "lift", "transactions", "action"]
@@ -44,7 +45,7 @@ class AssociationMixin:
             if name and name not in header:
                 raise UnsupervisedError(f"column {name} is not in the dataset; columns: {', '.join(header)}")
         columns = {name: [row[i] for row in rows if row[i] not in (None, "")] for i, name in enumerate(header)}
-        blocked = {c for c in header if any(p in c.lower() for p in data["sensitive_column_patterns"]) or c.lower() in data["time_column_names"]}
+        blocked = {c for c in header if is_sensitive(c, data["sensitive_column_patterns"]) or c.lower() in data["time_column_names"]}
 
         def pick(role: str, given: str, prefer: Any, taken: str = "") -> str:
             if given:
