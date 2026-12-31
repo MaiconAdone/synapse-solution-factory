@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from scripts.synapse_lib.data_engineering.dialects import column_text
 from scripts.synapse_lib.data_engineering.incremental import is_incremental
 
 UNKNOWN = "(desconhecido)"
@@ -71,10 +72,10 @@ def silver_source(model: dict[str, Any], dim: dict[str, Any]) -> tuple[str, str]
 def _grouped(names: Any, model: dict[str, Any], dim: dict[str, Any], by_name: dict[str, dict[str, Any]]) -> str:
     table, col = silver_source(model, dim)
     d, silver = names.dialect, names.q("silver", table)
-    picks = [f"MAX({d.text(_q(a))}) AS a_{i}" for i, a in enumerate(dim.get("attributes", []))]
-    picks += [f'MAX({d.text(_q(by_name[p]["column"]))}) AS p_{i}' for i, p in enumerate(dim.get("parents", []))]
-    return (f"SELECT {d.text(_q(col))} AS v{''.join(', ' + pick for pick in picks)} FROM {silver} "
-            f"WHERE {_q(col)} IS NOT NULL GROUP BY {d.text(_q(col))}")
+    picks = [f"MAX({column_text(d, model, table, a)}) AS a_{i}" for i, a in enumerate(dim.get("attributes", []))]
+    picks += [f'MAX({column_text(d, model, table, by_name[p]["column"])}) AS p_{i}' for i, p in enumerate(dim.get("parents", []))]
+    return (f"SELECT {column_text(d, model, table, col)} AS v{''.join(', ' + pick for pick in picks)} FROM {silver} "
+            f"WHERE {_q(col)} IS NOT NULL GROUP BY {column_text(d, model, table, col)}")
 
 
 def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[str, Any]]:
@@ -132,7 +133,7 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
         source = names.q("gold", dim["name"])
         if dim.get("scd", 1) == 2:  # current version: the highest key of the value
             source = f'(SELECT "{col}", MAX("{col}_key") AS "{col}_key" FROM {source} WHERE "{col}_key" > 0 GROUP BY "{col}")'
-        fact_joins.append(f'LEFT JOIN {source} d{i} ON d{i}."{col}" = {d.text("s." + _q(col))}')
+        fact_joins.append(f'LEFT JOIN {source} d{i} ON d{i}."{col}" = {column_text(d, model, fact["from"], col, "s.")}')
     if fact.get("date"):
         fact_columns.append(("date_key", "integer"))
         fact_select.append(f"COALESCE({d.date_key('s.' + _q(fact['date']))}, -1)")

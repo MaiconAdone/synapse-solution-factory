@@ -44,6 +44,10 @@ class PostgresDialect:
     def text(self, expression: str) -> str:
         return f"CAST({expression} AS TEXT)"
 
+    def number_text(self, expression: str) -> str:
+        """A numeric code as people read it (1, not 1.0000000000); engines with a fixed scale trim the padding."""
+        return self.text(expression)
+
     def idiv(self, left: str, right: str) -> str:
         return f"{left} / {right}"
 
@@ -115,6 +119,11 @@ class SqlServerDialect(PostgresDialect):
     def text(self, expression: str) -> str:
         return f"CAST({expression} AS NVARCHAR(MAX))"
 
+    def number_text(self, expression: str) -> str:
+        whole = self.text(f"CAST({expression} AS DECIMAL(38,0))")
+        trimmed = f"REPLACE(RTRIM(REPLACE(CAST({expression} AS NVARCHAR(60)), '0', ' ')), ' ', '0')"
+        return f"CASE WHEN {expression} = FLOOR({expression}) THEN {whole} ELSE {trimmed} END"
+
     def date_key(self, expression: str) -> str:
         return f"CAST(CONVERT(CHAR(8), {expression}, 112) AS INT)"
 
@@ -135,6 +144,9 @@ class MySqlDialect(PostgresDialect):
     def text(self, expression: str) -> str:
         return f"CAST({expression} AS CHAR)"
 
+    def number_text(self, expression: str) -> str:
+        return f"TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM {self.text(expression)}))"
+
     def idiv(self, left: str, right: str) -> str:
         return f"{left} DIV {right}"
 
@@ -151,6 +163,9 @@ class LakehouseDialect(PostgresDialect):
 
     def text(self, expression: str) -> str:
         return f"CAST({expression} AS VARCHAR)"
+
+    def number_text(self, expression: str) -> str:
+        return f"rtrim(rtrim({self.text(expression)}, '0'), '.')"
 
     def idiv(self, left: str, right: str) -> str:
         return f"{left} // {right}"
@@ -170,3 +185,10 @@ DIALECTS: dict[str, type[PostgresDialect]] = {
     "postgresql": PostgresDialect, "sqlite": SqliteDialect, "sqlserver": SqlServerDialect, "mysql": MySqlDialect,
     "lakehouse": LakehouseDialect,
 }
+
+
+def column_text(dialect: Any, model: dict[str, Any], table: str, column: str, prefix: str = "") -> str:
+    """SQL text of a silver column; numeric codes come without the padding of the storage type."""
+    kind = next((c["type"] for t in model.get("tables", []) if t["name"] == table for c in t["columns"] if c["name"] == column), "text")
+    expression = f'{prefix}"{column}"'
+    return str(dialect.number_text(expression) if kind == "numeric" else dialect.text(expression))

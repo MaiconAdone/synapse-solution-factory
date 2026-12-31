@@ -13,6 +13,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from scripts.synapse_lib.data_engineering.dialects import column_text
+
 NULL_KEY = "0" * 64
 VAULT_META = [("load_dts", "timestamp"), ("record_source", "text")]
 
@@ -97,7 +99,7 @@ def vault_objects(names: Any, model: dict[str, Any], live_by_table: dict[str, li
             silver = names.q("silver", table_name)
             loads.append((
                 f'INSERT INTO {table_q} ("hk_{col}", "{col}", "load_dts", "record_source") '
-                f'SELECT s."_hk_{col}", MIN({d.text("s." + _q(col))}), {p}, {p} FROM {silver} s '
+                f'SELECT s."_hk_{col}", MIN({column_text(d, model, table_name, col, "s.")}), {p}, {p} FROM {silver} s '
                 f'WHERE s."_batch_id" = {p} AND NOT EXISTS (SELECT 1 FROM {table_q} h WHERE h."hk_{col}" = s."_hk_{col}") GROUP BY s."_hk_{col}"',
                 [stamp, f"{source}.{table_name}", batch_id]))
         out.append({"name": hub["name"], "columns": [(f"hk_{col}", "key"), (col, "text"), *VAULT_META], "loads": loads})

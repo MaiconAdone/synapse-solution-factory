@@ -108,3 +108,17 @@ def test_files_source_reads_csv_excel_sheets_and_json_without_writing(tmp_path):
     connector.close()
     assert rows == {"vendas_2026": 2, "cadastro_clientes": 1, "cadastro_produtos": 2, "eventos": 1}
     assert {p.name: p.stat().st_mtime for p in folder.iterdir()} == before
+
+
+def test_numeric_codes_reach_the_dimension_without_storage_padding():
+    duckdb = pytest.importorskip("duckdb")
+    from scripts.synapse_lib.data_engineering.dialects import DIALECTS, column_text
+
+    model = {"tables": [{"name": "vendas", "columns": [{"name": "comprador", "type": "numeric"}, {"name": "canal", "type": "text"}]}]}
+    sql = column_text(DIALECTS["lakehouse"](), model, "vendas", "comprador")
+    rows = duckdb.connect().execute(
+        f'SELECT {sql} FROM (VALUES (1), (10), (0), (-20), (1.5), (100.25)) t(x), LATERAL (SELECT CAST(x AS DECIMAL(38,10)) AS "comprador") q').fetchall()
+    assert [r[0] for r in rows] == ["1", "10", "0", "-20", "1.5", "100.25"]
+    for engine in ("sqlserver", "mysql"):
+        assert "CAST" in column_text(DIALECTS[engine](), model, "vendas", "canal") and "TRIM" not in column_text(DIALECTS[engine](), model, "vendas", "canal")
+        assert "TRIM" in column_text(DIALECTS[engine](), model, "vendas", "comprador", "s.")
