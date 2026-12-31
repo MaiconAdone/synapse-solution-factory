@@ -206,13 +206,26 @@ def _tools_approval(ws: Workspace) -> dict[str, Any]:
             "decisions": ["Confirmar inventario, permissoes e matriz de aprovacao das ferramentas e aprovar."]}
 
 
+def answers_step(kb: Any) -> str:
+    """Faithfulness of the generated answers: the measured result, or the command for the person (paid, external)."""
+    from scripts.synapse_lib.knowledge_base.answer_eval import AnswerEvaluator
+
+    record = AnswerEvaluator(kb).current()
+    gate = kb.gates.get("faithfulness_min")
+    if record:
+        return (f"Fidelidade medida com {record['answer_model']}: {record['metrics']['faithfulness']} (minimo {gate}), "
+                f"{'passou' if record['passed'] else 'falhou: ' + '; '.join(record['reasons'])}.")
+    return (f"Medir a fidelidade das respostas geradas (>= {gate}, com citacao): synapse_rag.py answers mostra o custo; "
+            "uma pessoa autoriza com --approver.")
+
+
 def _review(ws: Workspace) -> dict[str, Any]:
     delivered = ws.evidence("delivered")
     lines = [f"Indice {'aprovado' if ws.evidence('index_approved') else 'pendente'}; ferramentas "
              f"{'aprovadas' if ws.evidence('tools_approved') else 'pendentes'}."]
     decisions = []
     if delivered:
-        decisions = [f"Medir respostas com citacao: fidelidade >= {ws.kb.gates.get('faithfulness_min')} (run_evals.py rag) com o agente real.",
+        decisions = [answers_step(ws.kb),
                      "Registrar o gateway MCP no .mcp.json do projeto (templates/mcp/mcp.example.json) com o inventario aprovado.",
                      "Promover pelo CI/CD com aprovador (synapse_ci.py pipeline) e fazer o UAT com o dono do conhecimento."]
     return {"summary": lines, "facts": {"ready_for_answers_eval": delivered}, "decisions": decisions}

@@ -19,7 +19,6 @@ from scripts.synapse_lib.chatbot.engine import Chatbot, ChatbotError, Extractive
 from scripts.synapse_lib.eval_service import EvalService
 from scripts.synapse_lib.guardrails_runtime import find_pii
 from scripts.synapse_lib.knowledge_base import KnowledgeBase, KnowledgeBaseError
-from scripts.synapse_lib.knowledge_base.strategies import support_check
 
 SYNAPSE_ROOT = Path(__file__).resolve().parents[3]
 
@@ -138,20 +137,22 @@ class ChatbotProject:
         if name == "extractive":
             answerer: Any = ExtractiveAnswerer(self.policy["messages"]["answer_intro"])
         elif name == "llm":
-            checker = None
-            self_rag = self.kb.policy["architectures"]["self_rag"]
-            if settings.get("self_check"):
-                stopwords = self.kb.stopwords()
-                overlap = float(self_rag["min_sentence_overlap"])
-
-                def checker(text: str, passages: list[str]) -> dict[str, Any]:
-                    return support_check(text, passages, stopwords, overlap)
-            answerer = LlmAnswerer(self._gateway(), self._prompt(), self.policy["answerers"]["llm"]["task_type"], checker,
-                                   float(self_rag["min_support_rate"]))
+            answerer = self.llm_answerer(self._gateway())
         else:
             raise ChatbotError(f"unknown answerer {name}: use {', '.join(k for k in self.policy['answerers'] if k != 'default')}")
         return Chatbot(self.policy, spec, retriever, int(self.kb.retrieval["final_top_k"]), self.clarify_below(),
                        self.injection_patterns, answerer, self.queue_dir if queue else None, principals)
+
+    def llm_answerer(self, gateway: Any) -> LlmAnswerer:
+        llm = self.policy["answerers"]["llm"]
+        return LlmAnswerer(gateway, self._prompt(), llm["task_type"], self.kb.answer_checker(),
+                           float(self.kb.policy["architectures"]["self_rag"]["min_support_rate"]), profile=llm.get("profile"))
+
+    def faithfulness(self) -> dict[str, Any] | None:
+        """Current measurement of the generated answers (synapse_rag.py answers), or None."""
+        from scripts.synapse_lib.knowledge_base.answer_eval import AnswerEvaluator
+
+        return AnswerEvaluator(self.kb).current()
 
     def _gateway(self) -> Any:
         if self.gateway is not None:
@@ -310,7 +311,7 @@ class ChatbotProject:
             "index_version": self.kb.serving(),
             "spec_hash": self.spec_hash(),
             "conversations_hash": self.conversations_hash(),
-            "not_measured_here": "faithfulness of generated answers: evals/quality_gates.yaml#rag.faithfulness_min with the llm answerer",
+            "not_measured_here": "faithfulness of generated answers: python scripts/synapse_rag.py answers (required by confirm with the llm answerer)",
         }
         self._write(self.evaluation_path, record)
         return record
@@ -335,9 +336,12 @@ class ChatbotProject:
         evaluation = self.evaluation()
         if not evaluation or not evaluation.get("passed"):
             raise ChatbotError("the current chatbot has no passing evaluation: run evaluate")
+        answers = self.faithfulness() if self.spec().get("answerer") == "llm" else None
+        if self.spec().get("answerer") == "llm" and not (answers and answers["passed"]):
+            raise ChatbotError("generated answers need their faithfulness measured and passing: run synapse_rag.py answers")
         record = {"confirmed_by": approver.strip(), "confirmed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                   "index_version": evaluation["index_version"], "spec_hash": evaluation["spec_hash"],
-                  "conversations_hash": evaluation["conversations_hash"], "metrics": evaluation["metrics"]}
+                  "conversations_hash": evaluation["conversations_hash"], "metrics": evaluation["metrics"], "answers": answers["metrics"] if answers else None}
         self._write(self.approval_path, record)
         spec = self.spec()
         spec["status"] = "approved"

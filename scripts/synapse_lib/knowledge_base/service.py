@@ -21,7 +21,7 @@ import numpy as np
 
 from scripts.synapse_lib.eval_service import EvalService
 from scripts.synapse_lib.knowledge_base.documents import KnowledgeBaseError, build_embedder, read_document, redact
-from scripts.synapse_lib.knowledge_base.strategies import AgenticRetriever, RagPipeline, build_reranker, recommend
+from scripts.synapse_lib.knowledge_base.strategies import AgenticRetriever, RagPipeline, build_reranker, recommend, support_check
 from scripts.synapse_lib.rag_retrieval import Chunk, HybridRetriever, chunk_text, mean_reciprocal_rank, ndcg_at_k, recall_at_k
 from scripts.synapse_lib.vector_store import InMemoryVectorStore
 
@@ -263,6 +263,13 @@ class KnowledgeBase:
     def stopwords(self) -> set[str]:
         return set(self.policy["architectures"]["stopwords"])
 
+    def answer_checker(self) -> Any:
+        """Self-RAG check of a generated answer, when architecture.self_check is on."""
+        if not self.architecture().get("self_check"):
+            return None
+        stopwords, overlap = self.stopwords(), float(self.policy["architectures"]["self_rag"]["min_sentence_overlap"])
+        return lambda text, passages: support_check(text, passages, stopwords, overlap)
+
     def pipeline(self, version: str | None = None, gateway: Any = None, rerank_transport: Any = None,
                  k: int | None = None) -> Any:
         """Hybrid retrieval plus the architectures confirmed in rag_spec.json#architecture."""
@@ -294,7 +301,13 @@ class KnowledgeBase:
         chatbot_spec = self._read(self.root / "chatbot" / "chatbot_spec.json") or {}
         return {"multi_source_questions_rate": round(multi / len(questions), 4) if questions else 0.0,
                 "non_text_files": non_text, "relationship_signals": relationship, "answerer": chatbot_spec.get("answerer"),
-                "faithfulness": None}
+                "faithfulness": self._faithfulness()}
+
+    def _faithfulness(self) -> float | None:
+        from scripts.synapse_lib.knowledge_base.answer_eval import AnswerEvaluator
+
+        record = AnswerEvaluator(self).current() if self.latest() else None
+        return record["metrics"]["faithfulness"] if record else None
 
     def serving(self) -> str | None:
         alias = self._read(self.index_root / "current.json")

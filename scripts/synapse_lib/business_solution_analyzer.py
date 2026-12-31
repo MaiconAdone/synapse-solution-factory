@@ -124,6 +124,7 @@ class BusinessSolutionAnalyzer:
             "rag_scalability": self._rag_scalability(effective, text),
             "knowledge_strategy": self._knowledge_strategy(effective, text),
             "rag_architecture": self._rag_architecture(effective, text),
+            "chatbot_channels": self._chatbot_channels(effective, text),
             "ml_task": self._ml_task(effective, text, data_driven),
             "model_adaptation": self._model_adaptation(effective, text),
             "harness_engineering": self._harness_engineering(effective),
@@ -625,6 +626,30 @@ class BusinessSolutionAnalyzer:
             "ladder": catalog["ladder"],
             "candidates_from_brief": candidates,
             "rule": "Start with hybrid retrieval; each next architecture is recommended by synapse_rag.py evaluate and switched on in rag/rag_spec.json only after the person confirms; GraphRAG follows knowledge_strategy; multimodal is deferred.",
+        }
+
+    def _chatbot_channels(self, universe: str, text: str) -> dict[str, Any]:
+        """Channel and hand-off options for this company: suggested from the brief, chosen by the user."""
+        if not self._has(universe, "chatbot"):
+            return {"active": False, "reason": "No chatbot in this universe."}
+        channels = self._load_optional_json("config/chatbot_policy.json").get("channels", {})
+        if "options" not in channels:
+            return {"active": False, "reason": "config/chatbot_policy.json#channels.options not found."}
+        words = set(re.findall(r"[\w-]+", text))
+        options = []
+        for name, option in channels["options"].items():
+            signals = [hint for hint in option["hints"] if (hint in text if " " in hint else any(w == hint or w == hint + "s" for w in words))]
+            options.append({"channel": name, "label": option["label"], "fits": option["fits"], "signals": signals})
+        options.sort(key=lambda o: -len(o["signals"]))
+        return {
+            "active": True,
+            "policy_path": "config/chatbot_policy.json#channels",
+            "suggested": [o["channel"] for o in options if o["signals"]],
+            "options": options,
+            "handoff_options": channels["handoff_options"],
+            "until_decided": f"{channels['current']} test chat and local hand-off queue",
+            "pending_user_decisions": ["choose_chatbot_channel", "choose_handoff_destination"],
+            "rule": channels["rule"],
         }
 
     def _ml_task(self, universe: str, text: str, data_driven: dict[str, Any]) -> dict[str, Any]:

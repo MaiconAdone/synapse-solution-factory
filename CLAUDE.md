@@ -127,6 +127,7 @@ Arquivos oficiais:
 | simple | economy | 1200 | pergunta curta, pequena correcao, classificacao |
 | standard | balanced | 3000 | implementacao comum, ML simples, testes locais |
 | advanced | balanced | 5000 | RAG, MCP, fluxo hibrido |
+| rag_grounded | balanced | 12000 | resposta gerada com os 6 trechos recuperados |
 | enterprise | strong | 8000 | producao, seguranca, LGPD, arquitetura critica |
 | extreme | strong | 16000 | auditoria |
 
@@ -291,7 +292,7 @@ Use:
 - Gate de retrieval: `python scripts/run_evals.py retrieval` (recall@6 >= 0,85, MRR, nDCG).
 - Base de conhecimento do projeto (`config/rag_policy.json`,
   `docs/specifications/rag_knowledge_base.md`): `python scripts/synapse_rag.py
-  init|index|questions|evaluate|confirm|search|status` com os parametros dos
+  init|index|questions|evaluate|answers|confirm|search|status` com os parametros dos
   livros base lidos de `rag_scalability_policy.json` e `quality_gates.yaml`
   (nunca repetidos). `confirm --approver` e do dono do conhecimento e troca o
   alias do indice. Agentes: `python scripts/synapse_agents.py check|confirm`
@@ -299,13 +300,22 @@ Use:
   hash dos agentes e do registro). Arquiteturas de RAG (`rag_policy.json#architectures`):
   hibrido sempre; reranking, corrective, HyDE, Self-RAG, GraphRAG e agentic sobem
   como escada quando o `evaluate` recomenda e a pessoa confirma; multimodal adiado.
+- Fidelidade das respostas geradas (`config/rag_policy.json#answer_evaluation`):
+  `python scripts/synapse_rag.py answers` mostra so a estimativa de custo; medir
+  exige `--approver`, porque envia trechos mascarados ao provedor e cobra. Um juiz
+  (outro modelo) confere cada afirmacao contra os trechos, depois de acertar os
+  controles. Gates: fidelidade >= 0,90 e perguntas respondidas >= 0,80. Com
+  respostas geradas, o `confirm` do chatbot exige essa medicao. Nunca rode com
+  `--approver` por conta propria. SDK: `pip install -r requirements-llm.txt`.
 - Chatbot do projeto (`config/chatbot_policy.json`,
   `docs/specifications/chatbot_workflow.md`): `python scripts/synapse_chatbot.py
   init|conversations|chat|evaluate|confirm|handoffs|status`. So responde com o
   indice aprovado e cita fontes; roteia cada mensagem (resposta, esclarecimento,
   pessoa, fora do escopo); handoff mascarado para fila local; chat de teste no
   terminal. Gates em `quality_gates.yaml#chatbot`; `confirm --approver` e do
-  dono do atendimento.
+  dono do atendimento. Canal (site, WhatsApp, Teams/Slack, e-mail) e destino do
+  handoff sao escolhidos com o usuario ao iniciar cada projeto: o ADR traz as
+  opcoes em `chatbot_channels`; nunca fixe um canal.
 - RAG vs Knowledge Graph: `config/knowledge_graph_policy.json` e
   `docs/specifications/knowledge_graph_graphrag.md`. RAG e o padrao; o
   analisador so planeja `knowledge_graph` ou `graph_rag` com sinais de
@@ -394,7 +404,7 @@ Antes de chamar LLM:
   `--to prod` o aprovador nomeado. Fontes continuam somente leitura. Limites: 5 milhoes de
   linhas por execucao e 2% de quarentena; `halt`/`resume` param tudo. Relatorio matinal
   as 09:00 (`schedule` so mostra o comando). Gate: `python scripts/run_evals.py data_engineering`.
-- Fase 8b: destinos PostgreSQL, SQL Server e MySQL (Oracle depois). Depois do primeiro build em
+- Fase 8b: destinos PostgreSQL, SQL Server e MySQL (Oracle nao sera destino; segue como fonte somente leitura). Depois do primeiro build em
   dev, `suggest` detecta hierarquias (Snowflake) na Silver; `refine` aplica o que o usuario
   confirmou no chat (`--snowflake`, `--attribute`, `--scd2`, `--mart`, `--vault on|off`) e volta o
   modelo para rascunho. SCD 2 e Data Vault 2.0 so inserem (chaves SHA-256); marts sao views.

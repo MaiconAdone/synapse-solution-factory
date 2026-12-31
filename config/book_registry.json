@@ -1155,6 +1155,19 @@
         "scripts/synapse_lib/ml_workflow/association.py",
         "scripts/synapse_lib/ml_workflow/association_project.py"
       ]
+    },
+    {
+      "id": "answer-faithfulness-judge",
+      "decision": "Faithfulness of generated answers measured with the real model: the product's own answerer replies to the golden questions and a judge on another model splits each answer into claims and quotes the supporting passage; the quote is verified in code, the judge must first pass corpus-built controls, API errors are reported apart, the paid run needs a named approver, and generated-answer chatbots cannot be confirmed without it. Faithfulness 0.90 was confirmed by the user on 2026-12-15; answered rate 0.80, 10% errors, 3 control questions and the 12000-token rag_grounded profile (so all 6 passages reach the model) are the Synapse's proposal.",
+      "basis": "Synapse engineering decision (model-graded evaluation with deterministic checks)",
+      "applied_in": [
+        "config/rag_policy.json",
+        "config/cost_optimization_policy.json",
+        "evals/quality_gates.yaml",
+        "scripts/synapse_lib/knowledge_base/answer_eval.py",
+        "scripts/synapse_rag.py",
+        "scripts/synapse_lib/chatbot/service.py"
+      ]
     }
   ]
 }

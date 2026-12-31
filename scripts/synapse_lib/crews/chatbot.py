@@ -120,8 +120,8 @@ def _review(ws: Workspace) -> dict[str, Any]:
     decisions = []
     if approved:
         decisions = ["Fazer o UAT no chat de teste com o dono do atendimento e medir a contencao como linha de base (meta do dono do negocio).",
-                     f"Com respostas geradas, medir fidelidade >= {ws.kb.gates.get('faithfulness_min')} com citacao (run_evals.py rag).",
-                     "Destino real do handoff (e-mail, CRM, central) e novo canal (web, WhatsApp) so por ferramenta MCP aprovada.",
+                     ai.answers_step(ws.kb),
+                     "Escolher com a empresa o canal e o destino do handoff (chatbot_channels do ADR); a conexao entra por ferramenta MCP aprovada.",
                      "Promover pelo CI/CD com aprovador (synapse_ci.py pipeline)."]
     return {"summary": lines, "facts": {"approved": approved, "containment": containment}, "decisions": decisions}
 

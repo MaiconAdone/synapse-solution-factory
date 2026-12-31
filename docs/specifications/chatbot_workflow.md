@@ -60,9 +60,15 @@ aprovacao fica presa ao spec, as conversas e a versao do indice: editou, avalia
 de novo e o dono do atendimento aprova outra vez.
 
 A fidelidade das respostas geradas (`rag.faithfulness_min`, com citacao) e medida
-pelo eval de respostas com o answerer `llm`, nao aqui.
+por `python scripts/synapse_rag.py answers`. Com o answerer `llm`, o `confirm` so
+aceita o chatbot com essa medicao atual e aprovada.
 
 ## Canais
 
-Por enquanto so o chat de teste no terminal. Web ou WhatsApp entram depois que o
-eval de conversas passar e o dono do atendimento aprovar.
+O canal e o destino do handoff sao escolhidos com a empresa no inicio de cada
+projeto (decisao do usuario de 2026-12-31). O analisador grava `chatbot_channels`
+no ADR com as opcoes de `chatbot_policy.json#channels.options` (site, WhatsApp,
+Teams/Slack, e-mail), sugere pelos sinais do briefing e deixa a escolha pendente.
+Ate la vale o chat de teste no terminal e a fila local. As conexoes sao feitas no
+projeto depois da escolha, por ferramenta MCP aprovada, com o eval de conversas
+passando e o dono do atendimento de acordo.

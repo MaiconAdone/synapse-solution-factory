@@ -17,7 +17,7 @@ O fluxo le os parametros desses arquivos em tempo de execucao; nada e repetido.
    e modelos de embedding nunca se misturam.
 3. `questions`: rascunho `rag/golden_questions.jsonl` (pergunta e fonte esperada);
    o dono do conhecimento revisa e escreve as perguntas reais (minimo 10).
-4. `evaluate`: recuperacao hibrida (50 densos + 50 lexicais, RRF k=60, top 6),
+4. `evaluate` (gratuito): recuperacao hibrida (50 densos + 50 lexicais, RRF k=60, top 6),
    recall@6 >= 0,85, MRR >= 0,50, nDCG >= 0,50, precisao de contexto, latencia p95
    e sondagem de acesso (pergunta sem permissao nao pode ver trecho restrito).
 5. `confirm --approver "<dono do conhecimento>"`: troca o alias para a versao
@@ -26,8 +26,37 @@ O fluxo le os parametros desses arquivos em tempo de execucao; nada e repetido.
 
 Embedder padrao offline (`hashing`, lexical, para testes e bootstrap). Provedores
 reais (`openai`, `voyage`) so com a chave na variavel de ambiente e aprovacao para
-enviar conteudo do cliente. Fidelidade das respostas (>= 0,90, com citacao) e
-medida com respostas geradas, no eval de respostas do agente ou do chatbot.
+enviar conteudo do cliente.
+
+## Fidelidade das respostas geradas (modelo real)
+
+`python scripts/synapse_rag.py answers` (modulo
+`scripts/synapse_lib/knowledge_base/answer_eval.py`, politica
+`rag_policy.json#answer_evaluation`). Sem `--approver` nada e enviado: mostra
+quantas chamadas e o custo maximo estimado. Com `--approver "<nome>"`:
+
+1. Controles: o juiz precisa aceitar uma frase copiada de um trecho e recusar a
+   mesma frase com o numero trocado. Se errar, a medicao para ali.
+2. Cada pergunta de referencia passa pela recuperacao e pelo gerador de respostas
+   do proprio projeto (o do chatbot, quando existe).
+3. O juiz (tier forte, modelo diferente do que respondeu) separa a resposta em
+   afirmacoes e copia o trecho que comprova cada uma. Citacao que nao esta nos
+   trechos nao vale.
+
+| Metrica | Gate | Leitura |
+|---|---|---|
+| Fidelidade | >= 0,90 | media, por resposta, das afirmacoes comprovadas |
+| Perguntas respondidas | >= 0,80 | impede nota alta de quem so diz "nao sei" |
+| Fonte esperada citada, afirmacoes contraditas, trechos cortados | informativo | orienta a correcao |
+
+Falha de API nao conta como erro do modelo; acima de 10% das perguntas, rode de
+novo. `--sample N` serve para uma prova barata e nunca vale como gate. O resultado
+(`artifacts/rag/answers.json`, com `to_review` para a pessoa conferir) perde a
+validade se mudar indice, perguntas, spec, prompt ou modelo. O juiz tambem erra:
+o dono do conhecimento revisa as respostas de `to_review`.
+
+Requisitos: `pip install -r requirements-llm.txt` e credencial no ambiente
+(`ant auth login` ou `ANTHROPIC_API_KEY`), nunca em arquivo.
 
 ## Arquiteturas de RAG (escada)
 

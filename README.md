@@ -622,6 +622,7 @@ python .\scripts\synapse_rag.py init
 python .\scripts\synapse_rag.py index
 python .\scripts\synapse_rag.py questions
 python .\scripts\synapse_rag.py evaluate
+python .\scripts\synapse_rag.py answers   # fidelidade com o modelo real: sem --approver mostra so o custo
 python .\scripts\synapse_rag.py confirm --approver "<dono do conhecimento>"
 python .\scripts\synapse_agents.py check
 python .\scripts\synapse_agents.py confirm --approver "<responsavel pelas ferramentas>"

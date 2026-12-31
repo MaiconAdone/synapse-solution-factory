@@ -73,12 +73,14 @@ class LlmAnswerer:
     name = "llm"
 
     def __init__(self, gateway: Any, stable_context: str, task_type: str,
-                 checker: Callable[[str, list[str]], dict[str, Any]] | None = None, min_support: float = 0.0) -> None:
+                 checker: Callable[[str, list[str]], dict[str, Any]] | None = None, min_support: float = 0.0,
+                 profile: str | None = None) -> None:
         self.gateway = gateway
         self.stable_context = stable_context
         self.task_type = task_type
         self.checker = checker
         self.min_support = min_support
+        self.profile = profile
 
     def answer(self, question: str, hits: list[dict[str, Any]]) -> dict[str, Any]:
         from scripts.synapse_lib.llm_gateway import LlmRequest
@@ -87,11 +89,15 @@ class LlmAnswerer:
         result = self.gateway.complete(LlmRequest(
             task_type=self.task_type, user_message=question, stable_context=self.stable_context,
             dynamic_context=[f"[fonte: {h['source']}]\n{h['text']}" for h in hits], agent_id="project-chatbot",
-            prompt_id="chatbot_assistant", sources=sources))
+            prompt_id="chatbot_assistant", sources=sources, profile=self.profile))
+        # The gateway drops the last passages when the budget is short: cite and check only what the model saw.
+        hits = hits[: len(hits) - int(result.get("context_chunks_trimmed") or 0)]
+        sources = [h["source"] for h in hits]
         outcome = {"answered": "answered", "needs_clarification": "clarify"}.get(result.get("outcome", ""), "blocked")
         text = str(result.get("text", ""))
         cited = [s for s in sources if s in text]
-        answer = {"outcome": outcome, "text": text, "sources": cited or sources, "gateway_outcome": result.get("outcome")}
+        answer = {"outcome": outcome, "text": text, "sources": cited or sources, "gateway_outcome": result.get("outcome"),
+                  "passages_sent": len(hits)}
         if outcome == "answered" and self.checker is not None:
             verdict = self.checker(text, [h["text"] for h in hits])
             for sentence in verdict["unsupported"]:

@@ -27,8 +27,8 @@ Metricas de sucesso da 8a:
 Fase 8b (entregue): Snowflake schema, SCD tipo 2, Data Marts e Data Vault 2.0, e destinos
 SQL Server e MySQL (secao 16). Fase 8c (entregue): Data Lake, Delta Lake e Lakehouse locais,
 fontes de arquivo e referencias de instalacao (secao 17). Fase 8d (entregue): carga incremental
-por marca d'agua, CDC por consulta, exclusao logica e micro-lotes (secao 18). Proximo: Oracle
-quando houver instancia local para validar. Nuvem fica fora.
+por marca d'agua, CDC por consulta, exclusao logica e micro-lotes (secao 18). Oracle nao
+sera destino (decisao do usuario de 2026-12-31); segue como fonte somente leitura. Nuvem fica fora.
 
 ## 2. Principios (dos 7 videos de referencia)
 

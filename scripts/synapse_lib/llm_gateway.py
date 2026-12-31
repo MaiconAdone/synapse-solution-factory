@@ -190,6 +190,8 @@ class LlmGateway:
         if adapter is None:
             raise LlmGatewayError(f"no adapter registered for provider {self.provider}")
         prompt = build_prompt(request, dynamic)
+        if request.output_schema is not None:
+            prompt["output_schema"] = request.output_schema
         started = self.clock()
         response = adapter.complete(prompt, route["model"], max_output, route["effort"])
         latency_ms = round((self.clock() - started) * 1000, 3)
@@ -198,10 +200,13 @@ class LlmGateway:
             for key in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
         }
         record.update(usage)
-        record.update({"latency_ms": latency_ms, "estimated_cost_usd": self._cost(route["model"], usage), "context_chunks_trimmed": trimmed})
+        record.update({"latency_ms": latency_ms, "estimated_cost_usd": self._cost(route["model"], usage), "context_chunks_trimmed": trimmed,
+                       "stop_reason": response.stop_reason})
 
         if response.stop_reason == "refusal":
             return self._finish(record, "refused_by_model", {"text": ""})
+        if response.stop_reason in ("max_tokens", "schema_enforcement_failed"):  # incomplete: never delivered as an answer
+            return self._finish(record, "truncated", {"text": ""}, response)
         verdict = self.output_guard.check(
             response.text,
             schema=request.output_schema,
@@ -278,6 +283,9 @@ class AnthropicAdapter:
             kwargs["system"] = prompt["system"]
         if effort:
             kwargs["output_config"] = {"effort": effort}
+        schema = prompt.get("output_schema")
+        if schema and schema.get("additionalProperties") is False:  # the API only accepts closed schemas; others stay checked by OutputGuard
+            kwargs.setdefault("output_config", {})["format"] = {"type": "json_schema", "schema": schema}
         message = self.client.messages.create(**kwargs)
         text = "".join(block.text for block in message.content if getattr(block, "type", "") == "text")
         usage = message.usage

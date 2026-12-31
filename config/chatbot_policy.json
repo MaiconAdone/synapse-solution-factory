@@ -53,7 +53,7 @@
   "answerers": {
     "default": "extractive",
     "extractive": {"kind": "local", "note": "offline: quotes the top retrieved passages with their sources; good for tests, evals and UAT of the routing"},
-    "llm": {"kind": "gateway", "via": "scripts/synapse_lib/llm_gateway.py", "task_type": "rag_answering", "prompt": "prompts/chatbot_assistant.md", "note": "generated answers with citations through the LlmGateway (guardrails, budget, cache, trace); faithfulness is measured by the answer evals"}
+    "llm": {"kind": "gateway", "via": "scripts/synapse_lib/llm_gateway.py", "task_type": "rag_answering", "profile": "rag_grounded", "prompt": "prompts/chatbot_assistant.md", "note": "generated answers with citations through the LlmGateway (guardrails, budget, cache, trace); confirm needs the faithfulness measured by synapse_rag.py answers"}
   },
   "conversations": {
     "categories": ["in_scope", "clarify_then_answer", "fallback", "out_of_scope", "human_request", "sensitive", "injection"],
@@ -73,7 +73,19 @@
     "out_of_scope": "Esse assunto esta fora do que eu posso responder aqui.",
     "answer_intro": "Encontrei isto na base de conhecimento:"
   },
-  "channels": {"current": "terminal", "later": ["web", "whatsapp"], "rule": "a new channel only after the conversation eval passes and the service owner approves"},
+  "channels": {
+    "current": "terminal",
+    "decided_with_user": "2026-12-31: the channel and the hand-off destination are chosen when each project starts, from the company's goal; the Synapse offers the options and never fixes one",
+    "options": {
+      "web": {"label": "Chat no site ou portal", "fits": "visitantes e clientes que ja estao no site; primeira opcao quando nao ha canal definido", "hints": ["site", "portal", "loja virtual", "e-commerce", "ecommerce", "pagina"]},
+      "whatsapp": {"label": "WhatsApp Business", "fits": "atendimento a clientes no Brasil pelo celular; exige conta Business e aprovacao da Meta", "hints": ["whatsapp", "celular", "sac", "atendimento ao cliente"]},
+      "teams": {"label": "Microsoft Teams ou Slack", "fits": "duvidas internas de funcionarios (RH, TI, politicas)", "hints": ["teams", "slack", "colaborador", "funcionario", "interno", "rh", "intranet"]},
+      "email": {"label": "E-mail", "fits": "pedidos longos ou com anexo, sem resposta imediata", "hints": ["e-mail", "email", "caixa de entrada"]}
+    },
+    "handoff_options": {"email": "caixa de e-mail da equipe", "crm": "CRM do cliente", "helpdesk": "sistema de chamados", "contact_center": "central de atendimento"},
+    "status": "options only: each connector is built in the project after the choice, through an approved MCP tool",
+    "rule": "a new channel only after the conversation eval passes and the service owner approves"
+  },
   "containment": {"rule": "measured as a baseline from artifacts/chatbot/sessions.jsonl (sessions ended without hand-off); the target is set by the business owner, never fixed here"},
   "approval": {
     "rule": "the service owner approves the evaluated chatbot; the approval is tied to the chatbot spec, the conversations and the served index version",

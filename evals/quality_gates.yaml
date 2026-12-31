@@ -5,6 +5,7 @@ prompt:
 rag:
   recall_at_k_min: 0.85
   faithfulness_min: 0.90
+  answered_rate_min: 0.80
   citation_required: true
 ml:
   baseline_required: true

@@ -1,0 +1,3 @@
+# Modelo real (Claude) nos projetos com respostas geradas, HyDE ou medicao de fidelidade.
+# pip install -r requirements-llm.txt
+anthropic==2.25.0

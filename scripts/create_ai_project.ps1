@@ -2585,6 +2585,7 @@ function Finalize-SynapseSolutionProject {
             "scripts\run_rag_evals.ps1",
             "config\rag_policy.json",
             "scripts\synapse_rag.py",
+            "requirements-llm.txt",
             "scripts\synapse_agents.py",
             "docs\specifications\rag_knowledge_base.md"
         )) {

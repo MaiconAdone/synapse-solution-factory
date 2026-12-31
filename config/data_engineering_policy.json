@@ -35,7 +35,7 @@
     "postgresql": {"phase": "8a", "build": true, "fits": "warehouse and marts up to hundreds of millions of rows on one server"},
     "sqlserver": {"phase": "8b", "build": true, "fits": "clients already licensed on SQL Server; columnstore for large facts"},
     "mysql": {"phase": "8b", "build": true, "fits": "clients already on MySQL 8+; small and medium marts"},
-    "oracle": {"phase": "later", "build": false, "fits": "clients already licensed on Oracle (no local instance to validate yet)"},
+    "oracle": {"phase": "not_planned", "build": false, "fits": "user decision on 2026-12-31: Oracle is not a data engineering target; it stays available as a read-only source"},
     "duckdb_parquet_delta": {"phase": "8c", "build": true, "engine": "lakehouse", "fits": "lake and lakehouse, files, very large scans on one machine"}
   },
   "patterns": {
