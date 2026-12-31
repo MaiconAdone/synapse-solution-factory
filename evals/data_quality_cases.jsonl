@@ -14,3 +14,4 @@
 {"id": "dq-013", "inject": "orphan_foreign_keys", "expect": ["orphan_foreign_keys"], "tags": ["data_quality", "orphan_foreign_keys"]}
 {"id": "dq-014", "inject": "pii_in_free_text", "expect": ["pii_in_free_text"], "tags": ["data_quality", "pii_in_free_text"]}
 {"id": "dq-015", "inject": "table_empty", "expect": ["table_empty"], "tags": ["data_quality", "table_empty"]}
+{"id": "dq-016", "scenario": "structure", "tags": ["data_quality", "structure"]}

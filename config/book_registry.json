@@ -1197,6 +1197,17 @@
         "config/ml_policy.json",
         "scripts/synapse_lib/analytics/drafts.py"
       ]
+    },
+    {
+      "id": "structural-profile",
+      "decision": "The agents profile the client database (read only) to find keys, grain, relationships, cardinality and dependencies. Names suggest and values decide: a relationship needs at least 95% of its values in the parent, composite keys are counted on the whole table, and matches only by value are never used. Everything stays a proposal until the data owner declares it. Rates and limits are the Synapse's proposal.",
+      "basis": "own decision; profiling of the client database requested by the user on 2026-12-31",
+      "applied_in": [
+        "scripts/synapse_lib/data_quality/structure.py",
+        "scripts/synapse_lib/data_engineering/design.py",
+        "scripts/synapse_lib/crews/data_engineering.py",
+        "config/data_quality_policy.json"
+      ]
     }
   ]
 }

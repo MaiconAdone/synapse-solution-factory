@@ -53,7 +53,7 @@ def test_policy_is_valid_and_claude_code_subagents_are_in_sync():
     assert claude_agents.stale(ROOT, POLICY) == [], "run: python scripts/synapse_crew.py agents --sync"
     assert POLICY["order"] == ["data_engineering", "analytics", "ml", "ai", "chatbot"]
     files = claude_agents.expected(POLICY)
-    assert len(files) == 39 and not any("approval" in path for path in files)  # human checkpoints are not subagents
+    assert len(files) == 40 and not any("approval" in path for path in files)  # human checkpoints are not subagents
     modeler = files[".claude/agents/crews/data_engineering/de-dimensional-modeler.md"]
     assert "model: sonnet" in modeler and "synapse_de.py design" in modeler
     assert "synapse_de.py confirm" not in files[".claude/agents/crews/data_engineering/de-builder.md"]
@@ -82,7 +82,7 @@ def test_crew_runs_the_journey_stops_for_the_human_and_then_builds_in_dev(tmp_pa
     first = coordinator.run("data_engineering", work, PARAMS, by="Otto")
     steps = first["steps"]
     assert first["outcome"] == "awaiting_approval", first["results"]
-    assert [steps[k] for k in ("de-profiler", "de-relationships", "de-platform-architect", "de-dimensional-modeler", "de-load-engineer")] == ["done"] * 5
+    assert [steps[k] for k in ("de-profiler", "de-key-grain", "de-relationships", "de-platform-architect", "de-dimensional-modeler", "de-load-engineer")] == ["done"] * 6
     assert steps["de-model-approval"] == "awaiting_approval" and steps["de-builder"] == steps["de-reviewer"] == "blocked"
     assert first["usage"]["tool_runs"] == 3 and first["next"]["specialist"] == "de-model-approval"
     assert not any(word in " ".join(call) for call in runner.calls for word in ("confirm", "promote"))
@@ -90,6 +90,8 @@ def test_crew_runs_the_journey_stops_for_the_human_and_then_builds_in_dev(tmp_pa
     assert "synapse_de.py confirm --project loja" in report and "Modelador dimensional" in report and "fato fact_vendas" in report
     relations = next(r for r in first["results"] if r["specialist"] == "de-relationships")["analysis"]
     assert "relacionamentos declarados" in relations["summary"][0]
+    grain = next(r for r in first["results"] if r["specialist"] == "de-key-grain")["analysis"]
+    assert "granularidade identificada" in grain["summary"][0]
 
     # the person reviews and confirms the model (never the crew)
     confirm = subprocess.run([sys.executable, "scripts/synapse_de.py", "confirm", "--project", "loja", "--approver", "Maicon Adone"],
@@ -163,7 +165,7 @@ def test_specialists_write_llm_briefings_within_the_budget(tmp_path):
         "data_engineering", work, PARAMS, by="Otto")
     assert result["usage"]["llm_calls"] == 2 and len(adapter.prompts) == 2
     briefed = [r for r in result["results"] if r["briefing"]]
-    assert [r["specialist"] for r in briefed] == ["de-profiler", "de-relationships"]
+    assert [r["specialist"] for r in briefed] == ["de-profiler", "de-key-grain"]
     report = (tmp_path / "synapse" / result["report"]).read_text(encoding="utf-8")
     assert "Resumo do especialista (IA)" in report and "Decida o destino." in report
     sent = json.dumps(adapter.prompts, ensure_ascii=False)
@@ -179,7 +181,7 @@ def test_subagent_sync_writes_and_prunes_generated_files(tmp_path):
     stray.write_text("old", encoding="utf-8")
     assert ".claude/agents/crews/data_engineering/old-agent.md" in claude_agents.stale(tmp_path, POLICY)
     written = claude_agents.sync(tmp_path, POLICY)
-    assert len(written) == 39 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
+    assert len(written) == 40 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
     assert claude_agents.sync(tmp_path, POLICY) == []  # idempotent
 
 

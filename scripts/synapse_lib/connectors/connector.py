@@ -122,6 +122,36 @@ class ReadOnlyConnector:
             for row in result.rows
         ]
 
+    def list_constraints(self) -> list[dict[str, Any]]:
+        """Primary keys, unique keys and foreign keys of the allowlisted tables, from the database catalog."""
+        if not self.engine.constraints_sql:
+            return []
+        rows = self._execute(self.engine.constraints_sql, {}, "catalog", mask=False, max_rows=200_000).rows
+
+        def named(schema: Any, table: Any) -> str:
+            full = f"{schema}.{table}"
+            return str(table) if schema in (None, "", "main") or not table_allowed(full, self.allowed) else full
+
+        grouped: dict[tuple[str, ...], list[list[Any]]] = {}
+        for row in rows:
+            grouped.setdefault((str(row[0]), str(row[1]), str(row[2]), str(row[3])), []).append(row)
+        found = []
+        for (kind, schema, table, name), parts in grouped.items():
+            parts.sort(key=lambda row: int(row[5] or 0))
+            own = named(schema, table)
+            if not table_allowed(own, self.allowed) or any(row[4] is None for row in parts):  # expression index: not a column key
+                continue
+            item: dict[str, Any] = {"kind": kind, "table": own, "name": name, "columns": [str(row[4]) for row in parts]}
+            if kind == "FK":
+                item["ref_table"] = named(parts[0][6], parts[0][7])
+                item["ref_columns"] = [None if row[8] is None else str(row[8]) for row in parts]
+            found.append(item)
+        keys = {item["table"]: item["columns"] for item in found if item["kind"] == "PK"}
+        for item in found:
+            if item["kind"] == "FK" and None in item["ref_columns"]:  # SQLite: REFERENCES parent without naming the column
+                item["ref_columns"] = keys.get(item["ref_table"], [])
+        return [item for item in found if item["kind"] != "FK" or len(item["ref_columns"]) == len(item["columns"])]
+
     def sample_rows(self, table: str, limit: int | None = None) -> QueryResult:
         check_identifier(table, self.allowed)
         size = min(int(limit or self.limits["sample_rows"]), int(self.limits["sample_rows"]))

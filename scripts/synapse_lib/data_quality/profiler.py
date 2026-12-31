@@ -21,6 +21,7 @@ from typing import Any
 
 from scripts.synapse_lib.connectors.connector import ReadOnlyConnector
 from scripts.synapse_lib.connectors.guard import QueryRejected
+from scripts.synapse_lib.data_quality.structure import StructureProfiler
 
 NUMERIC_TYPES = ("int", "decimal", "numeric", "float", "real", "double", "money", "number", "serial")
 DATE_TYPES = ("date", "time", "timestamp")
@@ -142,9 +143,20 @@ class DataQualityProfiler:
         source = getattr(connector, "source", {}) or {}
         self.optional_columns = {item.lower() for item in source.get("optional_columns", [])}
         self.historical_tables = {item.lower() for item in source.get("historical_tables", [])}
+        self._constraints: list[dict[str, Any]] | None = None
+        self._structure: StructureProfiler | None = None
         self.pii_scan_exclude = {item.lower() for item in source.get("pii_scan_exclude", [])}
 
     # --- discovery ----------------------------------------------------------------------
+    def constraints(self) -> list[dict[str, Any]]:
+        """Keys and foreign keys of the database catalog; empty when the engine has none or the login cannot read them."""
+        if self._constraints is None:
+            try:
+                self._constraints = self.connector.list_constraints() if hasattr(self.connector, "list_constraints") else []
+            except Exception:  # noqa: BLE001 - driver errors differ per engine; the profile goes on without the catalog
+                self._constraints = []
+        return self._constraints
+
     def discover(self) -> dict[str, Any]:
         tables = []
         for item in self.connector.list_tables():
@@ -170,6 +182,12 @@ class DataQualityProfiler:
             {"from": item["from"], "to": item["to"], "origin": "declared"}
             for item in self.connector.source.get("relationships", [])
         ]
+        taken = {item["from"] for item in declared}
+        declared += [
+            {"from": f"{item['table']}.{item['columns'][0]}", "to": f"{item['ref_table']}.{item['ref_columns'][0]}", "origin": "database"}
+            for item in self.constraints()
+            if item["kind"] == "FK" and len(item["columns"]) == 1 and item["ref_table"] in tables and f"{item['table']}.{item['columns'][0]}" not in taken
+        ]
         names = {table.split(".")[-1].lower(): table for table in tables}
         inferred = []
         for table in tables:
@@ -185,15 +203,32 @@ class DataQualityProfiler:
                 key = found.get("id") or found.get(name.lower())  # clientes.id, or clientes.cliente_id named like the child column
                 if key:
                     inferred.append({"from": f"{table}.{name}", "to": f"{parent}.{key}", "origin": "inferred"})
-        known = {(item["from"], item["to"]) for item in declared}
-        return declared + [item for item in inferred if (item["from"], item["to"]) not in known]
+        known = {item["from"] for item in declared}  # what the owner or the database says wins over the name of the column
+        return declared + [item for item in inferred if item["from"] not in known]
+
+    def _structural(self, catalog: dict[str, Any]) -> dict[str, Any] | None:
+        """Keys, grain and relationships proved by the values; corrects the catalog that the model design reads."""
+        if self._structure is None:
+            return None
+        structure = self._structure.report()
+        measured = {(r["from"], r["to"]): r for r in structure["relationships"]}
+        kept = [r for r in catalog["relationships"]
+                if r["origin"] != "inferred" or measured.get((r["from"], r["to"]), {}).get("confidence") != "rejected"]
+        taken = {r["from"] for r in kept}
+        kept += [{"from": r["from"], "to": r["to"], "origin": "profiled"} for r in structure["relationships"]
+                 if r["origin"] == "name_and_values" and r["confidence"] == "high" and r["from"] not in taken]
+        catalog["relationships"] = kept
+        return structure
 
     # --- profiling ----------------------------------------------------------------------
     def profile_source(self, tables: list[str] | None = None) -> dict[str, Any]:
         catalog = self.discover()
+        if hasattr(self.connector, "source") and self.policy.get("structure", {}).get("enabled"):
+            self._structure = StructureProfiler(self.connector, self.policy, self.constraints())
         selected = [table for table in catalog["tables"] if not tables or table["table"] in tables]
         reports = [self.profile_table(table["table"], table["columns"]) for table in selected]
         by_table = {report.table: report for report in reports}
+        structure = self._structural(catalog)
         for relation in catalog["relationships"]:
             child_table = relation["from"].rsplit(".", 1)[0]
             if child_table in by_table:
@@ -209,6 +244,7 @@ class DataQualityProfiler:
             "generated_at": self.now.isoformat(),
             "catalog": catalog,
             "tables": [self._public(report) for report in reports],
+            "structure": structure,
             "summary": {
                 "tables": len(reports),
                 "average_score": round(sum(r.score for r in reports) / len(reports), 1) if reports else None,
@@ -243,6 +279,12 @@ class DataQualityProfiler:
             values = [row[index[name]] for row in rows] if name in index else []
             stats = self._column(table, column, position, aggregates, row_count, values, keys, report)
             report.columns[name] = stats
+        if self._structure is not None and row_count:
+            info = self._structure.add_table(table, columns, {k: v for k, v in report.columns.items()}, row_count, rows, index,
+                                             conventional_keys(table, [c["column"] for c in columns]))
+            for key in info["near_keys"]:
+                if key["origin"] == "declared" and len(key["columns"]) > 1:
+                    report.issues.append(self._issue("key_duplicated", table, None, f"{key['repeated']} rows repeat the key {' + '.join(key['columns'])}"))
         self._freshness(table, report, {c["column"]: [row[index[c["column"]]] for row in rows] for c in columns if c["column"] in index}, columns)
         return report
 
@@ -268,7 +310,9 @@ class DataQualityProfiler:
         if name in keys:
             if non_null is not None and non_null < row_count:
                 report.issues.append(self._issue("key_null", table, name, f"{row_count - non_null} rows without key"))
-            if distinct is not None and non_null and distinct < non_null:
+            # each column of a composite key repeats by design; the whole key is checked by the structure profile
+            composite = len(keys) > 1 and bool(self._declared_key(table))
+            if not composite and distinct is not None and non_null and distinct < non_null:
                 report.issues.append(self._issue("key_duplicated", table, name, f"{non_null - distinct} duplicated key values"))
         if column.get("sensitive"):
             return stats
@@ -384,8 +428,14 @@ class DataQualityProfiler:
             return {}  # e.g. a column named like a SQL keyword; distribution checks still run on the sample
         return {column.lower(): int(value) for column, value in zip(result.columns, result.rows[0])} if result.rows else {}
 
+    def _declared_key(self, table: str) -> list[str]:
+        """Key said by the owner (primary_keys) or by the primary key of the database."""
+        source = getattr(self.connector, "source", {}) or {}
+        database: list[str] = next((c["columns"] for c in self.constraints() if c["kind"] == "PK" and c["table"] == table), [])
+        return list(source.get("primary_keys", {}).get(table) or database)
+
     def _keys(self, table: str, columns: list[dict[str, Any]]) -> set[str]:
-        declared = self.connector.source.get("primary_keys", {}).get(table)
+        declared = self._declared_key(table)
         if declared:
             return set(declared)
         return set(conventional_keys(table, [c["column"] for c in columns]))

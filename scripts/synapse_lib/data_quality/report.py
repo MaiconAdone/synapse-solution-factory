@@ -51,8 +51,28 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines += ["| Severidade | Dimensao | Coluna | Problema | Acao sugerida |", "|---|---|---|---|---|"]
         for issue in table["issues"]:
             lines.append(f"| {issue['severity']} | {issue['dimension']} | {issue['column'] or '-'} | {issue['detail']} | {issue['action']} |")
+    lines += render_structure(report.get("structure"))
     lines += ["", "Relatorio sem valores de linha; colunas sensiveis aparecem mascaradas.", ""]
     return "\n".join(lines)
+
+
+def render_structure(structure: dict[str, Any] | None) -> list[str]:
+    """Keys, grain and relationships in Markdown lines."""
+    if not structure:
+        return []
+    lines = ["", "## Estrutura do banco", "", "Proposta medida nos dados: o dono dos dados confirma antes de declarar em `config/data_sources.json`.", "",
+             "| Tabela | Papel provavel | Granularidade | Confianca |", "|---|---|---|---|"]
+    lines += [f"| {t['table']} | {t['role']} | {t['grain']['text']} | {t['grain']['confidence']} |" for t in structure["tables"]]
+    if structure["relationships"]:
+        lines += ["", "| Relacionamento | Origem | Valores encontrados | Cardinalidade | Linhas por pai | Confianca |", "|---|---|---|---|---|---|"]
+        lines += [f"| {r['from']} -> {r['to']} | {r['origin']} | {'-' if r['match_rate'] is None else format(r['match_rate'], '.1%')} | "
+                  f"{r['cardinality']}{' opcional' if r['optional'] else ''} | {r['rows_per_parent'] or '-'} | {r['confidence']} |" for r in structure["relationships"]]
+    dependencies = [f"- {t['table']}: {d['from']} determina {d['to']}" for t in structure["tables"] for d in t["dependencies"]]
+    if dependencies:
+        lines += ["", "Dependencias entre colunas (hierarquia ou atributo repetido):", "", *dependencies]
+    if structure["notes"]:
+        lines += ["", "Nao verificado:", "", *(f"- {note}" for note in structure["notes"])]
+    return lines
 
 
 def render_contract(report: dict[str, Any]) -> str:

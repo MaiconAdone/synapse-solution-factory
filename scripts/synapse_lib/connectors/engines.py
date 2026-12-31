@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -50,6 +50,9 @@ class Engine:
     random_order: str = "RANDOM()"
     # Random sample without sorting the table (linear scan). Percent in (0, 100].
     sampled_select: Callable[[str, float], str] | None = None
+
+    # Keys and foreign keys of the catalog: kind (PK, UQ, FK), schema, table, constraint, column, position, ref schema, ref table, ref column.
+    constraints_sql: str = ""
 
     # Cursor that streams rows instead of loading the whole result (server-side when the driver needs it).
     stream_cursor: Callable[[Any], Any] = lambda connection: connection.cursor()
@@ -204,6 +207,67 @@ INFO_SCHEMA_COLUMNS = (
     "WHERE table_schema = :schema AND table_name = :table ORDER BY ordinal_position"
 )
 
+CONSTRAINTS_SQL = {
+    "sqlserver": (
+        "SELECT CASE WHEN i.is_primary_key = 1 THEN 'PK' ELSE 'UQ' END, s.name, t.name, i.name, c.name, ic.key_ordinal, NULL, NULL, NULL "
+        "FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id JOIN sys.schemas s ON s.schema_id = t.schema_id "
+        "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0 "
+        "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.is_unique = 1 AND i.has_filter = 0 "
+        "UNION ALL SELECT 'FK', s.name, t.name, f.name, c.name, fc.constraint_column_id, rs.name, rt.name, rc.name "
+        "FROM sys.foreign_keys f JOIN sys.foreign_key_columns fc ON fc.constraint_object_id = f.object_id "
+        "JOIN sys.tables t ON t.object_id = f.parent_object_id JOIN sys.schemas s ON s.schema_id = t.schema_id "
+        "JOIN sys.columns c ON c.object_id = fc.parent_object_id AND c.column_id = fc.parent_column_id "
+        "JOIN sys.tables rt ON rt.object_id = f.referenced_object_id JOIN sys.schemas rs ON rs.schema_id = rt.schema_id "
+        "JOIN sys.columns rc ON rc.object_id = fc.referenced_object_id AND rc.column_id = fc.referenced_column_id"
+    ),
+    # pg_catalog and not information_schema: the latter hides constraints from read-only logins.
+    "postgresql": (
+        "SELECT CASE WHEN i.indisprimary THEN 'PK' ELSE 'UQ' END, CAST(n.nspname AS text), CAST(t.relname AS text), CAST(x.relname AS text), "
+        "CAST(a.attname AS text), k.ord, CAST(NULL AS text), CAST(NULL AS text), CAST(NULL AS text) "
+        "FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_class x ON x.oid = i.indexrelid JOIN pg_namespace n ON n.oid = t.relnamespace "
+        "CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord) JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum "
+        "WHERE i.indisunique AND i.indpred IS NULL AND i.indexprs IS NULL AND k.ord <= i.indnkeyatts "
+        "AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') "
+        "UNION ALL SELECT 'FK', CAST(n.nspname AS text), CAST(t.relname AS text), CAST(f.conname AS text), CAST(a.attname AS text), k.ord, "
+        "CAST(rn.nspname AS text), CAST(r.relname AS text), CAST(ra.attname AS text) "
+        "FROM pg_constraint f JOIN pg_class t ON t.oid = f.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace "
+        "JOIN pg_class r ON r.oid = f.confrelid JOIN pg_namespace rn ON rn.oid = r.relnamespace "
+        "CROSS JOIN LATERAL unnest(f.conkey, f.confkey) WITH ORDINALITY AS k(own, ref, ord) "
+        "JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.own JOIN pg_attribute ra ON ra.attrelid = r.oid AND ra.attnum = k.ref "
+        "WHERE f.contype = 'f'"
+    ),
+    "mysql": (
+        "SELECT CASE WHEN index_name = 'PRIMARY' THEN 'PK' ELSE 'UQ' END, table_schema, table_name, index_name, column_name, seq_in_index, NULL, NULL, NULL "
+        "FROM information_schema.statistics WHERE non_unique = 0 AND table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys') "
+        "UNION ALL SELECT 'FK', table_schema, table_name, constraint_name, column_name, ordinal_position, "
+        "referenced_table_schema, referenced_table_name, referenced_column_name "
+        "FROM information_schema.key_column_usage WHERE referenced_table_name IS NOT NULL"
+    ),
+    "oracle": (
+        "SELECT CASE c.CONSTRAINT_TYPE WHEN 'P' THEN 'PK' WHEN 'U' THEN 'UQ' ELSE 'FK' END, c.OWNER, c.TABLE_NAME, c.CONSTRAINT_NAME, k.COLUMN_NAME, k.POSITION, "
+        "r.OWNER, r.TABLE_NAME, r.COLUMN_NAME FROM ALL_CONSTRAINTS c "
+        "JOIN ALL_CONS_COLUMNS k ON k.OWNER = c.OWNER AND k.CONSTRAINT_NAME = c.CONSTRAINT_NAME "
+        "LEFT JOIN ALL_CONS_COLUMNS r ON r.OWNER = c.R_OWNER AND r.CONSTRAINT_NAME = c.R_CONSTRAINT_NAME AND r.POSITION = k.POSITION "
+        "WHERE c.CONSTRAINT_TYPE IN ('P', 'U', 'R') AND c.STATUS = 'ENABLED'"
+    ),
+    "firebird": (
+        "SELECT CASE TRIM(c.RDB$CONSTRAINT_TYPE) WHEN 'PRIMARY KEY' THEN 'PK' WHEN 'UNIQUE' THEN 'UQ' ELSE 'FK' END, 'main', TRIM(c.RDB$RELATION_NAME), "
+        "TRIM(c.RDB$CONSTRAINT_NAME), TRIM(s.RDB$FIELD_NAME), s.RDB$FIELD_POSITION, 'main', TRIM(rc.RDB$RELATION_NAME), TRIM(rs.RDB$FIELD_NAME) "
+        "FROM RDB$RELATION_CONSTRAINTS c JOIN RDB$INDEX_SEGMENTS s ON s.RDB$INDEX_NAME = c.RDB$INDEX_NAME "
+        "LEFT JOIN RDB$REF_CONSTRAINTS f ON f.RDB$CONSTRAINT_NAME = c.RDB$CONSTRAINT_NAME "
+        "LEFT JOIN RDB$RELATION_CONSTRAINTS rc ON rc.RDB$CONSTRAINT_NAME = f.RDB$CONST_NAME_UQ "
+        "LEFT JOIN RDB$INDEX_SEGMENTS rs ON rs.RDB$INDEX_NAME = rc.RDB$INDEX_NAME AND rs.RDB$FIELD_POSITION = s.RDB$FIELD_POSITION "
+        "WHERE c.RDB$CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY')"
+    ),
+    "sqlite": (
+        "SELECT 'PK', 'main', m.name, 'pk', p.name, p.pk, NULL, NULL, NULL FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' AND p.pk > 0 "
+        "UNION ALL SELECT 'UQ', 'main', m.name, l.name, i.name, i.seqno, NULL, NULL, NULL FROM sqlite_master m, pragma_index_list(m.name) l, pragma_index_info(l.name) i "
+        "WHERE m.type = 'table' AND l.\"unique\" = 1 AND l.partial = 0 AND l.origin <> 'pk' "
+        "UNION ALL SELECT 'FK', 'main', m.name, 'fk' || f.id, f.\"from\", f.seq, 'main', f.\"table\", f.\"to\" "
+        "FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table'"
+    ),
+}
+
 ENGINES: dict[str, Engine] = {
     "sqlserver": Engine(
         "sqlserver", "qmark", lambda name: f"[{name}]", _connect_sqlserver, (), (),
@@ -270,6 +334,8 @@ ENGINES: dict[str, Engine] = {
         "SELECT name, type, CASE WHEN \"notnull\" = 1 THEN 'NO' ELSE 'YES' END FROM pragma_table_info(:table)",
     ),
 }
+
+ENGINES = {name: replace(engine, constraints_sql=CONSTRAINTS_SQL.get(name, "")) for name, engine in ENGINES.items()}
 
 
 def get_engine(name: str) -> Engine:

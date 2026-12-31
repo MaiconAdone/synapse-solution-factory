@@ -2831,6 +2831,7 @@ function Run-ProjectValidation {
         "ruff.toml",
         "tests\test_qa_contract.py",
         "scripts\synapse_lib\data_quality\profiler.py",
+        "scripts\synapse_lib\data_quality\structure.py",
         "evals\data_quality_cases.jsonl",
         "config\solution_recommendation_policy.json",
         "scripts\synapse_lib\recommendation\advisor.py",

@@ -36,8 +36,9 @@ Ordem: Engenharia de Dados (ativa, piloto) -> Analise e Visualizacao (ativa)
 
 | Especialista | Faz | Ferramenta | Autonomia |
 |---|---|---|---|
-| Perfilador | perfila as fontes e mede a qualidade | `synapse_data.py quality` | leitura |
-| Analista de relacionamentos | relacionamentos declarados e inferidos, orfaos, tabelas sem chave | le o relatorio de QA | leitura |
+| Perfilador | perfila o banco do cliente: qualidade e estrutura | `synapse_data.py quality` | leitura |
+| Analista de chaves e granularidade | o que cada linha representa: chaves simples e compostas, historico, chaves repetidas, papel da tabela, dependencias entre colunas | le o relatorio de QA | leitura |
+| Analista de relacionamentos | relacionamentos conferidos nos valores, cardinalidade, orfaos, nomes que enganam | le o relatorio de QA | leitura |
 | Arquiteto de plataforma | padrao e plataforma (DW ou lakehouse) com evidencia | `synapse_de.py advise` | leitura |
 | Modelador dimensional | fatos, medidas, dimensoes, grao, marts, vault | `synapse_de.py design` / `suggest` | rascunho |
 | Engenheiro de carga e jobs | propostas de carga (full, marca d'agua, CDC) e comando do agendador | `synapse_de.py schedule` | leitura |

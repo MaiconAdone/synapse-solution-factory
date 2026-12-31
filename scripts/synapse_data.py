@@ -9,6 +9,7 @@
     python scripts/synapse_data.py query    --source <id> --sql "SELECT ..." [--param chave=valor]
     python scripts/synapse_data.py discover --source <id>                 # catalogo + relacionamentos
     python scripts/synapse_data.py quality  --source <id> [--table <t>]   # QA de dados + relatorio
+    python scripts/synapse_data.py structure --source <id>                # chaves, granularidade e relacionamentos provados pelos valores
     python scripts/synapse_data.py recommend --source <id> [--problem "..."]   # solucao mais simples que os dados sustentam
     python scripts/synapse_data.py extract  --source <id> --table <t> --dataset <nome>   # camada bruta
     python scripts/synapse_data.py clean    --dataset <nome>                # camada limpa
@@ -61,7 +62,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("engines")
     sub.add_parser("validate")
-    for name in ("tables", "describe", "sample", "named", "query", "discover", "quality"):
+    for name in ("tables", "describe", "sample", "named", "query", "discover", "quality", "structure"):
         command = sub.add_parser(name)
         command.add_argument("--source", required=True)
         if name in {"describe", "sample"}:
@@ -74,7 +75,7 @@ def main() -> int:
             command.add_argument("--sql", required=True)
         if name in {"named", "query"}:
             command.add_argument("--param", action="append")
-        if name == "quality":
+        if name in {"quality", "structure"}:
             command.add_argument("--table", action="append", help="limit to these tables (repeatable)")
     extraction = sub.add_parser("extract")
     extraction.add_argument("--source", required=True)
@@ -161,10 +162,14 @@ def main() -> int:
                     subprocess.run([sys.executable, str(ROOT / "scripts" / "synapse_ops.py"), "run", "--source", args.source, "--trigger", "on_load"], check=False)
             elif args.command == "discover":
                 _print(DataQualityProfiler(connector, ROOT).discover())
-            elif args.command == "quality":
+            elif args.command in {"quality", "structure"}:
                 quality_policy = load_quality_policy(ROOT)
                 report = DataQualityProfiler(connector, ROOT, policy=quality_policy).profile_source(args.table)
                 target = write_outputs(report, ROOT, quality_policy["outputs"]["reports_dir"])
+                if args.command == "structure":
+                    _print({**report["structure"], "reports": str(target.relative_to(ROOT)),
+                            "next": "confirme com o dono dos dados e copie declare para a fonte em config/data_sources.json"})
+                    return 0
                 _print({"summary": report["summary"], "scores": {t["table"]: t["score"] for t in report["tables"]}, "reports": str(target.relative_to(ROOT))})
                 return 0 if report["summary"]["critical_issues"] == 0 else 1
         finally:

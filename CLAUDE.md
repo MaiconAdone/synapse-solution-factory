@@ -375,7 +375,8 @@ Antes de chamar LLM:
   consultas nomeadas pelo gateway MCP. Pergunte ao usuario fontes, tabelas,
   nomes das variaveis de credencial e se ha replica de leitura.
 - QA de dados antes de construir: `config/data_quality_policy.json`,
-  `python scripts/synapse_data.py discover|quality --source <id>` (completude,
+  `python scripts/synapse_data.py discover|quality|structure --source <id>` (`structure`:
+  chaves, granularidade e relacionamentos provados pelos valores, para o dono confirmar; completude,
   unicidade, validade, consistencia, atualidade, integridade e privacidade;
   nota por tabela; relatorio sem valores em `artifacts/data_quality/`). Gate:
   `python scripts/run_evals.py data_quality`.

@@ -82,6 +82,8 @@ class Workspace:
     def evidence(self, kind: str) -> bool:
         if kind == "quality_report":
             return self.quality_report() is not None
+        if kind == "structure_profile":
+            return "structure" in (self.quality_report() or {})  # reports from before the structural profile run again
         if kind == "advice":
             return self.advice() is not None
         if kind == "model":
@@ -113,19 +115,51 @@ def _profile(ws: Workspace) -> dict[str, Any]:
     return {"summary": lines, "facts": {"summary": summary, "tables": tables}, "decisions": decisions}
 
 
+def _structure(ws: Workspace) -> dict[str, Any]:
+    structure = (ws.quality_report() or {}).get("structure")
+    if not structure:
+        return {"summary": ["Sem perfil da estrutura ainda."], "facts": {}, "decisions": []}
+    tables = structure["tables"]
+    unknown = [t["table"] for t in tables if not t["grain"]["columns"]]
+    lines = [f"{len(tables)} tabelas; granularidade identificada em {len(tables) - len(unknown)}."]
+    lines += [f"{t['table']} ({t['role']}): {t['grain']['text']}" for t in tables[:20]]
+    lines += [f"{t['table']}: {d['from']} determina {d['to']}" for t in tables for d in t["dependencies"]][:10]
+    lines += structure["notes"][:5]
+    decisions = [f"Confirmar a granularidade de {t['table']}: {t['grain']['text']}." for t in tables if t["grain"]["confidence"] == "medium"][:10]
+    decisions += [f"{t['table']}: a chave {' + '.join(k['columns'])} tem {k['repeated']} linhas repetidas ou vazias; decidir qual vale." for t in tables for k in t["near_keys"]][:10]
+    decisions += [f"Informar o que identifica uma linha de {name}." for name in unknown[:10]]
+    declared = {name: key for name, key in structure["declare"]["primary_keys"].items()}
+    if declared:
+        decisions.append("Declarar as chaves confirmadas em primary_keys da fonte (config/data_sources.json).")
+    return {"summary": lines, "facts": {"tables": [{k: t[k] for k in ("table", "role", "grain", "keys", "near_keys")} for t in tables], "primary_keys": declared},
+            "decisions": decisions}
+
+
 def _relationships(ws: Workspace) -> dict[str, Any]:
     report = ws.quality_report()
     if report is None:
         return {"summary": ["Sem relatorio de QA: os relacionamentos saem do perfil."], "facts": {}, "decisions": []}
     relations = report.get("catalog", {}).get("relationships", [])
-    declared = [r for r in relations if r.get("origin") == "declared"]
-    inferred = [r for r in relations if r.get("origin") != "declared"]
+    declared = [r for r in relations if r.get("origin") in {"declared", "database"}]
+    inferred = [r for r in relations if r.get("origin") not in {"declared", "database"}]
+    measured = {(r["from"], r["to"]): r for r in (report.get("structure") or {}).get("relationships", [])}
+    rejected = [r for r in measured.values() if r["confidence"] == "rejected"]
+    chance = [r for r in measured.values() if r["confidence"] == "low"]
+
+    def proof(relation: dict[str, Any]) -> str:
+        found = measured.get((relation["from"], relation["to"]))
+        if not found or found["match_rate"] is None:
+            return "valores nao conferidos"
+        return f"{found['match_rate']:.1%} dos valores existem no pai, {found['cardinality']}, {found['rows_per_parent']} linhas por pai"
+
     orphans = [{"table": t.get("table"), "column": i.get("column"), "detail": i.get("detail")}
                for t in report.get("tables", []) for i in t.get("issues", []) if i.get("code") == "orphan_foreign_keys"]
     related = {r["from"].rsplit(".", 1)[0] for r in relations} | {r["to"].rsplit(".", 1)[0] for r in relations}
     isolated = sorted(str(t.get("table")) for t in report.get("tables", []) if t.get("table") not in related)
-    lines = [f"{len(declared)} relacionamentos declarados e {len(inferred)} inferidos pelo nome das colunas; {len(orphans)} com orfaos."]
-    lines += [f"inferido: {r['from']} -> {r['to']}" for r in inferred[:10]]
+    lines = [f"{len(declared)} relacionamentos declarados e {len(inferred)} encontrados no perfil; {len(orphans)} com orfaos."]
+    lines += [f"inferido: {r['from']} -> {r['to']} ({proof(r)})" for r in inferred[:10]]
+    lines += [f"descartado: {r['from']} -> {r['to']} (o nome sugere, mas so {r['match_rate']:.1%} dos valores existem no pai)" for r in rejected[:5]]
+    lines += [f"possivel coincidencia: {r['from']} -> {r['to']} (valores batem, o nome nao)" for r in chance[:5]]
     lines += [f"orfaos: {o['table']}.{o['column']} ({o['detail']})" for o in orphans[:5]]
     if isolated:
         lines.append(f"tabelas sem relacionamento: {', '.join(isolated[:10])}")
@@ -228,9 +262,10 @@ def _review(ws: Workspace) -> dict[str, Any]:
     return {"summary": lines, "facts": {"ready_for_staging": ready, "critical_issues": critical}, "decisions": decisions}
 
 
-EVIDENCE = {"quality_report", "advice", "model", "model_confirmed", "dev_validated"}
+EVIDENCE = {"quality_report", "structure_profile", "advice", "model", "model_confirmed", "dev_validated"}
 ANALYSES = {
     "profile": _profile,
+    "structure": _structure,
     "relationships": _relationships,
     "advice": _advice,
     "model": _model,

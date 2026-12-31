@@ -18,7 +18,33 @@ allowlisted tables: columns, types, nullability, sensitive-column flags, row cou
 and relationships - declared in `config/data_sources.json`
 (`relationships: [{"from": "schema.tabela.coluna", "to": "schema.tabela.coluna"}]`)
 or inferred from `<nome>_id` columns pointing to an allowlisted `<nome>`/`<nome>s`
-table with an `id` column.
+table with an `id` column. Foreign keys of the database catalog enter with origin
+`database` and win over the name of the column.
+
+## Structure: keys, grain and relationships
+
+`quality` also profiles the structure (`scripts/synapse_lib/data_quality/structure.py`,
+limits in `data_quality_policy.json#structure`); `python scripts/synapse_data.py structure
+--source <id>` prints it. Names suggest, values decide:
+
+- Keys: primary and unique keys of the catalog; single columns unique over the whole
+  table; when there is none, combinations of 2 or 3 columns, discarded on the sample
+  first and then counted on the whole table. A key with up to 2% of repeated rows is
+  reported as repeated, never hidden.
+- Grain: what one row represents (`uma linha por pedido_id + item`), including history
+  (`cod_produto + mes`), with its confidence.
+- Relationships: a candidate by name is trusted only when at least 95% of its distinct
+  values exist in the parent (80% is medium; below that it is rejected and leaves the
+  catalog). A match only by value is shown as a possible coincidence and never used.
+  Each one has cardinality, optionality and rows per parent.
+- Probable role (fact, dimension, bridge) and dependencies between columns (city
+  determines state).
+
+Only SELECT aggregates run, with a query limit; what could not be checked is listed in
+`notes`. Nothing is adopted silently: `declare` has the `primary_keys` and
+`relationships` for the data owner to confirm and copy to the source. The model draft
+uses the primary key of the database, the proved relationships and the grain, and it
+still needs a person's confirmation. A composite foreign key is listed for manual review.
 
 ## Quality checks
 

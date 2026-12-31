@@ -148,6 +148,27 @@
     "declared_in": "config/data_sources.json -> sources[].relationships [{\"from\": \"schema.tabela.coluna\", \"to\": \"schema.tabela.coluna\"}]",
     "inferred": "column <nome>_id pointing to an allowlisted table <nome> or its plural whose key column is id or has the same name (vendas.cliente_id -> clientes.id or clientes.cliente_id)"
   },
+  "structure": {
+    "enabled": true,
+    "rule": "The quality command also profiles the structure: keys and foreign keys of the database catalog, single and composite keys, grain, relationships proved by the values, cardinality, near keys and dependencies between columns. Names suggest and values decide. Everything is a proposal until the data owner declares primary_keys and relationships in config/data_sources.json. Limits and rates are the Synapse's proposal.",
+    "implementation": "scripts/synapse_lib/data_quality/structure.py",
+    "id_words": ["id", "codigo", "cod", "cd", "uuid", "guid", "chave", "key", "numero", "nr", "num", "sk", "fk", "pk", "matricula"],
+    "sequence_words": ["item", "linha", "seq", "sequencia", "parcela", "line", "versao"],
+    "min_rows": 20,
+    "max_queries": 300,
+    "max_keys": 3,
+    "max_key_columns": 3,
+    "max_key_candidates": 7,
+    "max_key_text_length": 80,
+    "max_rows_composite": 20000000,
+    "near_key_repeated_rate": 0.02,
+    "match_rate_high": 0.95,
+    "match_rate_medium": 0.8,
+    "min_values_without_name": 10,
+    "max_parents_by_value": 5,
+    "min_rows_per_value": 3,
+    "max_dependencies": 8
+  },
   "outputs": {
     "reports_dir": "artifacts/data_quality",
     "files": [

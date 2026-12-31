@@ -208,7 +208,7 @@ def test_a_critical_quality_problem_does_not_stop_the_crew(tmp_path):
         if argv[2] == "quality" and write:
             folder = cwd / "artifacts" / "data_quality" / "loja" / "20261231"
             folder.mkdir(parents=True)
-            (folder / "quality_report.json").write_text(json.dumps({"summary": {"critical_issues": 1}, "tables": []}), encoding="utf-8")
+            (folder / "quality_report.json").write_text(json.dumps({"summary": {"critical_issues": 1}, "tables": [], "structure": None}), encoding="utf-8")
             return 1, "critical issues found"
         return 1, "Traceback"
 

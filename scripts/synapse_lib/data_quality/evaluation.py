@@ -93,6 +93,12 @@ def build_database(path: Path, defect: str | None) -> None:
 
 
 def evaluate_case(case: dict[str, Any], root: Path) -> dict[str, Any]:
+    if case.get("scenario") == "structure":  # known keys, grain and relationships of an invented legacy database
+        from scripts.synapse_lib.data_quality.structure_evaluation import profile_legacy, structure_checks  # noqa: PLC0415
+
+        checks = structure_checks(profile_legacy(root))
+        right = sorted(name for name, ok in checks.items() if ok)
+        return {"id": case["id"], "expected": sorted(checks), "found": right, "recall": len(right) / len(checks), "false_alarms": [], "passed": len(right) == len(checks)}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         (work / "data").mkdir()
