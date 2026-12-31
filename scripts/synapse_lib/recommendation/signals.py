@@ -89,10 +89,12 @@ def table_signals(table: dict[str, Any], policy: dict[str, Any]) -> dict[str, An
                 })
     labels.sort(key=lambda item: (not item["named_like_target"], not item["enough_rows_per_class"], item["classes"]))
     history = max(spans) if spans else 0
+    open_columns = [name for name, stats in columns.items() if not stats.get("sensitive") and name not in dates]
+    basket = {role: [c for c in open_columns if _has_hint(c, hints)] for role, hints in policy.get("basket_column_hints", {}).items()}
     return {
         "table": table["table"], "rows": rows, "columns": len(columns), "readiness": round(readiness, 3), "blockers": blockers,
         "measures": measures, "categories": categories, "label_candidates": labels[:5], "free_text": texts, "date_columns": dates,
-        "history_days": history, "sensitive_columns": sum(1 for stats in columns.values() if stats.get("sensitive")),
+        "history_days": history, "basket_columns": basket, "sensitive_columns": sum(1 for stats in columns.values() if stats.get("sensitive")),
     }
 
 

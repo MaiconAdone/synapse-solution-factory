@@ -10,3 +10,5 @@
 {"id": "rec-010", "tables": ["transacoes"], "problem": "detectar anomalias nas transacoes", "expect": "ml", "status": "ready"}
 {"id": "rec-011", "tables": ["transacoes"], "problem": "segmentar clientes por comportamento de compra", "expect": "ml", "status": "ready"}
 {"id": "rec-012", "tables": ["vendas"], "problem": "segmentar clientes por comportamento de compra", "expect": "analytics", "status": "insufficient_data"}
+{"id": "rec-013", "tables": ["cesta"], "problem": "quais produtos sao comprados juntos", "expect": "ml", "status": "ready"}
+{"id": "rec-014", "tables": ["vendas"], "problem": "venda cruzada entre produtos", "expect": "analytics", "status": "insufficient_data"}

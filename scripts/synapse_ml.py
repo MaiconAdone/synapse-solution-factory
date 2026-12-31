@@ -1,12 +1,14 @@
-"""ML workflow command line (config/ml_policy.json): supervised, clustering and anomaly detection.
+"""ML workflow command line (config/ml_policy.json): supervised, clustering, anomaly detection and association rules.
 
     python scripts/synapse_ml.py init --dataset <curado> --label <coluna alvo>   # rascunho ml/model_spec.json
     python scripts/synapse_ml.py init --dataset <curado> --task clustering        # segmentacao, sem alvo
     python scripts/synapse_ml.py init --dataset <curado> --task anomaly [--label <incidente>] [--contamination 0.02]
+    python scripts/synapse_ml.py init --dataset <curado> --task association [--transaction <coluna> --item <coluna>]
     python scripts/synapse_ml.py train      # baseline + candidatos no holdout e QA de ML (artifacts/ml/evaluation.json)
     python scripts/synapse_ml.py confirm --approver "<dono do modelo>"   # aprova e registra o modelo (versao atual)
     python scripts/synapse_ml.py card       # artifacts/ml/model_card.md
     python scripts/synapse_ml.py monitor    # referencia de drift (artifacts/ml/reference.jsonl)
+    python scripts/synapse_ml.py monitor --dataset <curado novo>   # associacao: as regras aprovadas ainda valem?
     python scripts/synapse_ml.py export     # segmentos ou anomalias aprovados -> nova versao na camada curada
     python scripts/synapse_ml.py status
 """
@@ -34,9 +36,11 @@ def _print(payload) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse predictive ML workflow.")
     parser.add_argument("command", choices=("init", "train", "confirm", "card", "monitor", "export", "status"))
-    parser.add_argument("--dataset", default="", help="init: curated dataset name")
+    parser.add_argument("--dataset", default="", help="init: curated dataset name; monitor (association): newer curated dataset to check")
     parser.add_argument("--label", default="", help="init: target column (anomaly: optional column of known incidents)")
-    parser.add_argument("--task", default="", help="init: supervised (default), clustering or anomaly")
+    parser.add_argument("--task", default="", help="init: supervised (default), clustering, anomaly or association")
+    parser.add_argument("--transaction", default="", help="init --task association: transaction column (detected when omitted)")
+    parser.add_argument("--item", default="", help="init --task association: item column (detected when omitted)")
     parser.add_argument("--contamination", type=float, default=None, help="init --task anomaly: expected share of anomalies")
     parser.add_argument("--force", action="store_true", help="init: redo the draft spec")
     parser.add_argument("--approver", default="", help="confirm: model owner")
@@ -48,7 +52,8 @@ def main() -> int:
                 raise MlError("init needs --dataset")
             if args.contamination is not None and not 0 < args.contamination < 0.5:
                 raise MlError("--contamination must be between 0 and 0.5")
-            _print({"draft": project.init(args.dataset, args.label, force=args.force, task=args.task, contamination=args.contamination),
+            _print({"draft": project.init(args.dataset, args.label, force=args.force, task=args.task, contamination=args.contamination,
+                                           transaction=args.transaction, item=args.item),
                     "next": "confirme decisao, metrica de sucesso, dono e features no chat; depois rode train"})
             return 0
         if args.command == "train":
@@ -59,14 +64,15 @@ def main() -> int:
             return 0 if record["passed"] else 1
         if args.command == "confirm":
             _print({"confirmed": project.confirm(args.approver),
-                    "next": "gere o model card (card) e a referencia de drift (monitor); sem alvo, export grava segmentos/anomalias"})
+                    "next": "gere o model card (card) e a referencia de drift (monitor); sem alvo, export grava segmentos, anomalias ou regras"})
             return 0
         if args.command == "card":
             _print({"model_card": project.card().relative_to(ROOT).as_posix()})
             return 0
         if args.command == "monitor":
-            _print(project.monitor())
-            return 0
+            result = project.monitor(args.dataset)
+            _print(result)
+            return 1 if result.get("drift") else 0
         if args.command == "export":
             _print(project.export())
             return 0

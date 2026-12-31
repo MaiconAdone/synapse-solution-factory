@@ -2,7 +2,8 @@
 
 init (draft spec from a curated dataset) -> train (baseline + candidates on a holdout,
 ML QA) -> confirm (model owner, registers the model) -> card (model card) -> monitor
-(drift reference). Unsupervised tasks (clustering, anomaly) live in unsupervised_project.py
+(drift reference). Unsupervised tasks live in unsupervised_project.py (clustering,
+anomaly) and association_project.py (association rules)
 and add export (segments or anomaly scores to the curated layer). Reports carry metrics and
 column names, never rows.
 """
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.data_layers.store import DatasetStore
+from scripts.synapse_lib.ml_workflow.association_project import AssociationMixin
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError
 from scripts.synapse_lib.ml_workflow.unsupervised_project import OWNER_KEYS, UnsupervisedMixin
 from scripts.synapse_lib.model_service import ModelService, ModelServiceError
@@ -57,7 +59,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-class MlProject(UnsupervisedMixin):
+class MlProject(UnsupervisedMixin, AssociationMixin):
     """ML workflow inside one project folder, with that folder's own policies."""
 
     def __init__(self, root: Path) -> None:
@@ -121,13 +123,18 @@ class MlProject(UnsupervisedMixin):
     def _now() -> str:
         return _now()
 
-    def init(self, dataset: str, label: str, force: bool = False, task: str = "", contamination: float | None = None) -> dict[str, Any]:
+    def init(self, dataset: str, label: str, force: bool = False, task: str = "", contamination: float | None = None,
+             transaction: str = "", item: str = "") -> dict[str, Any]:
         if self.spec_path.exists() and not force:
             raise MlError(f"{self.policy['project_files']['spec']} already exists (use --force to redo the draft)")
+        if task and task != "supervised" and self.unsupervised_task(task) == "association":
+            if label:
+                raise MlError("association has no target: use --transaction and --item instead of --label")
+            return self.init_association(dataset, transaction, item)
         if task and task != "supervised":
             return self.init_unsupervised(dataset, self.unsupervised_task(task), label or None, contamination)
         if not label:
-            raise MlError("init needs --label (supervised) or --task clustering|anomaly (no target)")
+            raise MlError("init needs --label (supervised) or --task clustering|anomaly|association (no target)")
         data = self.policy["data"]
         header, rows, manifest = self.store.read(data["layer"], dataset)
         if label not in header:
@@ -291,7 +298,7 @@ class MlProject(UnsupervisedMixin):
     def train(self) -> dict[str, Any]:
         spec = self.spec()
         if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
-            return self.train_unsupervised(spec)
+            return self.train_association(spec) if spec["problem_type"] == "association" else self.train_unsupervised(spec)
         problem, metric, target = spec["problem_type"], spec["primary_metric"], spec["target"]
         records, dropped, version = self._records(spec)
         reasons: list[str] = []
@@ -409,6 +416,8 @@ class MlProject(UnsupervisedMixin):
         record = {"confirmed_by": approver, "confirmed_at": _now(), "spec_hash": evaluation["spec_hash"],
                   "dataset_version": evaluation["dataset"]["version"], "model_id": registered["model_id"],
                   "algorithm": evaluation["chosen"]["algorithm"], "metrics": evaluation["chosen"]["metrics"]}
+        if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:  # what the owner decided, frozen with the approval
+            record["owner_decisions"] = {key: spec[key] for key in OWNER_KEYS if key in spec}
         self._write(self.approval_path, record)
         return record
 
@@ -422,7 +431,8 @@ class MlProject(UnsupervisedMixin):
         spec, evaluation, approval = self._approved()
         if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
             self.card_path.parent.mkdir(parents=True, exist_ok=True)
-            self.card_path.write_text("\n".join(self.card_unsupervised_lines(spec, evaluation, approval)), encoding="utf-8")
+            card = self.card_association_lines if spec["problem_type"] == "association" else self.card_unsupervised_lines
+            self.card_path.write_text("\n".join(card(spec, evaluation, approval)), encoding="utf-8")
             return self.card_path
         chosen, baseline = evaluation["chosen"], evaluation["baseline"]
         qa = evaluation["ml_qa"]
@@ -454,8 +464,12 @@ class MlProject(UnsupervisedMixin):
         self.card_path.write_text("\n".join(lines), encoding="utf-8")
         return self.card_path
 
-    def monitor(self) -> dict[str, Any]:
+    def monitor(self, dataset: str = "") -> dict[str, Any]:
         spec, _, approval = self._approved()
+        if spec["problem_type"] == "association":
+            return self.monitor_association(dataset)
+        if dataset:
+            raise MlError("monitor --dataset is for association rules; the other models use synapse_ci.py drift")
         if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:
             train, _, version = self.records_unsupervised(spec)
             candidate = self._read(self.candidate_path) or {}

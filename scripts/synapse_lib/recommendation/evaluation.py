@@ -48,6 +48,10 @@ def _tables(kind: str, rng: random.Random) -> tuple[str, list[str], list[tuple[A
     if kind == "transacoes":  # no label: only segmentation or anomaly detection fit
         rows = [(i, channels[i % 3], round(rng.uniform(10, 900), 2), rng.randint(1, 30), (NOW.date() - timedelta(days=i % 25)).isoformat()) for i in range(1, 1501)]
         return "transacoes", ["id INTEGER", "canal TEXT", "valor REAL", "itens INTEGER", "data_transacao DATE"], rows
+    if kind == "cesta":  # one row per item of an order: market basket
+        products = ["cafe", "leite", "pao", "queijo", "arroz", "feijao"]
+        rows = [(1 + i // 3, products[rng.randrange(6)], (NOW.date() - timedelta(days=i % 25)).isoformat()) for i in range(1500)]
+        return "itens_pedido", ["pedido_id INTEGER", "produto TEXT", "data_pedido DATE"], rows
     if kind == "sujo":
         rows = [(i, None if i % 3 else regions[i % 4], None if i % 2 else round(rng.uniform(1, 9), 2), None if i % 4 else "x", (NOW.date() - timedelta(days=i % 15)).isoformat()) for i in range(1, 401)]
         return "cadastro", ["id INTEGER", "regiao TEXT", "valor REAL", "obs TEXT", "data_cadastro DATE"], rows
@@ -67,6 +71,8 @@ SCENARIOS = [
     {"id": "rec-010", "tables": ["transacoes"], "problem": "detectar anomalias nas transacoes", "expect": "ml", "status": "ready"},
     {"id": "rec-011", "tables": ["transacoes"], "problem": "segmentar clientes por comportamento de compra", "expect": "ml", "status": "ready"},
     {"id": "rec-012", "tables": ["vendas"], "problem": "segmentar clientes por comportamento de compra", "expect": "analytics", "status": "insufficient_data"},
+    {"id": "rec-013", "tables": ["cesta"], "problem": "quais produtos sao comprados juntos", "expect": "ml", "status": "ready"},
+    {"id": "rec-014", "tables": ["vendas"], "problem": "venda cruzada entre produtos", "expect": "analytics", "status": "insufficient_data"},
 ]
 
 

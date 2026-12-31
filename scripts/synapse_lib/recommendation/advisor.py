@@ -20,7 +20,7 @@ def _needs(problem: str, policy: dict[str, Any]) -> set[str]:
 
 
 def unsupervised_tasks(problem: str, policy: dict[str, Any]) -> list[str]:
-    """Segmentation / anomaly tasks the problem text asks for (policy unsupervised_hints)."""
+    """Segmentation, anomaly or association tasks the problem text asks for (policy unsupervised_hints)."""
     text = normalize(problem)
     return [task for task, hints in policy.get("unsupervised_hints", {}).items() if any(hint in text for hint in hints)]
 
@@ -44,8 +44,15 @@ def _viability(signals: list[dict[str, Any]], policy: dict[str, Any], tasks: lis
     # Segmentation / anomaly problems need no label: enough rows and numeric measures (Han; Aggarwal).
     unsupervised = [
         s["table"] for s in signals
-        if tasks and s["rows"] >= limits["min_rows_ml"] and len(s["measures"]) >= limits.get("min_measures_unsupervised", 2)
+        if set(tasks or []) - {"association"} and s["rows"] >= limits["min_rows_ml"] and len(s["measures"]) >= limits.get("min_measures_unsupervised", 2)
     ]
+    # Market basket problems need a transaction column and a different item column.
+    if "association" in (tasks or []):
+        for s in signals:
+            basket = s.get("basket_columns", {})
+            transactions, items = set(basket.get("transaction", [])), set(basket.get("item", []))
+            if s["rows"] >= limits["min_rows_ml"] and transactions and items and len(transactions | items) > 1 and s["table"] not in unsupervised:
+                unsupervised.append(s["table"])
     ml_ok, ai_ok = bool(labels or forecast or unsupervised), bool(text)
     return {
         "analytics": {"viable": bool(analytics), "evidence": {"tables": analytics},

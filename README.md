@@ -600,7 +600,8 @@ python .\scripts\synapse_analytics.py powerbi
 
 ML ([spec](docs/specifications/ml_workflow.md)): baseline e candidatos
 medidos no holdout, QA de ML, aprovacao do dono do modelo, model card e drift.
-Sem alvo: segmentacao (`--task clustering`) e anomalias (`--task anomaly`), com
+Sem alvo: segmentacao (`--task clustering`), anomalias (`--task anomaly`) e itens
+que aparecem juntos (`--task association`), com
 `export` dos segmentos para a camada curada.
 
 ```powershell

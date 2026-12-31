@@ -29,7 +29,7 @@ def default_params(workdir: Path, params: dict[str, str]) -> dict[str, str]:
         except (OSError, ValueError):
             adr = {}
         task = (adr.get("ml_task") or {}).get("task")
-        if task in ("clustering", "anomaly"):
+        if task in ("clustering", "anomaly", "association"):
             defaults["task"] = task
     if not params.get("dataset"):
         names = [d["dataset"] for d in Workspace(workdir, params).curated()]
@@ -121,7 +121,8 @@ def _datasets(ws: Workspace) -> dict[str, Any]:
         decisions.append(f"O dataset {wanted} nao existe na camada curada: escolher um dos listados ou cura-lo antes.")
     if not ws.spec() and not (ws.params.get("dataset") and ws.params.get("label")):
         decisions.append("Informar o dataset curado e a coluna alvo (--dataset e --label) para o enquadramento do problema; "
-                         "sem alvo, --task clustering (segmentacao) ou --task anomaly (anomalias, --label opcional com incidentes).")
+                         "sem alvo, --task clustering (segmentacao), --task anomaly (anomalias, --label opcional com incidentes) "
+                         "ou --task association (itens que aparecem juntos).")
     return {"summary": lines, "facts": {"datasets": found}, "decisions": decisions}
 
 
@@ -131,6 +132,11 @@ def _framing(ws: Workspace) -> dict[str, Any]:
         return {"summary": ["Sem ml/model_spec.json ainda."], "facts": {}, "decisions": []}
     missing = [name for name in ("decision", "success_metric", "owner") if not spec.get(name)]
     decisions = [f"Definir com o dono do modelo: {', '.join(missing)} (ml/model_spec.json)."] if missing else []
+    if spec["problem_type"] == "association":
+        lines = [f"Problema: regras de associacao no dataset {spec['dataset']}: transacao `{spec['transaction_column']}`, item `{spec['item_column']}`.",
+                 "Regras mineradas no treino so ficam se tambem valem no teste."]
+        decisions.append("Confirmar com o dono as colunas de transacao e de item.")
+        return {"summary": lines, "facts": {"problem_type": "association", "missing": missing}, "decisions": decisions}
     if spec["problem_type"] in ws.project.policy["unsupervised"]["tasks"]:
         lines = [f"Problema: {spec['problem_type']} (sem alvo) no dataset {spec['dataset']}; metrica principal {spec['primary_metric']}.",
                  f"Candidatos: {', '.join(spec['algorithms'])}; avaliacao no dataset inteiro com estabilidade por bootstrap."]
@@ -147,6 +153,11 @@ def _features(ws: Workspace) -> dict[str, Any]:
     spec = ws.spec()
     if spec is None:
         return {"summary": ["Sem especificacao para auditar."], "facts": {}, "decisions": []}
+    if spec["problem_type"] == "association":
+        excluded = spec.get("excluded_items") or []
+        return {"summary": [f"Usa so `{spec['transaction_column']}` e `{spec['item_column']}`; {len(excluded)} item(ns) sensivel(is) fora das regras."],
+                "facts": {"features": [], "leaked": [], "excluded_items": len(excluded)},
+                "decisions": ["Confirmar com seguranca/LGPD a lista de itens sensiveis fora das regras (excluded_items)."]}
     lines = [f"{len(spec['features'])} features: {', '.join(spec['features']) or 'serie temporal (sem features)'}.",
              f"Fora das features: id `{spec.get('id_column')}`, tempo `{spec.get('time_column')}`, "
              f"sensiveis {', '.join(spec.get('sensitive_columns') or []) or 'nenhuma'}.",
@@ -187,6 +198,8 @@ def _training(ws: Workspace) -> dict[str, Any]:
     if record["problem_type"] == "clustering":
         lines.append(f"escolhido: {chosen['algorithm']} com {chosen['metrics']['segments']} segmentos; silhueta +{chosen['gain_over_baseline']} "
                      f"sobre dados embaralhados; estabilidade (Jaccard) {chosen['jaccard_stability']}.")
+    elif record["problem_type"] == "association":
+        lines.append(f"{chosen['metrics']['rules']} de {chosen['metrics']['mined']} regras se mantiveram no teste; maior lift {chosen['metrics']['best_lift']}.")
     else:
         lines.append(f"escolhido: {chosen['algorithm']}, ganho de {chosen['gain_over_baseline']:.1%} sobre o baseline.")
     decisions = [f"Resolver: {reason}" for reason in record["reasons"]]
@@ -215,7 +228,7 @@ def _approval(ws: Workspace) -> dict[str, Any]:
     spec, evaluation = ws.spec(), ws.evaluation()
     if spec and evaluation and spec["problem_type"] in ws.project.policy["unsupervised"]["tasks"]:
         decisions = [f"Parte do dono antes do confirm: {item}." for item in ws.project.owner_check(spec, evaluation)] or \
-                    ["Revisar segmentos ou anomalias, QA e limitacoes com o dono do modelo e aprovar."]
+                    ["Revisar segmentos, anomalias ou regras, QA e limitacoes com o dono do modelo e aprovar."]
     return {"summary": ["Aprovacao anterior caiu: a especificacao ou o dataset mudaram." if stale else "Modelo aguarda o dono do modelo."],
             "facts": {"approved": False}, "decisions": decisions}
 
@@ -239,7 +252,9 @@ def _review(ws: Workspace) -> dict[str, Any]:
                      "Fazer o UAT com o dono do modelo e registrar o aceite (synapse_qa.py)."]
         spec = ws.spec() or {}
         if spec.get("problem_type") in ws.project.policy["unsupervised"]["tasks"]:
-            decisions.insert(0, "Exportar segmentos ou anomalias para a camada curada (synapse_ml.py export) e usar nos KPIs por segmento.")
+            decisions.insert(0, "Exportar segmentos, anomalias ou regras para a camada curada (synapse_ml.py export) e usar nos KPIs.")
+        if spec.get("problem_type") == "association":
+            decisions[2] = f"Checar as regras em cada carga nova: {ws.project.association_policy['monitor_command']}"
     return {"summary": lines, "facts": {"ready_for_shadow": delivered, "model_id": (approval or {}).get("model_id")}, "decisions": decisions}
 
 

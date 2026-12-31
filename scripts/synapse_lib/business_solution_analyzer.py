@@ -628,7 +628,7 @@ class BusinessSolutionAnalyzer:
         }
 
     def _ml_task(self, universe: str, text: str, data_driven: dict[str, Any]) -> dict[str, Any]:
-        """Supervised, clustering or anomaly: from the brief cues and, when present, the data profile.
+        """Supervised, clustering, anomaly or association: from the brief cues and, when present, the data profile.
 
         The ML crew reads this to frame the problem without --label/--task; the user confirms in chat.
         """
@@ -656,6 +656,7 @@ class BusinessSolutionAnalyzer:
             "supervised": "python scripts/synapse_ml.py init --dataset <curado> --label <coluna alvo>",
             "clustering": "python scripts/synapse_ml.py init --dataset <curado> --task clustering",
             "anomaly": "python scripts/synapse_ml.py init --dataset <curado> --task anomaly [--label <incidentes>]",
+            "association": "python scripts/synapse_ml.py init --dataset <curado> --task association [--transaction <coluna> --item <coluna>]",
         }
         decisions = ["confirm_ml_task", "confirm_curated_dataset"]
         if task in ("supervised", "to_confirm"):
@@ -664,6 +665,8 @@ class BusinessSolutionAnalyzer:
             decisions += ["confirm_contamination", "confirm_incident_column_if_any"]
         if task == "clustering":
             decisions.append("name_segments_after_train")
+        if task == "association":
+            decisions += ["confirm_transaction_and_item_columns", "confirm_sensitive_items_excluded", "choose_useful_rules_after_train"]
         return {
             "active": True,
             "task": task,

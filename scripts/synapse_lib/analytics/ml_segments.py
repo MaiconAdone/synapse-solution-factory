@@ -1,6 +1,6 @@
-"""KPIs and charts drafted from approved ML segments and anomalies.
+"""KPIs and charts drafted from approved ML segments, anomalies and association rules.
 
-When synapse_ml.py export writes <dataset>_segments or <dataset>_anomalies to the
+When synapse_ml.py export writes <dataset>_segments, <dataset>_anomalies or <dataset>_rules to the
 curated layer, the analytics drafts gain KPIs per segment and the anomaly rate.
 They enter as drafts: adding them changes the KPI hash, so the business owner
 approves again (synapse_analytics.py confirm).
@@ -14,7 +14,7 @@ from typing import Any
 
 from scripts.synapse_lib.data_layers.store import DatasetStore
 
-STEPS = {"ml_clustering": "segments", "ml_anomaly": "anomalies"}
+STEPS = {"ml_clustering": "segments", "ml_anomaly": "anomalies", "ml_association": "rules"}
 
 
 def ml_datasets(root: Path, layer: str = "curated") -> list[dict[str, Any]]:
@@ -55,6 +55,14 @@ def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple
                 charts.append({"id": f"{name}_{column}_por_segmento", "type": "bar", "title": f"Media de {column} por segmento (revise a mensagem)",
                                "dataset": name, "x": "segment_name", "y": {"agg": "avg", "column": column}, "sort": "desc", "unit": "number",
                                "source": "ml_segments"})
+        elif item["kind"] == "rules":
+            kpis.append({"id": f"{name}_regras", "title": "Regras de associacao aprovadas", "dataset": name,
+                         "measure": {"agg": "count"}, "format": "integer", "source": "ml_rules", "target": None})
+            kpis.append({"id": f"{name}_maior_lift", "title": "Maior lift entre as regras", "dataset": name,
+                         "measure": {"agg": "max", "column": "lift"}, "format": "number", "source": "ml_rules", "target": None})
+            charts.append({"id": f"{name}_por_lift", "type": "bar", "title": "Itens que mais aparecem juntos, por lift (revise a mensagem com o dono)",
+                           "dataset": name, "x": "rule", "y": {"agg": "max", "column": "lift"}, "sort": "desc", "unit": "number",
+                           "filters": [{"column": "rule_rank", "op": "<=", "value": 10}], "source": "ml_rules"})
         else:
             kpis.append({"id": f"{name}_anomalias", "title": "Registros anomalos", "dataset": name,
                          "measure": {"agg": "count"}, "filters": [{"column": "is_anomaly", "op": "in", "value": [1]}],
@@ -74,7 +82,7 @@ def merge(root: Path, policy: dict[str, Any], features: dict[str, list[str]] | N
     kpis_doc: dict[str, Any] = json.loads(kpis_path.read_text(encoding="utf-8-sig")) if kpis_path.exists() else \
         {"schema": "synapse-analytics-kpis.v1", "instructions": "KPIs leem so datasets/curated; confirme definicoes e metas com o dono do negocio.", "kpis": []}
     dash_doc: dict[str, Any] = json.loads(dash_path.read_text(encoding="utf-8-sig")) if dash_path.exists() else \
-        {"schema": "synapse-analytics-dashboard.v1", "title": "Segmentos e anomalias", "subtitle": "Dados curados e modelo aprovado", "kpis": [], "charts": []}
+        {"schema": "synapse-analytics-dashboard.v1", "title": "Resultados dos modelos de ML", "subtitle": "Dados curados e modelo aprovado", "kpis": [], "charts": []}
     known_kpis = {k["id"] for k in kpis_doc["kpis"]}
     known_charts = {c["id"] for c in dash_doc.get("charts", [])}
     added_kpis = [k for k in kpis if k["id"] not in known_kpis]

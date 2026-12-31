@@ -672,14 +672,16 @@
         "complete",
         "analytics"
       ],
-      "lessons": "knowledge discovery process (selection, cleaning, transformation, mining, evaluation) mapped to raw/clean/curated, cluster analysis, outlier detection and frequent patterns with support, confidence and lift (association rules deferred to phase 2)",
+      "lessons": "knowledge discovery process (selection, cleaning, transformation, mining, evaluation) mapped to raw/clean/curated, cluster analysis, outlier detection and frequent patterns with support, confidence and lift (association rules by Apriori)",
       "applied_in": [
         "config/ml_policy.json",
         "scripts/synapse_lib/ml_workflow/unsupervised.py",
         "scripts/synapse_lib/ml_workflow/unsupervised_project.py",
         "docs/specifications/ml_workflow.md",
         "config/solution_recommendation_policy.json",
-        "scripts/synapse_lib/recommendation/advisor.py"
+        "scripts/synapse_lib/recommendation/advisor.py",
+        "scripts/synapse_lib/ml_workflow/association.py",
+        "scripts/synapse_lib/ml_workflow/association_project.py"
       ]
     },
     {
@@ -1142,6 +1144,16 @@
       "applied_in": [
         "config/ml_policy.json",
         "scripts/synapse_lib/ml_workflow/unsupervised.py"
+      ]
+    },
+    {
+      "id": "association-holdout",
+      "decision": "Association rules are mined on 75% of the transactions and kept only when confidence and lift also hold on the other 25% with a Fisher exact test (p <= 0.05 divided by the rules tested; without it, 8 of 12 random samples of 800 baskets passed), and there must be more rules than in shuffled baskets; one item in the consequent; longer rules that add no confidence are dropped. Technical limits: 200 transactions, 10 transactions per rule, 100 rules kept, health-related items excluded by default. Approved rules are re-measured on new data instead of PSI, which raises false drift with many items. Support 1%, confidence 0.5, lift 1.2 and 4 items were confirmed by the user on 2026-12-18.",
+      "basis": "own decision, to avoid presenting sample coincidences as patterns",
+      "applied_in": [
+        "config/ml_policy.json",
+        "scripts/synapse_lib/ml_workflow/association.py",
+        "scripts/synapse_lib/ml_workflow/association_project.py"
       ]
     }
   ]

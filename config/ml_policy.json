@@ -26,7 +26,7 @@
     "forecasting": ["moving_average_forecast", "seasonal_naive_forecast"]
   },
   "baselines": {"classification": "majority_class", "regression": "train_mean", "forecasting": "last_value"},
-  "primary_metric": {"classification": "f1", "regression": "rmse", "forecasting": "mae", "clustering": "silhouette", "anomaly": "precision_at_k"},
+  "primary_metric": {"classification": "f1", "regression": "rmse", "forecasting": "mae", "clustering": "silhouette", "anomaly": "precision_at_k", "association": "rules"},
   "lower_is_better": ["rmse", "mae", "log_loss"],
   "gates": {
     "min_relative_gain_over_baseline": 0.05,
@@ -40,9 +40,9 @@
   "privacy": "sensitive columns are never features by default; they are only used to measure fairness gaps. Reports carry metrics and column names, never rows.",
   "unsupervised": {
     "decided_with_user": "2026-12-18: clustering and anomaly detection from Data Mining and Machine Learning (Zaki, Meira), Data Mining: Concepts and Techniques (Han, Kamber, Pei), Data Mining: The Textbook (Aggarwal), Data Clustering (Aggarwal, Reddy) and Handbook of Cluster Analysis (Hennig et al.); silhouette and Jaccard thresholds follow the literature, the other numbers were proposed by the Synapse and confirmed by the user",
-    "tasks": ["clustering", "anomaly"],
-    "task_aliases": {"clustering": "clustering", "segmentacao": "clustering", "anomaly": "anomaly", "anomalias": "anomaly"},
-    "deferred": {"association": "fase 2: Apriori/FP-growth implementados no Synapse; suporte >= 0.01, confianca >= 0.5, lift >= 1.2, itemsets de ate 4 itens, itens sensiveis fora"},
+    "tasks": ["clustering", "anomaly", "association"],
+    "task_aliases": {"clustering": "clustering", "segmentacao": "clustering", "anomaly": "anomaly", "anomalias": "anomaly", "association": "association", "associacao": "association"},
+    "deferred": {},
     "preparation": {"standardize": "z-score", "categorical_max_levels_from": "data.segment_max_levels", "pca_above_features": 20, "pca_variance": 0.90},
     "clustering": {
       "candidates": ["kmeans", "ward", "hdbscan", "gaussian_mixture"],
@@ -70,7 +70,23 @@
       "metrics_rule": "with known incidents (--label <coluna de incidente>): precision at k = contamination x rows and recall in the top max(k, incidents); without labels: top-k overlap across bootstraps, and the owner reviews the top review_size ids before confirm",
       "review_output": "artifacts/ml/anomaly_review.json"
     },
-    "exports": {"clustering": "<dataset>_segments", "anomaly": "<dataset>_anomalies", "rule": "after the approval, export writes a curated dataset with the original columns plus the segment or the anomaly score, with lineage to the source version, for KPIs per segment"}
+    "association": {
+      "candidates": ["apriori"],
+      "max_items": 4,
+      "gates": {"min_support": 0.01, "min_confidence": 0.5, "min_lift": 1.2, "min_rule_transactions": 10, "max_p_value": 0.05},
+      "min_transactions": 200,
+      "max_rules": 100,
+      "max_itemsets": 200000,
+      "baseline": "the same mining on shuffled baskets (no association)",
+      "holdout_rule": "rules are mined on the training transactions (support, confidence, lift) and kept only when confidence and lift also hold on the holdout transactions and a one-sided Fisher exact test there gives p <= max_p_value / rules tested (Bonferroni); longer rules that add no confidence to a shorter one are dropped",
+      "sources": {"min_support": "confirmed by the user on 2026-12-18", "min_confidence": "confirmed by the user on 2026-12-18", "min_lift": "confirmed by the user on 2026-12-18", "max_items": "confirmed by the user on 2026-12-18", "others": "own technical limits, see book_registry association-holdout"},
+      "column_hints_from": "config/solution_recommendation_policy.json#basket_column_hints",
+      "sensitive_item_patterns": ["gravidez", "preservativo", "anticoncep", "contracep", "hiv", "aids", "antidepress", "ansiolit", "psiquiatr", "oncolog", "quimioterap"],
+      "qa": {"max_single_item_share": 0.8},
+      "monitor_command": "python scripts/synapse_ml.py monitor --dataset <novo dataset curado>",
+      "approval": "the model owner picks the useful rules and their action in ml/model_spec.json#approved_rules before confirm; the choice is frozen in ml/approval.json"
+    },
+    "exports": {"clustering": "<dataset>_segments", "anomaly": "<dataset>_anomalies", "association": "<dataset>_rules (one row per approved rule)", "rule": "after the approval, export writes a curated dataset with the original columns plus the segment or the anomaly score, with lineage to the source version, for KPIs per segment"}
   },
   "monitoring": {
     "drift_command": "python scripts/synapse_ci.py drift --reference artifacts/ml/reference.jsonl --current <novo lote .jsonl ou .csv>",

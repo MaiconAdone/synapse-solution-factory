@@ -72,7 +72,8 @@ def test_policy_numbers_were_confirmed_with_the_user():
     anomaly = unsupervised["anomaly"]
     assert anomaly["default_contamination"] == 0.02
     assert (anomaly["gates"]["precision_at_k_min"], anomaly["gates"]["recall_min"], anomaly["gates"]["topk_stability_min"]) == (0.5, 0.7, 0.7)
-    assert "association" in unsupervised["deferred"]
+    rules = unsupervised["association"]
+    assert (rules["gates"]["min_support"], rules["gates"]["min_confidence"], rules["gates"]["min_lift"], rules["max_items"]) == (0.01, 0.5, 1.2, 4)
 
 
 def test_clustering_finds_segments_needs_names_and_exports(tmp_path):
@@ -179,7 +180,7 @@ def test_anomaly_without_labels_needs_the_owner_review(tmp_path):
 def test_unknown_task_and_missing_label_are_rejected(tmp_path):
     ml = MlProject(project(tmp_path, *segment_rows()))
     with pytest.raises(UnsupervisedError, match="unknown task"):
-        ml.init("clientes", "", task="association")
+        ml.init("clientes", "", task="regressao")
     with pytest.raises(MlError, match="--task"):
         ml.init("clientes", "")
 

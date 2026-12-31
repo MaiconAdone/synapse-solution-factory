@@ -11,7 +11,7 @@ from typing import Any
 
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError, cluster, detect
 
-OWNER_KEYS = ("segment_names", "owner_review")  # filled by the owner after train; outside the spec hash
+OWNER_KEYS = ("segment_names", "owner_review", "approved_rules")  # filled by the owner after train; outside the spec hash
 
 
 def _number(value: Any) -> float | None:
@@ -152,6 +152,8 @@ class UnsupervisedMixin:
 
     # --- confirm: the owner's part --------------------------------------------------------------------
     def owner_check(self, spec: dict[str, Any], evaluation: dict[str, Any]) -> list[str]:
+        if spec["problem_type"] == "association":
+            return list(self.association_owner_check(spec, evaluation))  # type: ignore[attr-defined]
         if spec["problem_type"] == "clustering":
             segments = list(evaluation["chosen"]["segment_shares"])
             names = spec.get("segment_names") or {}
@@ -211,10 +213,12 @@ class UnsupervisedMixin:
 
     # --- export ---------------------------------------------------------------------------------------
     def export(self) -> dict[str, Any]:
-        """Write the approved segments or anomaly scores as a new curated dataset, with lineage."""
+        """Write the approved segments, anomaly scores or association rules as a new curated dataset, with lineage."""
         spec, evaluation, approval = self._approved()  # type: ignore[attr-defined]
         if spec["problem_type"] not in self.policy["unsupervised"]["tasks"]:
-            raise UnsupervisedError("export is for clustering and anomaly models")
+            raise UnsupervisedError("export is for models without a target (clustering, anomaly, association)")
+        if spec["problem_type"] == "association":
+            return self._with_analytics(self.export_association(), [])  # type: ignore[attr-defined]
         candidate = self._read(self.candidate_path) or {}  # type: ignore[attr-defined]
         if candidate.get("spec_hash") != evaluation["spec_hash"]:
             raise UnsupervisedError("the candidate does not match the evaluation: run train again")
@@ -241,6 +245,9 @@ class UnsupervisedMixin:
                                                           "approved_by": approval["confirmed_by"]}])
         result = {"dataset": written["dataset"], "layer": layer, "version": written["version"], "rows": written["rows"], "columns_added": extra,
                   "model_id": approval["model_id"]}
+        return self._with_analytics(result, spec["features"])
+
+    def _with_analytics(self, result: dict[str, Any], features: list[str]) -> dict[str, Any]:
         analytics_policy = self.root / "config" / "analytics_policy.json"
         if analytics_policy.exists():  # projects with the analytics module get KPIs per segment drafted right away
             import json  # noqa: PLC0415
@@ -248,5 +255,5 @@ class UnsupervisedMixin:
             from scripts.synapse_lib.analytics.ml_segments import merge  # noqa: PLC0415
 
             policy = json.loads(analytics_policy.read_text(encoding="utf-8-sig"))
-            result["analytics"] = merge(self.root, policy, {written["dataset"]: spec["features"]})
+            result["analytics"] = merge(self.root, policy, {result["dataset"]: features})
         return result

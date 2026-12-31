@@ -441,10 +441,16 @@ Antes de chamar LLM:
   `init --task anomaly` (z-score robusto como baseline, Isolation Forest, LOF,
   Mahalanobis; taxa padrao 2%). O dono nomeia os segmentos ou revisa as 20
   primeiras anomalias antes do `confirm`; `export` grava segmentos/anomalias na
-  camada curada para KPIs por segmento. Regras de associacao: fase 2.
+  camada curada para KPIs por segmento.
   Automatico: o analisador grava `ml_task` no ADR, a tripulacao de ML usa essa
   tarefa (e o unico dataset curado) sem `--label/--task`, e o `export` rascunha
   os KPIs por segmento quando ha Analise; confirme a tarefa no chat.
+- Itens que aparecem juntos: `init --task association` (Apriori proprio; suporte
+  >= 1%, confianca >= 0,5, lift >= 1,2, ate 4 itens) detecta as colunas de
+  transacao e de item e tira itens sensiveis. A regra so fica se tambem vale nas
+  transacoes de teste; o dono escolhe as uteis e a acao em `approved_rules` antes
+  do `confirm`. `export` grava `<dataset>_rules`; `monitor --dataset <novo>` diz
+  se as regras aprovadas ainda valem.
 
 ## QA (Quality Assurance)
 

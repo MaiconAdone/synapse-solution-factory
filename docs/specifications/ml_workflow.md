@@ -1,4 +1,4 @@
-# Fluxo de ML (preditivo, segmentacao e anomalias)
+# Fluxo de ML (preditivo, segmentacao, anomalias e associacao)
 
 Fonte unica: `config/ml_policy.json`. CLI: `python scripts/synapse_ml.py`.
 O projeto herda o fluxo; o modelo so treina na camada curada (`datasets/curated`).
@@ -59,12 +59,36 @@ o usuario em 2026-12-18.
   anomalia, medidos pelo mesmo PSI.
 - `export`: depois da aprovacao, grava `<dataset>_segments` ou
   `<dataset>_anomalies` na camada curada, com linhagem, para KPIs por segmento.
-- Regras de associacao (Apriori/FP-growth) ficam para a fase 2.
+
+### Regras de associacao (itens que aparecem juntos)
+
+Suporte, confianca e lift como em Han, Kamber e Pei; Apriori proprio, sem
+biblioteca nova (`scripts/synapse_lib/ml_workflow/association.py`).
+
+- Dados: uma linha por item da transacao. `init --task association` detecta as
+  colunas (`solution_recommendation_policy.json#basket_column_hints`); na duvida,
+  pede `--transaction` e `--item`. Itens sensiveis (saude, gravidez...) vao para
+  `excluded_items`, que o dono confirma.
+- `train`: suporte >= 1%, confianca >= 0,5, lift >= 1,2, ate 4 itens, um item no
+  consequente (numeros confirmados pelo usuario). A regra e minerada em 75% das
+  transacoes e so fica se confianca e lift tambem valem nos outros 25%, com
+  significancia (exato de Fisher, p <= 0,05 dividido pelo numero de regras
+  testadas), para nao aprovar coincidencia de poucas transacoes. Precisa
+  haver mais regras do que em cestas embaralhadas. Limites tecnicos: 200
+  transacoes no minimo, 10 por regra, 100 regras guardadas.
+- `confirm`: o dono escolhe as regras uteis e a acao de cada uma em
+  `approved_rules`. O id vem do conteudo da regra e a escolha fica congelada em
+  `ml/approval.json`; `card` e `export` so usam o que foi aprovado.
+- `export`: `<dataset>_rules`, uma linha por regra aprovada, na camada curada.
+- `monitor --dataset <curado novo>`: mede as regras aprovadas em dados novos e sai
+  com codigo 1 quando alguma deixa de valer. O PSI do `synapse_ci.py drift` nao
+  serve aqui: com muitos itens ele acusa mudanca onde nao ha.
+- Associacao nao e causa: teste a acao antes de escalar.
 
 ### Integrado automaticamente
 
 - Analisador: o ADR (`config/business_solution_analysis.json`) ganha `ml_task`
-  (`supervised`, `clustering`, `anomaly` ou `to_confirm`) pelas pistas do briefing
+  (`supervised`, `clustering`, `anomaly`, `association` ou `to_confirm`) pelas pistas do briefing
   (`solution_recommendation_policy.json#unsupervised_hints`) e, havendo perfil de
   dados, pelos rotulos candidatos.
 - Tripulacao de ML: sem `--label`/`--task`, usa a tarefa do ADR e, se houver um
