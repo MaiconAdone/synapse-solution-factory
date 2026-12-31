@@ -232,3 +232,75 @@ def test_the_gateway_blocks_an_image_without_approver(tmp_path):
     request = LlmRequest(task_type="image_description", profile="advanced", stable_context="x", user_message="Descreva.",
                          images=[{"media_type": "image/png", "data": "AAAA", "tokens": 10}])
     assert gateway.complete(request)["outcome"] == "blocked_input" and not model.prompts
+
+
+def test_a_pdf_with_text_and_scanned_pages_keeps_the_page_in_the_citation(tmp_path, monkeypatch):
+    from scripts.synapse_lib.knowledge_base import media as module
+
+    work = media_project(tmp_path)
+    (work / "knowledge/geral/manual.pdf").write_bytes(b"%PDF")
+    pages = ["O refeitorio serve almoco das onze as quatorze horas.", "", ""]
+    monkeypatch.setattr(module, "pdf_page_texts", lambda path: pages if path.name == "manual.pdf" else [])
+    read = {2: {"text": "A garagem fecha as vinte e duas horas.", "confidence": 0.99, "reasons": []}, 3: None}  # page 3 is blank
+    monkeypatch.setattr(module.MediaLibrary, "_page_image", lambda self, path, number: number)
+    monkeypatch.setattr(module.MediaLibrary, "_read_image", lambda self, image, locator: read[image] and {"locator": locator, **read[image]})
+    kb = KnowledgeBase(work)
+    assert kb.index()["media"] == {"files": 1, "pending_review": []}
+    assert kb.search("garagem fecha", None)["hits"][0]["where"] == "knowledge/geral/manual.pdf, pagina 2"
+    assert kb.search("refeitorio almoco", None)["hits"][0]["where"] == "knowledge/geral/manual.pdf, pagina 1"
+
+    pages[:] = [""] * (POLICY["pdf"]["max_pages"] + 1)
+    (work / "knowledge/geral/manual.pdf").write_bytes(b"%PDF new")
+    assert "maximum is 200" in kb.media().status()["failed"][0]["reason"]
+
+
+def test_local_reader_adapters(tmp_path, monkeypatch):
+    import math
+    import sys
+    from types import SimpleNamespace
+
+    from scripts.synapse_lib.knowledge_base.media import RapidOcrReader, WhisperReader, audio_model_folder
+
+    class Image:
+        def convert(self, mode):
+            return [[[1, 2, 3]]]
+
+    result = SimpleNamespace(txts=("Diaria", "300"), scores=(0.9, 1.0), boxes=["a", "b"])
+    monkeypatch.setitem(sys.modules, "rapidocr", SimpleNamespace(RapidOCR=lambda params: lambda pixels: result))
+    reading = RapidOcrReader().read(Image())
+    assert reading["text"] == "Diaria 300" and reading["confidence"] == pytest.approx(0.95)
+    monkeypatch.setitem(sys.modules, "rapidocr", None)
+    with pytest.raises(KnowledgeBaseError, match="requirements-multimodal"):
+        RapidOcrReader()
+
+    monkeypatch.setenv("SYNAPSE_MODELS_DIR", str(tmp_path))
+    folder = audio_model_folder(POLICY["audio"])
+    folder.mkdir(parents=True)
+    for name in POLICY["audio"]["model_files_sha256"]:
+        (folder / name).write_bytes(b"x")
+    options = {}
+
+    class Model:
+        def __init__(self, path, **kwargs):
+            options.update(kwargs, path=path)
+
+        def transcribe(self, path, **kwargs):
+            options.update(kwargs)
+            return iter([SimpleNamespace(start=0.0, end=2.0, text=" Bom dia ", avg_logprob=math.log(0.8), no_speech_prob=0.1)]), None
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=Model))
+    segment = WhisperReader(POLICY["audio"]).read(tmp_path / "a.mp3")[0]
+    assert segment["text"] == "Bom dia" and segment["confidence"] == pytest.approx(0.8)
+    assert options["local_files_only"] is True and options["language"] == "pt"
+    monkeypatch.setitem(sys.modules, "faster_whisper", None)
+    with pytest.raises(KnowledgeBaseError, match="requirements-multimodal"):
+        WhisperReader(POLICY["audio"])
+
+
+def test_describing_asks_only_for_pictures_of_the_knowledge_base(tmp_path):
+    work = media_project(tmp_path)
+    kb = KnowledgeBase(work)
+    plan = kb.media().describe("Maicon Adone", gateway=LlmGateway({"anthropic": Vision()}, root=work, provider="anthropic"))
+    assert plan["images"] == [] and plan["sent"] is False
+    with pytest.raises(KnowledgeBaseError, match="not an image"):
+        kb.media().describe(files=["../fora.png"])
