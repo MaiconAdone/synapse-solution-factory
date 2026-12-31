@@ -123,3 +123,19 @@ def test_header_without_an_enforced_key_is_refused(tmp_path):
     assert any("its key must be numero" in p for p in validate_model(model))
     model["star"]["fact"].pop("header")
     assert any("through a header the fact does not have" in p for p in validate_model(model))
+
+
+def test_statements_with_parameters_have_no_stray_percent(tmp_path):
+    from types import SimpleNamespace
+
+    from scripts.synapse_lib.data_engineering.dialects import DIALECTS
+    from scripts.synapse_lib.data_engineering.gold import gold_objects
+
+    model = Shop(tmp_path).model()
+    refine(model, load=["pedido_itens=cdc,key=pedido_id+item"])
+    for engine in ("mysql", "postgresql"):  # these drivers format the SQL text when there are parameters
+        dialect = DIALECTS[engine]()
+        names = SimpleNamespace(dialect=dialect, q=lambda layer, table, d=dialect: d.qualify(layer, table))
+        upsert = next(o["upsert"] for o in gold_objects(names, model, NOW) if o.get("upsert"))
+        for sql in (upsert["select_run"], upsert["keys_run"]):
+            assert sql.count("%") == sql.count("%s") == upsert["params"]

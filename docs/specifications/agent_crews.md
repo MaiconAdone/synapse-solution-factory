@@ -44,6 +44,7 @@ Ordem: Engenharia de Dados (ativa, piloto) -> Analise e Visualizacao (ativa)
 | Engenheiro de carga e jobs | propostas de carga (full, marca d'agua, CDC) e comando do agendador | `synapse_de.py schedule` | leitura |
 | Aprovacao do modelo | ponto de controle humano | `synapse_de.py confirm` | aprovacao |
 | Construtor | build em dev pelo guard de DDL e 12 portoes | `synapse_de.py build` | build em dev |
+| Publicador para analise | leva a Gold aprovada para `datasets/curated` e confere com o DW | `synapse_de.py serve` | build em dev |
 | Revisor | portoes, rejeicoes, QA critico; prepara staging | `synapse_de.py status` / `promote` | leitura / aprovacao |
 
 ## Tripulacao de Analise e Visualizacao

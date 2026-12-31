@@ -108,7 +108,7 @@ def _datasets(ws: Workspace) -> dict[str, Any]:
     found = ws.curated()
     if not found:
         return {"summary": ["Nenhum dataset curado em datasets/curated: os indicadores so leem a camada curada."], "facts": {},
-                "decisions": ["Escolher fonte e tabela e gerar a camada curada: synapse_data.py extract -> clean -> curate."]}
+                "decisions": ["Escolher fonte e tabela e gerar a camada curada: synapse_de.py serve (a partir do DW) ou synapse_data.py extract -> clean -> curate."]}
     lines = [f"{len(found)} dataset(s) curado(s)."]
     lines += [f"{d['dataset']}: versao {d['version']}, {d['rows']} linhas, criado em {d['created_at']}" for d in found[:10]]
     return {"summary": lines, "facts": {"datasets": found}, "decisions": []}

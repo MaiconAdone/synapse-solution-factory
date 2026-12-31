@@ -47,6 +47,7 @@ class Workspace:
         self.de_dir = workdir / outputs.get("dir", "artifacts/data_engineering")
         self.runs_path = workdir / outputs.get("runs", "artifacts/data_engineering/runs.jsonl")
         self.halt_path = workdir / outputs.get("halt", "artifacts/data_engineering/HALT")
+        self.served_dir = workdir / outputs.get("served", "artifacts/data_engineering/served")
         self.reports_dir = workdir / quality_policy.get("reports_dir", "artifacts/data_quality")
 
     # --- artifacts -------------------------------------------------------------------------
@@ -75,6 +76,12 @@ class Workspace:
                        if v.get("run_id") in run_ids and v.get("model_hash") == current]
         return validations[-1] if validations else None
 
+    def served(self) -> dict[str, Any] | None:
+        """Receipt of the dataset served from the last validated run in dev; an older one is out of date."""
+        receipt = _json(self.served_dir / f"{self.params.get('model')}.json")
+        validation = self.last_validation() or {}
+        return receipt if receipt and validation.get("passed") and receipt.get("run_id") == validation.get("run_id") else None
+
     def halted(self) -> bool:
         return self.halt_path.exists()
 
@@ -92,6 +99,8 @@ class Workspace:
             return (self.model() or {}).get("status") == "confirmed"
         if kind == "dev_validated":
             return bool((self.last_validation() or {}).get("passed"))
+        if kind == "served_dataset":  # a vault without star schema has nothing to serve
+            return self.served() is not None or (self.evidence("dev_validated") and not (self.model() or {}).get("star"))
         raise ValueError(f"unknown evidence {kind}")
 
 
@@ -251,6 +260,21 @@ def _build(ws: Workspace) -> dict[str, Any]:
             "decisions": [f"Corrigir {g.get('gate')} antes de promover." for g in failed[:6]]}
 
 
+def _served(ws: Workspace) -> dict[str, Any]:
+    receipt = ws.served()
+    if receipt is None:
+        why = "O modelo nao tem fato para publicar." if ws.model() and not (ws.model() or {}).get("star") else "O dataset do DW ainda nao foi publicado na camada curada."
+        return {"summary": [why], "facts": {}, "decisions": []}
+    period, totals = receipt["period"], receipt["totals"]
+    lines = [f"{receipt['dataset']} publicado em datasets/curated (versao {receipt['version']}), igual ao DW: " + ", ".join(f"{k} {v:,.2f}" for k, v in totals.items()) + ".",
+             f"colunas: {', '.join(receipt['columns'])}"]
+    decisions = []
+    if not period["complete"]:
+        lines.append(f"periodo: desde {period['since']}, {period['rows_served']} de {period['rows_in_warehouse']} linhas (limite da camada curada).")
+        decisions.append(f"Os KPIs vao cobrir so desde {period['since']}: confirmar o periodo com o dono do negocio.")
+    return {"summary": lines, "facts": {k: receipt[k] for k in ("dataset", "version", "totals", "period")}, "decisions": decisions}
+
+
 def _review(ws: Workspace) -> dict[str, Any]:
     model, validation = ws.model(), ws.last_validation()
     report = ws.quality_report() or {}
@@ -266,7 +290,7 @@ def _review(ws: Workspace) -> dict[str, Any]:
     return {"summary": lines, "facts": {"ready_for_staging": ready, "critical_issues": critical}, "decisions": decisions}
 
 
-EVIDENCE = {"quality_report", "structure_profile", "advice", "model", "model_confirmed", "dev_validated"}
+EVIDENCE = {"quality_report", "structure_profile", "advice", "model", "model_confirmed", "dev_validated", "served_dataset"}
 ANALYSES = {
     "profile": _profile,
     "structure": _structure,
@@ -276,5 +300,6 @@ ANALYSES = {
     "loads": _loads,
     "approval": _approval,
     "build": _build,
+    "served": _served,
     "review": _review,
 }

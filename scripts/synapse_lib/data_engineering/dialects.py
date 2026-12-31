@@ -88,6 +88,9 @@ class SqliteDialect(PostgresDialect):
     def date_key(self, expression: str) -> str:
         return f"CAST(strftime('%Y%m%d', {expression}) AS INTEGER)"
 
+    def number_text(self, expression: str) -> str:  # numbers are REAL here: 5000.0
+        return f"CASE WHEN {expression} = CAST({expression} AS INTEGER) THEN {self.text(f'CAST({expression} AS INTEGER)')} ELSE {self.text(expression)} END"
+
     def columns_query(self, schema: str, table: str) -> tuple[str, list[Any]]:
         return "SELECT name FROM pragma_table_info(?)", [f"{schema}__{table}"]
 
@@ -151,7 +154,7 @@ class MySqlDialect(PostgresDialect):
         return f"{left} DIV {right}"
 
     def date_key(self, expression: str) -> str:
-        return f"CAST(DATE_FORMAT({expression}, '%Y%m%d') AS SIGNED)"
+        return f"(YEAR({expression}) * 10000 + MONTH({expression}) * 100 + DAY({expression}))"  # no % here: the driver reads it as a parameter
 
 
 class LakehouseDialect(PostgresDialect):

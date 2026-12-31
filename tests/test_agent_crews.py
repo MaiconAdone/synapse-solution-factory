@@ -53,7 +53,7 @@ def test_policy_is_valid_and_claude_code_subagents_are_in_sync():
     assert claude_agents.stale(ROOT, POLICY) == [], "run: python scripts/synapse_crew.py agents --sync"
     assert POLICY["order"] == ["data_engineering", "analytics", "ml", "ai", "chatbot"]
     files = claude_agents.expected(POLICY)
-    assert len(files) == 40 and not any("approval" in path for path in files)  # human checkpoints are not subagents
+    assert len(files) == 41 and not any("approval" in path for path in files)  # human checkpoints are not subagents
     modeler = files[".claude/agents/crews/data_engineering/de-dimensional-modeler.md"]
     assert "model: sonnet" in modeler and "synapse_de.py design" in modeler
     assert "synapse_de.py confirm" not in files[".claude/agents/crews/data_engineering/de-builder.md"]
@@ -100,7 +100,10 @@ def test_crew_runs_the_journey_stops_for_the_human_and_then_builds_in_dev(tmp_pa
 
     second = coordinator.run("data_engineering", work, PARAMS, by="Otto")
     assert second["outcome"] == "complete", second["results"]
-    assert second["usage"]["tool_runs"] == 1 and "build" in runner.calls[-1]
+    assert second["usage"]["tool_runs"] == 2 and "build" in runner.calls[-2] and "serve" in runner.calls[-1]
+    served = next(r for r in second["results"] if r["specialist"] == "de-publisher")["analysis"]
+    assert "igual ao DW" in served["summary"][0] and served["facts"]["dataset"] == "dw_vendas"
+    assert (work / "datasets" / "curated" / "dw_vendas" / "current.json").exists()
     review = next(r for r in second["results"] if r["specialist"] == "de-reviewer")["analysis"]
     assert review["facts"]["ready_for_staging"] is True and "promocao para staging" in review["decisions"][0]
     runs = (tmp_path / "synapse" / "artifacts" / "crews" / "runs.jsonl").read_text(encoding="utf-8").splitlines()
@@ -181,7 +184,7 @@ def test_subagent_sync_writes_and_prunes_generated_files(tmp_path):
     stray.write_text("old", encoding="utf-8")
     assert ".claude/agents/crews/data_engineering/old-agent.md" in claude_agents.stale(tmp_path, POLICY)
     written = claude_agents.sync(tmp_path, POLICY)
-    assert len(written) == 40 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
+    assert len(written) == 41 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
     assert claude_agents.sync(tmp_path, POLICY) == []  # idempotent
 
 

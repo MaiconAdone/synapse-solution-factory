@@ -175,6 +175,17 @@ recusado. No fato incremental, um pedido alterado regrava os seus itens; com o c
 carga completa, todos os itens sao regravados a cada execucao (prefira carga incremental nele).
 O numero da linha (item, parcela) e parte da chave e nunca vira dimensao.
 
+### Do DW aos KPIs (`serve`)
+
+`synapse_de.py serve --project <p>` transforma o modelo aprovado em um dataset
+`dw_<fato>` na camada curada (`datasets/curated`): uma linha por linha do fato, com data,
+codigos e nomes das dimensoes e medidas. So roda com modelo confirmado e portoes aprovados.
+Nao ha tratamento estatistico, porque os dados ja passaram pela Silver e os KPIs precisam ser
+iguais ao DW: linhas e totais sao comparados e, se nao baterem, o dataset nao e liberado.
+Acima do limite da camada curada (200 mil linhas), publica os meses completos mais recentes
+que cabem e informa o periodo. A tripulacao roda o `serve` depois do build; a pessoa continua
+aprovando os KPIs. Rode de novo depois de cada carga, ou com `--env staging|prod`.
+
 ## 10. Os 12 portoes de validacao
 
 1. contrato de esquema (colunas e tipos esperados);

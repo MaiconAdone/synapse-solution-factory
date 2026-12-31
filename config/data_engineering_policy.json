@@ -13,6 +13,7 @@
     "incremental": "scripts/synapse_lib/data_engineering/incremental.py",
     "stream": "scripts/synapse_lib/data_engineering/stream.py",
     "gold": "scripts/synapse_lib/data_engineering/gold.py",
+    "serving": "scripts/synapse_lib/data_engineering/serving.py",
     "vault": "scripts/synapse_lib/data_engineering/vault.py",
     "lake": "scripts/synapse_lib/data_engineering/lake.py",
     "doctor": "scripts/synapse_lib/data_engineering/doctor.py",
@@ -188,7 +189,8 @@
     "runs": "artifacts/data_engineering/runs.jsonl",
     "rejections": "artifacts/data_engineering/rejections.jsonl",
     "plans": "artifacts/data_engineering/plans",
-    "halt": "artifacts/data_engineering/HALT"
+    "halt": "artifacts/data_engineering/HALT",
+    "served": "artifacts/data_engineering/served"
   },
   "rule": "Company sources are read-only; the engine writes only the approved target, inside its own schemas, within the limits, and production needs a named approver."
 }

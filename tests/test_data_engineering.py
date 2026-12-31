@@ -181,7 +181,7 @@ def test_plan_for_every_build_engine_is_guarded(engine):
     assert result["guard_ok"] and result["model_problems"] == [], [s for s in result["statements"] if s["guard"] != "ok"]
     sql = " ".join(item["sql"] for item in result["statements"])
     assert "CREATE VIEW" in sql and "hub_id" in sql and set(result["layers"]) >= {"vault", "mart"}
-    expected = {"sqlserver": ("NVARCHAR(MAX)", "CONVERT(CHAR(8)"), "mysql": ("DIV", "DATE_FORMAT("), "postgresql": ("to_char(", "IF NOT EXISTS"),
+    expected = {"sqlserver": ("NVARCHAR(MAX)", "CONVERT(CHAR(8)"), "mysql": ("DIV", "YEAR("), "postgresql": ("to_char(", "IF NOT EXISTS"),
                 "sqlite": ("strftime(", "IF NOT EXISTS"), "lakehouse": ("k // 100", "AS VARCHAR")}[engine]
     assert all(token in sql for token in expected)
     if engine == "sqlserver":

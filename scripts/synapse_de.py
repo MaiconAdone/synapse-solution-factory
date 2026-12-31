@@ -116,6 +116,10 @@ def main() -> int:
     pr.add_argument("--project", required=True)
     pr.add_argument("--to", required=True, choices=("staging", "prod"))
     pr.add_argument("--approver", default="")
+    sv = sub.add_parser("serve", help="approved gold -> datasets/curated, compared with the warehouse, for KPIs, charts and models")
+    sv.add_argument("--project", required=True)
+    sv.add_argument("--env", default="dev", choices=("dev", "staging", "prod"))
+    sv.add_argument("--dataset", help="name of the curated dataset (default: dw_<fact table>)")
     st = sub.add_parser("status")
     st.add_argument("--last", type=int, default=10)
     rj = sub.add_parser("rejections")
@@ -238,6 +242,17 @@ def main() -> int:
             _print({"run": result["run"], "validation": {"passed": result["validation"]["passed"],
                     "failed": [g for g in result["validation"]["gates"] if not g["passed"]]}})
             return 0 if result["validation"]["passed"] else 1
+        if args.command == "serve":
+            from scripts.synapse_lib.data_engineering.serving import serve  # noqa: PLC0415
+
+            model = load_model(ROOT, policy, args.project)
+            target = _target(policy, model, args.env)
+            try:
+                receipt = serve(ROOT, policy, model, target, args.dataset)
+            finally:
+                target.close()
+            _print({**receipt, "next": "rascunhe os KPIs: python scripts/synapse_analytics.py init"})
+            return 0
         if args.command == "status":
             _print(_jsonl(policy["outputs"]["runs"], args.last))
             return 0

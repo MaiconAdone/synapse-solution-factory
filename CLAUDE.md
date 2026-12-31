@@ -414,6 +414,9 @@ Antes de chamar LLM:
   as 09:00 (`schedule` so mostra o comando). Gate: `python scripts/run_evals.py data_engineering`.
 - Cabecalho e item (pedido e itens): o fato fica no item e recebe cliente, vendedor e data do
   pedido (`star.fact.header`); os totais do pedido ficam na Silver. Confirme no chat.
+- Do DW aos KPIs: `python scripts/synapse_de.py serve --project <p>` leva a Gold aprovada para
+  `datasets/curated/dw_<fato>`, so se linhas e totais baterem com o DW; depois,
+  `synapse_analytics.py init` rascunha os KPIs. A tripulacao faz isso sozinha apos o build.
 - Fase 8b: destinos PostgreSQL, SQL Server e MySQL (Oracle nao sera destino; segue como fonte somente leitura). Depois do primeiro build em
   dev, `suggest` detecta hierarquias (Snowflake) na Silver; `refine` aplica o que o usuario
   confirmou no chat (`--snowflake`, `--attribute`, `--scd2`, `--mart`, `--vault on|off`) e volta o

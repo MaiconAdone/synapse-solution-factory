@@ -1218,6 +1218,17 @@
         "scripts/synapse_lib/data_engineering/gold.py",
         "scripts/synapse_lib/data_engineering/modeling.py"
       ]
+    },
+    {
+      "id": "serve-gold-to-kpis",
+      "decision": "The approved gold layer feeds KPIs, charts and models through one flat curated dataset without statistical treatment. Rows and totals must match the warehouse or the dataset is not released; above the row limit, the latest whole months are served and the period is reported.",
+      "basis": "own decision; gap found in the SQL Server rehearsal of 2026-12-31",
+      "applied_in": [
+        "scripts/synapse_lib/data_engineering/serving.py",
+        "scripts/synapse_de.py",
+        "scripts/synapse_lib/crews/data_engineering.py",
+        "config/crews_policy.json"
+      ]
     }
   ]
 }

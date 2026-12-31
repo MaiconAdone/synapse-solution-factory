@@ -53,6 +53,7 @@
     "de_plan": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "plan", "--project", "{model}"]},
     "de_confirm": {"autonomy": "confirm_model", "argv": ["{python}", "scripts/synapse_de.py", "confirm", "--project", "{model}", "--approver", "\"<seu nome>\""]},
     "de_build": {"autonomy": "dev_build", "argv": ["{python}", "scripts/synapse_de.py", "build", "--project", "{model}"]},
+    "de_serve": {"autonomy": "dev_build", "argv": ["{python}", "scripts/synapse_de.py", "serve", "--project", "{model}"]},
     "de_status": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "status", "--last", "5"]},
     "an_datasets": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_data.py", "datasets"]},
     "an_init": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_analytics.py", "init"]},
@@ -184,13 +185,24 @@
           "asks": []
         },
         {
+          "id": "de-publisher",
+          "label": "Publicador para analise",
+          "owner_role": "data-engineering",
+          "tier": "economy",
+          "does": "leva a Gold aprovada para a camada curada (datasets/curated), com cliente, produto, data e medidas em um so dataset, e confere linhas e totais com o DW antes de liberar para KPIs, painel e modelos",
+          "tools": ["de_serve"],
+          "step": {"tool": "de_serve", "requires": ["de-builder"], "done": "served_dataset"},
+          "analysis": "served",
+          "asks": []
+        },
+        {
           "id": "de-reviewer",
           "label": "Revisor",
           "owner_role": "qa-lead",
           "tier": "balanced",
           "does": "revisa portoes, rejeicoes e problemas do modelo e prepara a promocao para staging (aprovacao humana)",
           "tools": ["de_status", "de_promote_staging"],
-          "step": {"tool": null, "requires": ["de-builder"], "done": "dev_validated"},
+          "step": {"tool": null, "requires": ["de-builder", "de-publisher"], "done": "dev_validated"},
           "analysis": "review",
           "asks": []
         }
