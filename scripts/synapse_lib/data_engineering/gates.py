@@ -10,7 +10,7 @@ from typing import Any
 
 from scripts.synapse_lib.data_engineering import incremental, vault
 from scripts.synapse_lib.data_engineering.build import QUARANTINE, bronze_columns, live_columns, silver_columns
-from scripts.synapse_lib.data_engineering.gold import dimensions, fact_dimensions, gold_objects, incremental_fact, mart_views
+from scripts.synapse_lib.data_engineering.gold import dimensions, fact_dimensions, gold_objects, incremental_fact, mart_views, silver_source
 from scripts.synapse_lib.data_engineering.design import validate_model
 from scripts.synapse_lib.data_engineering.target import Target
 from scripts.synapse_lib.data_engineering.transforms import TransformFailed, silver_row
@@ -115,7 +115,8 @@ class GateRunner:
         return not bad, "source rows = bronze rows (incremental: changed rows plus deletes)" if not bad else "; ".join(bad)
 
     def silver_reconciles(self, record: dict[str, Any]) -> tuple[bool, str]:
-        bad = []
+        bad: list[str] = []
+        notes: list[str] = []
         p = self.target.dialect.param
         for table in self.model["tables"]:
             bronze = self.count(f'SELECT COUNT(*) FROM {self.target.q("bronze", table["name"])} WHERE "_batch_id" = {p}', [record["run_id"]])
@@ -123,7 +124,13 @@ class GateRunner:
             quarantine = self.count(f'SELECT COUNT(*) FROM {self.target.q("quarantine", table["name"])} WHERE "_batch_id" = {p}', [record["run_id"]])
             if silver + quarantine != bronze:
                 bad.append(f"{table['name']}: silver {silver} + quarantine {quarantine} != bronze {bronze}")
-        return not bad, "silver + quarantine = bronze" if not bad else "; ".join(bad)
+            stats = record["tables"].get(table["name"], {})
+            if stats.get("repeated_rows"):
+                notes.append(f"{table['name']}: {stats['repeated_rows']} identical repeated row(s) kept out of silver")
+            if stats.get("key_problems"):  # which row is right is a decision of the data owner
+                bad.append(f"{table['name']}: {stats['key_problems']} row(s) with a null key or the same {'+'.join(table['unique_key']['columns'])} and "
+                           "other content: fix the source or correct the key (refine --key)")
+        return not bad, "; ".join(["silver + quarantine = bronze", *notes]) if not bad else "; ".join(bad)
 
     def measure_sums(self, record: dict[str, Any]) -> tuple[bool, str]:
         star = self.model.get("star")
@@ -153,7 +160,6 @@ class GateRunner:
         star = self.model.get("star") or {"dimensions": []}
         bad = []
         by_name = dimensions(star)
-        silver = self.target.q("silver", star["fact"]["from"]) if star.get("fact") else ""
         text = self.target.dialect.text
         for dim in star["dimensions"]:
             col, table = dim["column"], self.target.q("gold", dim["name"])
@@ -164,9 +170,11 @@ class GateRunner:
                     bad.append(f"{dim['name']}: rows {total}, keys {keys}, {versions} value(s) with two versions at the same time")
             elif not (total == keys == naturals):
                 bad.append(f"{dim['name']}: rows {total}, keys {keys}, natural {naturals}")
+            origin, key = silver_source(self.model, dim)
+            silver = self.target.q("silver", origin)
             for other in [*dim.get("attributes", []), *(by_name[p]["column"] for p in dim.get("parents", []) if p in by_name)]:
-                broken = self.count(f'SELECT COUNT(*) FROM (SELECT {text(_q(col))} AS v FROM {silver} WHERE "{col}" IS NOT NULL '
-                                    f'GROUP BY {text(_q(col))} HAVING COUNT(DISTINCT {text(_q(other))}) > 1) z')
+                broken = self.count(f'SELECT COUNT(*) FROM (SELECT {text(_q(key))} AS v FROM {silver} WHERE "{key}" IS NOT NULL '
+                                    f'GROUP BY {text(_q(key))} HAVING COUNT(DISTINCT {text(_q(other))}) > 1) z')
                 if broken:
                     bad.append(f"{dim['name']}: {broken} value(s) with more than one {other} in silver")
         bad += vault.unique_problems(self.target, self.model)
@@ -273,7 +281,7 @@ class GateRunner:
                     mismatched += 0 if found else 1
                     continue
                 stored = self.target.query(f'SELECT {silver_names} FROM {self.target.q("silver", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]])
-                if not stored and inc:  # null or duplicate key: quarantined by the incremental load
+                if not stored and (inc or table.get("unique_key")):  # null or duplicate key: quarantined by the load
                     if self.count(f'SELECT COUNT(*) FROM {self.target.q("quarantine", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]]):
                         continue
                 if not stored or [_norm(v) for v in stored[0]] != expected:

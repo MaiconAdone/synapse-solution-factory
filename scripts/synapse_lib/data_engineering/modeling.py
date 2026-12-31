@@ -77,7 +77,7 @@ def detect_hierarchies(target: Any, model: dict[str, Any]) -> list[dict[str, Any
     found: dict[str, dict[str, Any]] = {}
     for child in dims:
         for parent in dims:
-            if child is parent or not (distinct[child["name"]] > distinct[parent["name"]] > 1):
+            if child is parent or child.get("table") or parent.get("table") or not (distinct[child["name"]] > distinct[parent["name"]] > 1):
                 continue
             broken = target.query(f'SELECT COUNT(*) FROM (SELECT {d.text(_q(child["column"]))} AS v FROM {silver} '
                                   f'WHERE "{child["column"]}" IS NOT NULL GROUP BY {d.text(_q(child["column"]))} '
@@ -94,7 +94,7 @@ def detect_hierarchies(target: Any, model: dict[str, Any]) -> list[dict[str, Any
 
 def refine(model: dict[str, Any], *, snowflake: list[str] | None = None, attributes: list[str] | None = None, scd2: list[str] | None = None,
            scd1: list[str] | None = None, marts: list[str] | None = None, drop_marts: list[str] | None = None, vault: str | None = None,
-           load: list[str] | None = None) -> dict[str, Any]:
+           load: list[str] | None = None, key: list[str] | None = None) -> dict[str, Any]:
     """Apply chat decisions; any change returns the model to draft. Raises ValueError with the problems found."""
     star = model.get("star") or {"dimensions": [], "fact": {"measures": []}}
     by_name = {dim["name"]: dim for dim in star["dimensions"]}
@@ -137,6 +137,15 @@ def refine(model: dict[str, Any], *, snowflake: list[str] | None = None, attribu
             table.pop("load", None)
         else:
             table["load"] = chosen
+    for spec in key or []:  # TABLE=COL1+COL2, or TABLE=none when the inferred key is not a key
+        name, _, columns = spec.partition("=")
+        found = next((t for t in model["tables"] if t["name"] == name.strip()), None)
+        if found is None or not columns.strip():
+            raise ValueError(f"{spec!r}: use TABLE=COL1+COL2 or TABLE=none; tables: {[t['name'] for t in model['tables']]}")
+        if columns.strip() == "none":
+            found.pop("unique_key", None)
+        else:
+            found["unique_key"] = {"columns": [c.strip() for c in columns.split("+") if c.strip()], "reason": "defined in chat"}
     problems = validate_extensions(model)
     if problems:
         raise ValueError("; ".join(problems))
@@ -152,15 +161,30 @@ def validate_extensions(model: dict[str, Any]) -> list[str]:
     by_name = {dim["name"]: dim for dim in star["dimensions"]}
     fact_table = next((t for t in model.get("tables", []) if t["name"] == star.get("fact", {}).get("from")), None)
     silver = {c["name"] for c in fact_table["columns"]} if fact_table else set()
+    by_table = {t["name"]: {c["name"]: c for c in t["columns"]} for t in model.get("tables", [])}
+    for table in model.get("tables", []):
+        for name in (table.get("unique_key") or {}).get("columns", []):
+            column = by_table[table["name"]].get(name)
+            if column is None or column.get("sensitive"):
+                problems.append(f"{table['name']}: unique key {name} is not a usable column (missing or masked)")
     for dim in star["dimensions"]:
+        related = by_table.get(dim.get("table", ""))
+        if dim.get("table"):
+            own, key = by_table.get(star["fact"].get("from", ""), {}).get(dim["column"]), (related or {}).get(dim.get("table_key", ""))
+            if own is None or key is None or own["type"] != key["type"]:
+                problems.append(f"{dim['name']}: {dim['column']} does not match {dim['table']}.{dim.get('table_key')} (missing column or other type)")
+            if dim.get("parents"):
+                problems.append(f"{dim['name']}: a dimension read from a related table has no snowflake parent")
         for parent in dim.get("parents", []):
             if parent not in by_name or parent == dim["name"]:
                 problems.append(f"{dim['name']}: parent {parent} is not another dimension")
+            elif by_name[parent].get("table"):
+                problems.append(f"{dim['name']}: parent {parent} is read from a related table")
             elif by_name[parent].get("scd", 1) == 2:
                 problems.append(f"{dim['name']}: parent {parent} is SCD 2; parents must be SCD 1")
         for column in dim.get("attributes", []):
-            if column not in silver or column == dim["column"]:
-                problems.append(f"{dim['name']}: attribute {column} is not a silver column of {star['fact'].get('from')}")
+            if column not in (related if dim.get("table") and related is not None else silver) or column == dim["column"]:
+                problems.append(f"{dim['name']}: attribute {column} is not a silver column of {dim.get('table') or star['fact'].get('from')}")
         if dim.get("scd", 1) == 2 and not dim.get("attributes"):
             problems.append(f"{dim['name']}: SCD 2 needs at least one attribute to version")
         if dim.get("scd", 1) == 2 and dim.get("parents"):

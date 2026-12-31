@@ -39,7 +39,7 @@
   "id_name_hints": ["id", "codigo", "cod_", "cod-", "uuid", "chave", "key", "numero", "nr_", "pedido", "contrato"],
   "problem_hints": {
     "analytics": ["dashboard", "painel", "kpi", "indicador", "relatorio", "analise", "acompanhar", "visualizar", "entender", "comparar"],
-    "ml": ["prever", "previsao", "predizer", "classificar", "risco", "score", "probabilidade", "churn", "fraude", "inadimplencia", "demanda", "forecast", "recomendar", "segmentar", "segmentacao", "agrupar", "anomalia", "atipic", "outlier", "cesta de compras", "comprados juntos", "comprado junto", "compram juntos", "compra conjunta", "venda cruzada", "vendas cruzadas", "cross-sell", "cross sell", "regras de associacao", "market basket"],
+    "ml": ["prever", "previsao", "predizer", "classificar", "risco", "score", "probabilidade", "churn", "clientes cancel", "cliente cancel", "cancelamento de cliente", "reduzir cancel", "reduzir o cancel", "reduzir os cancel", "diminuir cancel", "diminuir o cancel", "taxa de cancel", "perda de cliente", "perder cliente", "perdendo cliente", "evasao", "rotatividade", "fraude", "inadimplencia", "demanda", "forecast", "recomendar", "segmentar", "segmentacao", "agrupar", "anomalia", "atipic", "outlier", "cesta de compras", "comprados juntos", "comprado junto", "compram juntos", "compra conjunta", "venda cruzada", "vendas cruzadas", "cross-sell", "cross sell", "regras de associacao", "market basket"],
     "chatbolt": ["chatbot", "atendimento", "duvidas", "perguntas", "conversa", "faq", "suporte"],
     "ia": ["agente", "automatizar", "rag", "documentos", "resumir", "extrair", "redigir", "assistente"]
   },

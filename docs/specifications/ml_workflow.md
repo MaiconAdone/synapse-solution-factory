@@ -36,8 +36,8 @@ o usuario em 2026-12-18.
 
 - `init --dataset <curado> --task clustering` (ou `segmentacao`): features
   numericas padronizadas (z-score), categoricas de ate 12 niveis viram
-  indicadores, PCA acima de 20 colunas (90% da variancia). Ids, tempo e colunas
-  sensiveis ficam fora.
+  indicadores, PCA acima de 20 colunas (90% da variancia). Ids, tempo, colunas
+  sensiveis e marcas do tratamento (`data.technical_flag_suffixes`) ficam fora.
 - `train` (agrupamento): k-means, Ward (ate 10 mil linhas), HDBSCAN e mistura
   gaussiana, k de 2 a 10 pela maior silhueta (conferida com Calinski-Harabasz e
   Davies-Bouldin). Baseline: a mesma silhueta em dados embaralhados por coluna.
@@ -54,7 +54,9 @@ o usuario em 2026-12-18.
   (`artifacts/ml/anomaly_review.json`, so ids e scores), com >= 50% reais.
 - `confirm`: alem da avaliacao aprovada, exige a parte do dono: nome e acao de
   cada segmento em `segment_names` ou a revisao em `owner_review` (esses campos
-  nao mudam o hash da especificacao).
+  nao mudam o hash da especificacao). Os numeros dos segmentos valem so para um
+  treino: se o resultado mudar, o `train` limpa essa parte, guarda os nomes antigos
+  em `segment_names_previous` para consulta e o dono preenche de novo.
 - `monitor`: a referencia de drift inclui o segmento (categoria) ou o score de
   anomalia, medidos pelo mesmo PSI.
 - `export`: depois da aprovacao, grava `<dataset>_segments` ou

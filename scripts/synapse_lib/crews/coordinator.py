@@ -169,7 +169,9 @@ class Coordinator:
                     except subprocess.TimeoutExpired:
                         code, output = 124, "timeout"
                     log(sid, "tool_result", tool=step["tool"], exit_code=code, seconds=round(self.clock() - clock0, 2), output_tail=output[-1500:])
-                    status = "done" if code == 0 and ws.evidence(step["done"]) else "failed"  # e.g. build ran but a gate failed
+                    # findings_exit_codes: the tool ran and reported problems (data QA); the next specialists treat them
+                    ran = code == 0 or code in self.policy["tools"][step["tool"]].get("findings_exit_codes", [])
+                    status = "done" if ran and ws.evidence(step["done"]) else "failed"  # e.g. build ran but a gate failed
                     if status == "failed":
                         failed.add(sid)
             elif status == "awaiting_approval":

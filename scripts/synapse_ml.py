@@ -60,7 +60,8 @@ def main() -> int:
             record = project.train()
             _print({"passed": record["passed"], "reasons": record["reasons"], "baseline": record["baseline"],
                     "chosen": record["chosen"], "ml_qa_issues": record["ml_qa"]["issues"],
-                    "evidence": project.policy["outputs"]["evaluation"]})
+                    "evidence": project.policy["outputs"]["evaluation"],
+                    **({"owner_part_reset": record["owner_part_reset"]} if "owner_part_reset" in record else {})})
             return 0 if record["passed"] else 1
         if args.command == "confirm":
             _print({"confirmed": project.confirm(args.approver),

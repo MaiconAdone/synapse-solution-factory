@@ -246,3 +246,36 @@ def test_ml_crew_takes_the_task_and_dataset_from_the_project(tmp_path):
     assert framer["status"] == "ready" and framer["command"].endswith("--dataset clientes --task clustering")
     explicit = Coordinator(ROOT, load_policy(ROOT), use_llm=False).plan("ml", work, {"label": "visitas"})
     assert "task" not in explicit["params"]  # an explicit target wins over the ADR
+
+
+def test_segment_names_do_not_survive_another_result(tmp_path):
+    header, rows = segment_rows()
+    work = project(tmp_path, header, rows)
+    ml = MlProject(work)
+    ml.init("clientes", "", task="clustering")
+    segments = ml.train()["chosen"]["segment_shares"]
+    names = {s: f"grupo {s}: acao" for s in segments}
+    edit_spec(ml, segment_names=names)
+    assert "owner_part_reset" not in ml.train() and ml.spec()["segment_names"] == names  # same data, same result
+    ml.confirm("Dono")
+
+    DatasetStore(work).write_rows("curated", "clientes", header, segment_rows(seed=6)[1])
+    record = ml.train()
+    assert "owner" in record["owner_part_reset"]
+    assert ml.spec()["segment_names"] == {} and ml.spec()["segment_names_previous"] == names
+    assert ml.evaluation() is not None  # the new training stays current
+    with pytest.raises(MlError, match="segment_names"):
+        ml.confirm("Dono")
+
+
+def test_the_owner_review_belongs_to_one_list_of_anomalies(tmp_path):
+    header, rows = anomaly_rows()
+    work = project(tmp_path, header[:-1], [r[:-1] for r in rows], dataset="transacoes")
+    ml = MlProject(work)
+    ml.init("transacoes", "", task="anomaly", contamination=0.02)
+    ml.train()
+    edit_spec(ml, owner_review={"reviewed": 20, "confirmed_real": 12})
+    DatasetStore(work).write_rows("curated", "transacoes", header[:-1], [r[:-1] for r in anomaly_rows(seed=12)[1]])
+    assert "owner_part_reset" in ml.train()
+    with pytest.raises(MlError, match="reviewed 0"):
+        ml.confirm("Dono")

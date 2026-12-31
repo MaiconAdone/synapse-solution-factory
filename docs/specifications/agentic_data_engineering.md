@@ -157,6 +157,14 @@ real fica para depois que a fabrica estiver completa.
   referencia nula; SCD tipo 1 por padrao e tipo 2 nas dimensoes marcadas no chat (secao 16).
 - Dimensao de datas gerada.
 - Relacoes: chaves declaradas ou inferidas pelo catalogo (inferidas exigem confirmacao).
+  `vendas.cliente_id` aponta para `clientes.id` ou `clientes.cliente_id`. Cada tabela ligada
+  ao fato vira uma dimensao com a chave e as colunas de texto dela (sem as mascaradas).
+- Chave unica por tabela (`unique_key`): declarada em `primary_keys` ou com nome de chave e
+  conferida pelo QA. Na carga completa, a primeira linha de cada chave fica; repeticao
+  identica vai para a quarentena (`repeated_row`) e nao soma duas vezes; chave nula ou a mesma
+  chave com outro conteudo reprova o portao `silver_reconciles` e bloqueia staging, porque so
+  o dono dos dados sabe qual vale. Corrija na fonte, ou a chave com
+  `refine --key TABELA=col1+col2|none`.
 
 ## 10. Os 12 portoes de validacao
 

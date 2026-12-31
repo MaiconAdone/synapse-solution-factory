@@ -31,6 +31,17 @@ class BuildStopped(RuntimeError):
     pass
 
 
+def key_problem(parts: list[Any], digest: str, seen: dict[int, int]) -> str | None:
+    """repeated_row: same key and same content; duplicate_key: same key, other content; null_key. None for the first row of a key."""
+    if any(part is None or str(part).strip() == "" for part in parts):
+        return "null_key"
+    key, row = incremental.short(incremental.key_hash(parts)), incremental.short(digest)
+    if key not in seen:
+        seen[key] = row
+        return None
+    return "repeated_row" if seen[key] == row else "duplicate_key"
+
+
 def live_columns(table: dict[str, Any], confirmed: bool) -> list[dict[str, Any]]:
     return [c for c in table["columns"] if not (confirmed and c.get("prune"))]
 
@@ -172,6 +183,11 @@ class Builder:
         live_names = [c["name"] for c in live]
         silver_names = [name for name, _ in silver_columns(self.model, table, self.confirmed)]
         quarantine_names = [name for name, _ in QUARANTINE]
+        by_name = {c["name"]: c["source"] for c in all_cols}
+        key_sources = [by_name[k] for k in (table.get("unique_key") or {}).get("columns", [])]
+        seen: dict[int, int] = {}  # key -> first row: the first one stays, repeats go to quarantine with the reason
+        if key_sources:
+            stats.update({"repeated_rows": 0, "key_problems": 0})
         for columns, rows in source.iter_batches(table["source_table"], int(self.limits["batch_rows"]), remaining + 1):
             if stats["read"] + len(rows) > remaining:
                 raise BuildStopped(f"limit max_source_rows_per_run ({self.limits['max_source_rows_per_run']}) reached")
@@ -183,6 +199,11 @@ class Builder:
                 digest = row_hash(raw)
                 record["fingerprint"] = (record["fingerprint"] + int(digest[:15], 16)) % FINGERPRINT_MOD
                 bronze.append([None if v is None else str(v) for v in raw] + [run_id, self.model["source"], ingested, digest])
+                problem = key_problem([values[s] for s in key_sources], digest, seen) if key_sources else None
+                if problem is not None:
+                    stats["repeated_rows" if problem == "repeated_row" else "key_problems"] += 1
+                    quarantine.append([digest, run_id, problem, ",".join(key_sources), f"{problem} in {table['name']}", json.dumps(values, default=str, ensure_ascii=False)])
+                    continue
                 try:
                     out = silver_row(all_cols, values, self.confirmed)
                     keys = vault.extra_values(self.model, table, live_names, dict(zip(live_names, out)))

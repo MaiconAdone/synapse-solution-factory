@@ -1180,6 +1180,22 @@
         "scripts/synapse_rag.py",
         "scripts/synapse_lib/chatbot/service.py"
       ]
+    },
+    {
+      "id": "rehearsal-safeguards",
+      "decision": "Safeguards from the general rehearsal of 2026-12-31 with an invented company. Full loads enforce one unique key per table: the first row stays, identical repeats go to quarantine, a null key or the same key with other content fails the gate and blocks staging until the data owner decides. Tables the fact points to (cliente_id -> clientes.id or clientes.cliente_id) become dimensions. With the offline embedder the chatbot answers only when at least one important word of the question is in the retrieved passages. Periods are never grouped as rare categories, nor columns where grouping would erase more than half of the rows (0.5 is the Synapse's proposal). Treatment flags never enter segmentation.",
+      "basis": "own decision, from defects observed in the rehearsal; correction approved by the user on 2026-12-31",
+      "applied_in": [
+        "scripts/synapse_lib/data_engineering/design.py",
+        "scripts/synapse_lib/data_engineering/build.py",
+        "scripts/synapse_lib/data_engineering/gates.py",
+        "scripts/synapse_lib/data_quality/profiler.py",
+        "scripts/synapse_lib/chatbot/engine.py",
+        "scripts/treat_dataset.py",
+        "config/chatbot_policy.json",
+        "config/data_treatment_policy.json",
+        "config/ml_policy.json"
+      ]
     }
   ]
 }

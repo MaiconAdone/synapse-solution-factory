@@ -31,6 +31,12 @@ o embedder offline (`hashing`) tem limiar proprio na politica. O spec pode
 definir `clarify_below_confidence`, e a avaliacao mostra a menor confianca
 dentro do escopo e a maior fora do tema para calibrar.
 
+O embedder offline compara letras, nao significado. Por isso, com ele, a resposta tambem
+exige que ao menos uma palavra importante da pergunta exista nos trechos recuperados
+(`confidence.min_shared_words_by_embedder`); sem isso, pede esclarecimento. As conversas de
+referencia trazem perguntas reais fora do assunto (tempo, futebol, receita): troque a que
+for assunto da empresa. `out_of_scope_topics` cobre singular e plural.
+
 ## Sessao e encaminhamento
 
 - Sessao expira por inatividade e guarda as ultimas trocas; as mais antigas viram resumo.
@@ -54,10 +60,12 @@ python scripts/synapse_chatbot.py status          # inclui a contencao medida
 ```
 
 As conversas de referencia cobrem as categorias da politica (no escopo,
-esclarecimento seguido de resposta, fallback, fora do escopo, pedido de humano,
-sensivel, injecao). Cada conversa roda nas tentativas do `agent_harness`; a
-aprovacao fica presa ao spec, as conversas e a versao do indice: editou, avalia
-de novo e o dono do atendimento aprova outra vez.
+esclarecimento seguido de resposta, fallback, fora do assunto, fora do escopo, pedido de humano,
+sensivel, injecao). Para avaliar o chatbot sao precisas pelo menos 20 conversas
+de referencia (`quality_gates.yaml#chatbot.min_conversations`). Cada conversa
+roda nas tentativas do `agent_harness`; a aprovacao fica presa ao spec, as
+conversas e a versao do indice: editou, avalia de novo e o dono do atendimento
+aprova outra vez.
 
 A fidelidade das respostas geradas (`rag.faithfulness_min`, com citacao) e medida
 por `python scripts/synapse_rag.py answers`. Com o answerer `llm`, o `confirm` so

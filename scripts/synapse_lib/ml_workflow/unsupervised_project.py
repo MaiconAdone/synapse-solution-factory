@@ -11,7 +11,7 @@ from typing import Any
 
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError, cluster, detect
 
-OWNER_KEYS = ("segment_names", "owner_review", "approved_rules")  # filled by the owner after train; outside the spec hash
+OWNER_KEYS = ("segment_names", "segment_names_previous", "owner_review", "approved_rules")  # filled by the owner after train; outside the spec hash
 
 
 def _number(value: Any) -> float | None:
@@ -56,7 +56,8 @@ class UnsupervisedMixin:
         time_column = next((c for c in header if c.lower() in data["time_column_names"]), None)
         id_like = [c for c in header if (c.lower() == "id" or c.lower().endswith("_id") or c.lower().startswith("id_"))
                    and distinct(c) / n >= data["id_like_unique_ratio"]]
-        excluded = set(sensitive) | set(id_like) | ({time_column} if time_column else set()) | ({incident} if incident else set())
+        flags = [c for c in header if c.endswith(tuple(data["technical_flag_suffixes"]))]  # marks of the treatment, not behavior
+        excluded = set(sensitive) | set(id_like) | set(flags) | ({time_column} if time_column else set()) | ({incident} if incident else set())
         features = [c for c in header if c not in excluded and numeric(c) and not c.lower().endswith("_id")]
         categorical = [c for c in header if c not in excluded and not numeric(c) and 2 <= distinct(c) <= data["segment_max_levels"]]
         if not features:
@@ -141,14 +142,33 @@ class UnsupervisedMixin:
             record["review"] = {"file": config["anomaly"]["review_output"], "size": len(result["review"])}
             self._write(self.root / config["anomaly"]["review_output"], {"spec_hash": record["spec_hash"], "ids": result["review"]})  # type: ignore[attr-defined]
         assignments = result["labels"] if spec["problem_type"] == "clustering" else result["scores"]
+        numbered = {str(r["_row"]): a for r, a in zip(records, assignments, strict=False)}
+        if self._forget_owner_part(spec, version, numbered):
+            record["owner_part_reset"] = "the result changed: the owner must fill segment_names or owner_review again"
         self._write(self.evaluation_path, record)  # type: ignore[attr-defined]
         self._write(self.candidate_path, {  # type: ignore[attr-defined]
             "spec_hash": record["spec_hash"], "dataset_version": version, "metrics": record["chosen"]["metrics"],
             "artifact": {"name": spec["name"], "problem_type": spec["problem_type"], "algorithm": record["chosen"]["algorithm"],
                          "feature_columns": spec["features"], "target_column": spec.get("incident_column") or "", **result["artifact"]},
-            "assignments": {str(r["_row"]): a for r, a in zip(records, assignments, strict=False)},
+            "assignments": numbered,
             "flagged_rows": [r["_row"] for r, f in zip(records, result.get("flagged", []), strict=False) if f]})
         return record
+
+    def _forget_owner_part(self, spec: dict[str, Any], version: str, assignments: dict[str, Any]) -> bool:
+        """Segment numbers and the reviewed anomalies belong to one training: another result needs the owner again."""
+        previous = self._read(self.candidate_path) or {}  # type: ignore[attr-defined]
+        if previous.get("dataset_version") == version and previous.get("assignments") == assignments:
+            return False
+        if spec["problem_type"] == "clustering":
+            if not any(str(name).strip() for name in (spec.get("segment_names") or {}).values()):
+                return False
+            spec["segment_names_previous"], spec["segment_names"] = spec["segment_names"], {}
+        else:
+            if not int((spec.get("owner_review") or {}).get("reviewed") or 0):
+                return False
+            spec["owner_review"] = {"reviewed": 0, "confirmed_real": 0}
+        self._write(self.spec_path, spec)  # type: ignore[attr-defined]
+        return True
 
     # --- confirm: the owner's part --------------------------------------------------------------------
     def owner_check(self, spec: dict[str, Any], evaluation: dict[str, Any]) -> list[str]:

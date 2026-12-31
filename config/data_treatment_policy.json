@@ -52,6 +52,7 @@
   "default_thresholds": {
     "drop_missing_column_ratio": 0.8,
     "rare_category_ratio": 0.01,
+    "max_rare_share": 0.5,
     "quasi_constant_ratio": 0.99,
     "iqr_multiplier": 1.5
   },

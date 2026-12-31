@@ -17,7 +17,8 @@
     "id_like_unique_ratio": 0.98,
     "time_column_names": ["data", "date", "dia", "mes", "month", "periodo", "period", "ano_mes", "competencia", "semana", "week"],
     "sensitive_column_patterns": ["sexo", "genero", "gender", "raca", "etnia", "race", "religiao", "idade", "age", "cpf", "nascimento"],
-    "segment_max_levels": 12
+    "segment_max_levels": 12,
+    "technical_flag_suffixes": ["_was_missing", "_is_outlier_iqr", "_is_outlier_zscore"]
   },
   "split": {"test_fraction": 0.25, "seed": 42, "methods": ["random", "time"]},
   "candidates": {

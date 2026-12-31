@@ -163,7 +163,8 @@ class MlProject(UnsupervisedMixin, AssociationMixin):
             raise MlError(f"{label} has {label_levels} classes; classification supports exactly two (or use a numeric target)")
         excluded = set(sensitive) | set(id_like) | {label} | ({time_column} if time_column else set())
         features = [c for c in header if c not in excluded and numeric(c) and not c.lower().endswith("_id")]
-        segment = next((c for c in header if c not in excluded and not numeric(c) and 2 <= distinct(c) <= data["segment_max_levels"]), None)
+        flags = [c for c in header if c.endswith(tuple(data["technical_flag_suffixes"]))]  # marks of the treatment, not behavior
+        segment = next((c for c in header if c not in excluded and c not in flags and not numeric(c) and 2 <= distinct(c) <= data["segment_max_levels"]), None)
         if not features and time_column and problem == "regression":
             problem = "forecasting"
         if not features and problem != "forecasting":

@@ -146,7 +146,7 @@
   },
   "relationships": {
     "declared_in": "config/data_sources.json -> sources[].relationships [{\"from\": \"schema.tabela.coluna\", \"to\": \"schema.tabela.coluna\"}]",
-    "inferred": "column <nome>_id pointing to an allowlisted table <nome> or <nome>s with column id"
+    "inferred": "column <nome>_id pointing to an allowlisted table <nome> or its plural whose key column is id or has the same name (vendas.cliente_id -> clientes.id or clientes.cliente_id)"
   },
   "outputs": {
     "reports_dir": "artifacts/data_quality",

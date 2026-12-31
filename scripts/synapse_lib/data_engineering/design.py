@@ -17,6 +17,7 @@ from scripts.synapse_lib.data_engineering.advisor import report_profile
 from scripts.synapse_lib.data_engineering.incremental import propose_load
 from scripts.synapse_lib.data_engineering.modeling import propose_marts, propose_vault, validate_extensions
 from scripts.synapse_lib.data_engineering.target import snake
+from scripts.synapse_lib.data_quality.profiler import conventional_keys
 
 ISSUE_TRANSFORMS = {
     "numeric_stored_as_text": ("cast_numeric", "QA: numeric values stored as text"),
@@ -64,6 +65,51 @@ def _table_model(table: dict[str, Any]) -> dict[str, Any]:
     return {"source_table": table["table"], "name": snake(table["table"].split(".")[-1]), "row_count": table.get("row_count", 0), "columns": columns}
 
 
+def _unique_key(table: dict[str, Any], model: dict[str, Any], declared: list[str]) -> dict[str, Any] | None:
+    """Key the full load enforces: declared in the source, or named like the table key and unique (or reported duplicated by the QA)."""
+    by_source = {c["source"]: c for c in model["columns"]}
+    if declared:
+        chosen, why = list(declared), "declared in config/data_sources.json primary_keys"
+    else:
+        issues = {i["column"]: i for i in table.get("issues", []) if i.get("code") in {"key_duplicated", "key_null"} and i.get("column")}
+        names = conventional_keys(table["table"], list(by_source))
+        flagged = next((n for n in names if n in issues), None)
+        rows = model.get("row_count") or 0
+        unique = next((n for n in names if rows and by_source[n].get("distinct") == rows and by_source[n].get("null_rate") == 0), None)
+        if not flagged and not unique:
+            return None
+        chosen = [str(unique or flagged)]
+        why = "named like the table key and unique in the QA" if unique else f"QA: {issues[flagged]['code']} ({issues[flagged].get('detail', '')})"
+    columns = [by_source.get(name) for name in chosen]
+    if any(c is None or c["sensitive"] for c in columns):  # masked values are all equal: they cannot identify a row
+        return None
+    return {"columns": [c["name"] for c in columns if c], "reason": why}
+
+
+def _related_dimensions(fact: dict[str, Any], tables: list[dict[str, Any]], relationships: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One dimension per table the fact points to: its key plus the descriptive text columns."""
+    by_source = {t["source_table"]: t for t in tables}
+    out: list[dict[str, Any]] = []
+    for relation in relationships:
+        child, fk = relation["from"].rsplit(".", 1)
+        parent, pk = relation["to"].rsplit(".", 1)
+        related = by_source.get(parent)
+        if child != fact["source_table"] or related is None or parent == child:
+            continue
+        own = next((c for c in fact["columns"] if c["source"] == fk), None)
+        key = next((c for c in related["columns"] if c["source"] == pk), None)
+        if own is None or key is None or own["type"] != key["type"] or any(c["prune"] or c["sensitive"] for c in (own, key)):
+            continue
+        if any(d["column"] == own["name"] for d in out):
+            continue
+        attributes = [c["name"] for c in related["columns"] if c["type"] == "text" and not c["prune"] and not c["sensitive"]
+                      and c["name"] not in (key["name"], own["name"])]
+        out.append({"name": f"dim_{related['name']}", "column": own["name"], "table": related["name"], "table_key": key["name"],
+                    "attributes": attributes, "parents": [], "scd": 1,
+                    "reason": f"{relation.get('origin', 'declared')} relationship {relation['from']} -> {relation['to']}"})
+    return out
+
+
 def _is_measure(column: dict[str, Any], limits: dict[str, Any], id_hints: list[str]) -> bool:
     """Numeric and additive-looking: not an identifier or code, many distinct values unless named like a measure."""
     name = column["source"].lower()
@@ -76,7 +122,8 @@ def _is_measure(column: dict[str, Any], limits: dict[str, Any], id_hints: list[s
     return (column.get("sample_distinct") or 0) >= limits["measure_min_distinct"]
 
 
-def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[str]) -> dict[str, Any] | None:
+def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[str],
+          relationships: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
     limits = policy["advisor_thresholds"]
     best = None
     for table in sorted(tables, key=lambda t: -t["row_count"]):
@@ -88,16 +135,18 @@ def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[s
     if best is None:
         return None
     table, live, measures = best
+    related = _related_dimensions(table, tables, relationships or [])[: limits["max_dimensions"]]
+    taken = {d["name"] for d in related}
     categories = sorted(
-        (c for c in live if c["type"] in {"text", "numeric"} and c["name"] not in measures and not _id_like(c["source"], id_hints)
+        (c for c in live if c["type"] in {"text", "numeric"} and f"dim_{c['name']}" not in taken and c["name"] not in measures and not _id_like(c["source"], id_hints)
          and c.get("sample_distinct") and limits["dimension_min_distinct"] <= c["sample_distinct"] <= limits["dimension_max_distinct"]),
         key=lambda c: (c["type"] != "text", -c["sample_distinct"]),  # business categories first, richest first; flags stay in silver
-    )[: limits["max_dimensions"]]
+    )[: limits["max_dimensions"] - len(related)]
     dates = [c["name"] for c in live if c["type"] == "timestamp"]
     return {
         "fact": {"name": f"fact_{table['name']}", "from": table["name"], "measures": measures, "date": dates[0] if dates else None},
-        "dimensions": [{"name": f"dim_{c['name']}", "column": c["name"], "attributes": [], "parents": [], "scd": 1,
-                        "reason": f"{'code' if c['type'] == 'numeric' else 'category'} with {c['sample_distinct']} values in the QA sample"} for c in categories],
+        "dimensions": [*related, *({"name": f"dim_{c['name']}", "column": c["name"], "attributes": [], "parents": [], "scd": 1,
+                        "reason": f"{'code' if c['type'] == 'numeric' else 'category'} with {c['sample_distinct']} values in the QA sample"} for c in categories)],
         "grain": f"one row per row of {table['name']} in silver (draft: confirm in chat)",
         "date_dimension": bool(dates),
     }
@@ -112,7 +161,11 @@ def propose_model(project: str, source: dict[str, Any], target_id: str, report: 
     for model in models:
         model["historical"] = model["source_table"].lower() in historical
         model["load_proposal"] = propose_load(model, policy, id_hints)  # decided in chat: refine --load TABLE=proposal
-    star = _star(models, policy, id_hints)
+    for table, model in zip(chosen, models):
+        key = _unique_key(table, model, source.get("primary_keys", {}).get(table["table"], []))
+        if key:
+            model["unique_key"] = key  # repeated keys go to quarantine; corrected in chat: refine --key TABLE=COL|none
+    star = _star(models, policy, id_hints, report.get("catalog", {}).get("relationships", []))
     profile, limits = report_profile(report), policy["advisor_thresholds"]
     vault_fit = profile["tables_with_rows"] >= limits["vault_min_tables"] and profile["relationships"] == 0
     vault_why = (f"{profile['tables_with_rows']} tables and no declared relationships" if vault_fit

@@ -44,6 +44,19 @@ def load_treatment_thresholds(root: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8-sig"))["default_thresholds"]
 
 
+def plurals(base: str) -> tuple[str, ...]:
+    """Table names a <base>_id column may point to: cliente, clientes, vendedores, transacoes, filiais."""
+    irregular = {"ao": "oes", "al": "ais", "el": "eis", "il": "is", "m": "ns"}
+    return (base, base + "s", base + "es", *(base[:-len(end)] + plural for end, plural in irregular.items() if base.endswith(end)))
+
+
+def conventional_keys(table: str, columns: list[str]) -> list[str]:
+    """Columns named like the key of the table: id, <table>_id, <singular>_id or id_<singular>."""
+    base = table.split(".")[-1].lower()
+    singular = base[:-1] if base.endswith("s") else base
+    return [name for name in columns if name.lower() in {"id", f"{base}_id", f"{singular}_id", f"id_{singular}"}]
+
+
 @dataclass
 class Issue:
     code: str
@@ -165,9 +178,13 @@ class DataQualityProfiler:
                 if not name.lower().endswith("_id") or name.lower() == "id":
                     continue
                 base = name[:-3].lower()
-                parent = next((names[candidate] for candidate in (base, base + "s", base + "es") if candidate in names), None)
-                if parent and parent != table and any(col["column"].lower() == "id" for col in columns.get(parent, [])):
-                    inferred.append({"from": f"{table}.{name}", "to": f"{parent}.id", "origin": "inferred"})
+                parent = next((names[candidate] for candidate in plurals(base) if candidate in names), None)
+                if not parent or parent == table:
+                    continue
+                found = {col["column"].lower(): col["column"] for col in columns.get(parent, [])}
+                key = found.get("id") or found.get(name.lower())  # clientes.id, or clientes.cliente_id named like the child column
+                if key:
+                    inferred.append({"from": f"{table}.{name}", "to": f"{parent}.{key}", "origin": "inferred"})
         known = {(item["from"], item["to"]) for item in declared}
         return declared + [item for item in inferred if (item["from"], item["to"]) not in known]
 
@@ -371,9 +388,7 @@ class DataQualityProfiler:
         declared = self.connector.source.get("primary_keys", {}).get(table)
         if declared:
             return set(declared)
-        base = table.split(".")[-1].lower()
-        singular = base[:-1] if base.endswith("s") else base
-        return {c["column"] for c in columns if c["column"].lower() in {"id", f"{base}_id", f"{singular}_id", f"id_{singular}"}}
+        return set(conventional_keys(table, [c["column"] for c in columns]))
 
     def _orphans(self, relation: dict[str, str]) -> Issue | None:
         child, fk = relation["from"].rsplit(".", 1)

@@ -63,8 +63,14 @@ def dimension_columns(dim: dict[str, Any], by_name: dict[str, dict[str, Any]]) -
     return [*columns, *((f'{by_name[p]["column"]}_key', "integer") for p in dim.get("parents", []))]
 
 
-def _grouped(names: Any, dim: dict[str, Any], by_name: dict[str, dict[str, Any]], silver: str) -> str:
-    d, col = names.dialect, dim["column"]
+def silver_source(model: dict[str, Any], dim: dict[str, Any]) -> tuple[str, str]:
+    """(silver table, key column) a dimension is read from: a related table when it names one, else the fact table."""
+    return str(dim.get("table") or model["star"]["fact"]["from"]), str(dim.get("table_key") or dim["column"])
+
+
+def _grouped(names: Any, model: dict[str, Any], dim: dict[str, Any], by_name: dict[str, dict[str, Any]]) -> str:
+    table, col = silver_source(model, dim)
+    d, silver = names.dialect, names.q("silver", table)
     picks = [f"MAX({d.text(_q(a))}) AS a_{i}" for i, a in enumerate(dim.get("attributes", []))]
     picks += [f'MAX({d.text(_q(by_name[p]["column"]))}) AS p_{i}' for i, p in enumerate(dim.get("parents", []))]
     return (f"SELECT {d.text(_q(col))} AS v{''.join(', ' + pick for pick in picks)} FROM {silver} "
@@ -91,7 +97,7 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
             same = " AND ".join(f'(c."{a}" = d.a_{i} OR (c."{a}" IS NULL AND d.a_{i} IS NULL))' for i, a in enumerate(attrs)) or "1 = 1"
             load = (f"INSERT INTO {table} ({names_sql}) "
                     f'SELECT (SELECT COALESCE(MAX(m."{col}_key"), 0) FROM {table} m WHERE m."{col}_key" > 0) + ROW_NUMBER() OVER (ORDER BY d.v), '
-                    f"d.v{''.join(f', d.a_{i}' for i in range(len(attrs)))}, {d.param} FROM ({_grouped(names, dim, by_name, silver)}) d "
+                    f"d.v{''.join(f', d.a_{i}' for i in range(len(attrs)))}, {d.param} FROM ({_grouped(names, model, dim, by_name)}) d "
                     f'WHERE NOT EXISTS (SELECT 1 FROM {table} c WHERE c."{col}" = d.v '
                     f'AND c."{col}_key" = (SELECT MAX(x."{col}_key") FROM {table} x WHERE x."{col}" = d.v) AND {same})')
             out.append({"name": dim["name"], "kind": "dimension", "columns": columns, "loads": [(load, [d.adapt("timestamp", load_ts)])],
@@ -105,7 +111,7 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
         joins = "".join(f' LEFT JOIN {names.q("gold", p)} p{i} ON p{i}."{by_name[p]["column"]}" = d.p_{i}' for i, p in enumerate(parents))
         select = (f"ROW_NUMBER() OVER (ORDER BY d.v), d.v{''.join(f', d.a_{i}' for i in range(len(attrs)))}"
                   f"""{''.join(f', COALESCE(p{i}."{by_name[p]["column"]}_key", -1)' for i, p in enumerate(parents))}""")
-        load = f"INSERT INTO {table} ({names_sql}) SELECT {select} FROM ({_grouped(names, dim, by_name, silver)}) d{joins}"
+        load = f"INSERT INTO {table} ({names_sql}) SELECT {select} FROM ({_grouped(names, model, dim, by_name)}) d{joins}"
         out.append({"name": dim["name"], "kind": "dimension", "columns": columns, "loads": [(load, [])], "persistent": False,
                     "unknown": [-1, UNKNOWN, *([None] * len(attrs)), *([-1] * len(parents))]})
     if fact.get("date"):
@@ -186,7 +192,6 @@ def merge_scd1(names: Any, model: dict[str, Any], dim_name: str) -> int:
     by_name = dimensions(star)
     dim = by_name[dim_name]
     col, attrs, parents = dim["column"], dim.get("attributes", []), dim.get("parents", [])
-    silver = names.q("silver", star["fact"]["from"])
     columns = [c for c, _ in dimension_columns(dim, by_name)]
     parent_keys = []
     for parent in parents:
@@ -194,7 +199,7 @@ def merge_scd1(names: Any, model: dict[str, Any], dim_name: str) -> int:
         rows = names.query(f'SELECT "{pcol}", "{pcol}_key" FROM {names.q("gold", parent)} WHERE "{pcol}_key" > 0')
         parent_keys.append({str(v): int(k) for v, k in rows})
     wanted: dict[str, list[Any]] = {}
-    for row in names.query(_grouped(names, dim, by_name, silver)):
+    for row in names.query(_grouped(names, model, dim, by_name)):
         value, rest = str(row[0]), list(row[1:])
         found: list[Any] = [None if v is None else str(v) for v in rest[:len(attrs)]]
         found += [parent_keys[i].get(str(v), -1) if v is not None else -1 for i, v in enumerate(rest[len(attrs):])]

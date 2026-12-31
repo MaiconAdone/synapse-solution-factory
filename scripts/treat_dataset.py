@@ -259,6 +259,18 @@ def try_parse_dates(df: pd.DataFrame, actions: list[str], threshold: float = 0.8
     return df
 
 
+PERIOD_PATTERN = (
+    r"^(?:\d{4}[-/.]?(?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[-/.]\d{4}|(?:19|20)\d{2}|\d{4}[-/ ]?[tqsw]\d{1,2}|[tqs]\d[-/ ]?\d{4}"
+    r"|(?:jan|fev|feb|mar|abr|apr|mai|may|jun|jul|ago|aug|set|sep|out|oct|nov|dez|dec)[a-z]*[-/. ]?(?:\d{2}|\d{4}))$"
+)
+
+
+def is_period(series: pd.Series, threshold: float = 0.8) -> bool:
+    """Months, quarters, weeks or years written as text (2026-08, 08/2026, ago/26, 2026-T3): never a rare category."""
+    values = series.dropna().astype(str).str.strip().str.lower()
+    return bool(len(values)) and float(values.str.match(PERIOD_PATTERN).mean()) >= threshold
+
+
 def default_output_path(input_path: Path, warnings: list[str]) -> Path:
     # Anchor the treated dataset to the project's data/ tree whenever the
     # input actually lives under data/raw/. Falling back to
@@ -302,6 +314,7 @@ def treat_dataset(
     default_thresholds = policy.get("default_thresholds", {})
     if rare_category_threshold is None:
         rare_category_threshold = float(default_thresholds.get("rare_category_ratio", 0.01))
+    max_rare_share = float(default_thresholds.get("max_rare_share", 0.5))
     if drop_missing_column_threshold is None:
         drop_missing_column_threshold = float(default_thresholds.get("drop_missing_column_ratio", 0.8))
     iqr_multiplier = float(default_thresholds.get("iqr_multiplier", 1.5))
@@ -457,7 +470,13 @@ def treat_dataset(
             "top_values": df[column].value_counts(dropna=False).head(10).to_dict(),
             "rare_values_count": len(rare_values),
         }
-        if rare_values:
+        rare_share = float(frequencies[frequencies < rare_category_threshold].sum())
+        if rare_values and (is_period(df[column]) or rare_share > max_rare_share):
+            actions.append(
+                f"`{column}`: {len(rare_values)} valor(es) raro(s) mantido(s) sem agrupar "
+                "(coluna de periodo, ou o agrupamento apagaria a maior parte da coluna)."
+            )
+        elif rare_values:
             df[column] = df[column].map(lambda value: "other_rare" if value in rare_values else value)
             actions.append(
                 f"{len(rare_values)} categoria(s) rara(s) em `{column}` agrupada(s) como `other_rare` "

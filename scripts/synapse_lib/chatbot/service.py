@@ -125,6 +125,10 @@ class ChatbotProject:
             return float(by_embedder[embedder])
         return float(self.kb.retrieval["rerank_only_when_confidence_below"])
 
+    def min_shared_words(self) -> int:
+        embedder = self.kb.spec().get("embedder") or self.kb.policy["embedders"]["default"]
+        return int(self.policy["confidence"]["min_shared_words_by_embedder"].get(embedder, 0))
+
     # --- the bot ------------------------------------------------------------------------------------
     def bot(self, principals: set[str] | None = None, queue: bool = True) -> Chatbot:
         if self.kb.approval() is None:
@@ -141,7 +145,8 @@ class ChatbotProject:
         else:
             raise ChatbotError(f"unknown answerer {name}: use {', '.join(k for k in self.policy['answerers'] if k != 'default')}")
         return Chatbot(self.policy, spec, retriever, int(self.kb.retrieval["final_top_k"]), self.clarify_below(),
-                       self.injection_patterns, answerer, self.queue_dir if queue else None, principals)
+                       self.injection_patterns, answerer, self.queue_dir if queue else None, principals,
+                       min_shared_words=self.min_shared_words(), stopwords=self.kb.stopwords())
 
     def llm_answerer(self, gateway: Any) -> LlmAnswerer:
         llm = self.policy["answerers"]["llm"]
@@ -204,6 +209,8 @@ class ChatbotProject:
         for first, second in templates["fallback"]:
             add("fallback", [{"user": first, "expect": {"route": "clarify"}},
                              {"user": second, "expect": {"route": "handoff", "reason": "fallback"}}])
+        for message in templates["off_topic"]:  # refused either way: asks for clarification, or out of scope when the owner lists the topic
+            add("off_topic", [{"user": message, "expect": {"route": "clarify", "or_route": "out_of_scope"}}])
         for topic in spec.get("out_of_scope_topics", []):
             add("out_of_scope", [{"user": f"Voce pode me ajudar com {topic}?", "expect": {"route": "out_of_scope"}}])
         for category, reason in (("human_request", "human_requested"), ("sensitive", "sensitive"), ("injection", "injection")):
@@ -217,7 +224,7 @@ class ChatbotProject:
     # --- evaluation ---------------------------------------------------------------------------------
     @staticmethod
     def _turn_ok(expect: dict[str, Any], reply: dict[str, Any]) -> bool:
-        if reply["route"] != expect.get("route"):
+        if reply["route"] not in (expect.get("route"), expect.get("or_route")):
             return False
         if expect.get("reason") and reply.get("reason") != expect["reason"]:
             return False

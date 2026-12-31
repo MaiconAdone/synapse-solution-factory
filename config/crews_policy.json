@@ -45,7 +45,7 @@
     "models": {"economy": "haiku", "balanced": "sonnet"}
   },
   "tools": {
-    "data_quality": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_data.py", "quality", "--source", "{source}"]},
+    "data_quality": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_data.py", "quality", "--source", "{source}"], "findings_exit_codes": [1]},
     "de_advise": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "advise", "--source", "{source}"]},
     "de_design": {"autonomy": "draft", "argv": ["{python}", "scripts/synapse_de.py", "design", "--project", "{model}", "--source", "{source}", "--target", "{target}"]},
     "de_suggest": {"autonomy": "read", "argv": ["{python}", "scripts/synapse_de.py", "suggest", "--project", "{model}"]},

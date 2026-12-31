@@ -49,7 +49,8 @@ removal or business filtering. Masked columns are not touched.
 ## Curated
 
 The curated layer runs the existing data treatment engine on the clean version
-(imputation, rare categories, outlier flags or optional winsorization) and stores
+(imputation, rare categories - never periods such as `2026-08`, nor columns where
+grouping would erase most rows, `max_rare_share` -, outlier flags or optional winsorization) and stores
 its report as `treatment_report.md` beside the curated version. Nothing is
 reimplemented.
 

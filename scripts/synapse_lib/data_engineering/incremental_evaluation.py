@@ -148,6 +148,7 @@ def run_incremental_scenario(root: Path) -> dict[str, bool]:
         sliced_model = copy.deepcopy(model)
         sliced_model["project"] = "lojab"
         sliced_model["tables"] = [t for t in sliced_model["tables"] if t["name"] == "vendas"]
+        sliced_model["star"]["dimensions"] = [d for d in sliced_model["star"]["dimensions"] if d.get("table", "vendas") == "vendas"]
         backfill = Target(spec, work, "lojab", "dev", small, environ={})
         slices = [build(backfill, small, sliced_model) for _ in range(4)]
         pending = [s["run"]["tables"]["vendas"]["backfill_pending"] for s in slices]

@@ -424,7 +424,8 @@ Antes de chamar LLM:
 - Fase 8d: carga incremental por tabela proposta pelo QA e confirmada no chat
   (`refine --load TABELA=proposal|watermark,...|cdc,key=...|full`): marca d'agua com janela de
   1 dia e backfill em fatias de 5 milhoes, CDC por consulta (sem CDC nativo), exclusao logica
-  (`_deleted`) e upsert por chave (merge do Delta no lakehouse). `watermark --reset` exige
+  (`_deleted`) e upsert por chave (merge do Delta no lakehouse). Na carga completa, linha repetida vai
+  para a quarentena e chave em conflito bloqueia staging (`refine --key`). `watermark --reset` exige
   aprovador; `stream` roda micro-lotes so em dev e staging. Gate: `python scripts/run_evals.py incremental`.
 
 ## Analise e Visualizacao (universo `analytics`)

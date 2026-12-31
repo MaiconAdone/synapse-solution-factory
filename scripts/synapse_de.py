@@ -101,7 +101,7 @@ def main() -> int:
     sg.add_argument("--project", required=True)
     rf = sub.add_parser("refine")
     rf.add_argument("--project", required=True)
-    for flag in ("--snowflake", "--attribute", "--scd2", "--scd1", "--mart", "--drop-mart", "--load"):
+    for flag in ("--snowflake", "--attribute", "--scd2", "--scd1", "--mart", "--drop-mart", "--load", "--key"):
         rf.add_argument(flag, action="append")
     rf.add_argument("--vault", choices=("on", "off"))
     c = sub.add_parser("confirm")
@@ -176,8 +176,9 @@ def main() -> int:
             model = propose_model(args.project, _source(args.source), args.target, _report(args.source), policy, hints, args.table)
             path = save_model(ROOT, policy, model)
             _print({"model": path.relative_to(ROOT).as_posix(), "status": model["status"], "tables": len(model["tables"]), "star": model["star"],
+                    "unique_keys": {t["name"]: t.get("unique_key") for t in model["tables"]},
                     "marts": model["marts"], "vault": {k: model["vault"][k] for k in ("enabled", "reason")} | {"hubs": [h["name"] for h in model["vault"]["hubs"]]},
-                    "next": "revise o modelo e confirme no chat grao, dimensoes, poda, marts e vault; depois: synapse_de.py confirm"})
+                    "next": "revise o modelo e confirme no chat grao, chaves unicas, dimensoes, poda, marts e vault; depois: synapse_de.py confirm"})
             return 0
         if args.command == "suggest":
             model = load_model(ROOT, policy, args.project)
@@ -194,11 +195,12 @@ def main() -> int:
         if args.command == "refine":
             model = load_model(ROOT, policy, args.project)
             refine(model, snowflake=args.snowflake, attributes=args.attribute, scd2=args.scd2, scd1=args.scd1, marts=args.mart,
-                   drop_marts=args.drop_mart, vault=args.vault, load=args.load)
+                   drop_marts=args.drop_mart, vault=args.vault, load=args.load, key=args.key)
             save_model(ROOT, policy, model)
             _print({"project": args.project, "status": model["status"], "dimensions": (model.get("star") or {}).get("dimensions", []),
                     "marts": model.get("marts", []), "vault_enabled": (model.get("vault") or {}).get("enabled", False),
                     "loads": {t["name"]: t.get("load", {"mode": "full"}) for t in model["tables"]},
+                    "unique_keys": {t["name"]: (t.get("unique_key") or {}).get("columns") for t in model["tables"]},
                     "next": "confirme no chat; depois: synapse_de.py confirm"})
             return 0
         if args.command == "confirm":

@@ -11,6 +11,7 @@ stored or queued is masked.
 from __future__ import annotations
 
 import json
+import re
 import time
 import unicodedata
 import uuid
@@ -21,7 +22,7 @@ from typing import Any, Callable, Protocol
 
 from scripts.synapse_lib.guardrails_runtime import find_pii, find_secrets
 from scripts.synapse_lib.knowledge_base import redact
-from scripts.synapse_lib.knowledge_base.strategies import passage_label
+from scripts.synapse_lib.knowledge_base.strategies import content_tokens, passage_label
 
 
 class ChatbotError(ValueError):
@@ -109,11 +110,19 @@ class LlmAnswerer:
         return answer
 
 
+def _singular(text: str) -> str:
+    """Drops the final s of each word, so "vagas de emprego" also covers "vaga de emprego"."""
+    return re.sub(r"(?<=\w{3})s\b", "", text)
+
+
 class Chatbot:
     def __init__(self, policy: dict[str, Any], spec: dict[str, Any], retriever: Any, top_k: int, clarify_below: float,
                  injection_patterns: list[str], answerer: Answerer, queue_dir: Path | None = None,
-                 principals: set[str] | None = None, clock: Callable[[], float] = time.time) -> None:
+                 principals: set[str] | None = None, clock: Callable[[], float] = time.time,
+                 min_shared_words: int = 0, stopwords: set[str] | None = None) -> None:
         self.policy = policy
+        self.min_shared_words = min_shared_words
+        self.stopwords = stopwords or set()
         self.spec = spec
         self.retriever = retriever
         self.top_k = top_k
@@ -127,7 +136,7 @@ class Chatbot:
         self.injection = [fold(p) for p in injection_patterns]
         self.human = [fold(p) for p in handoff["human_request_patterns"]]
         self.sensitive = [fold(p) for p in [*handoff["sensitive_topics"], *spec.get("sensitive_topics", [])]]
-        self.out_of_scope = [fold(p) for p in spec.get("out_of_scope_topics", [])]
+        self.out_of_scope = [_singular(fold(p)) for p in spec.get("out_of_scope_topics", [])]
         self.max_failures = int(policy["fallback"]["max_consecutive_failures"])
         self.max_turns = int(policy["session"]["max_turns_in_context"])
         self.timeout = float(policy["session"]["timeout_minutes"]) * 60
@@ -179,13 +188,15 @@ class Chatbot:
         trigger = self._trigger(text)
         if trigger:
             return self._handoff(session, trigger)
-        if any(p in fold(text) for p in self.out_of_scope):
+        if any(p in _singular(fold(text)) for p in self.out_of_scope):
             session.failures, session.pending = 0, None
             return {"route": "out_of_scope", "reason": "out_of_scope_topic", "text": self.messages["out_of_scope"], "sources": []}
         query = redact(f"{session.pending} {text}" if session.pending else text)[0]
         result = self.retriever.retrieve(query, k=self.top_k, principals=self.principals)
         confidence = float(result.diagnostics.get("dense_top_score", 0.0))
         if not result.chunks or confidence < self.clarify_below:
+            return self._failure(session, text, confidence)
+        if self.min_shared_words and not self._shares_words(query, [c.text for c in result.chunks]):
             return self._failure(session, text, confidence)
         hits = [{"source": c.metadata.get("source_id"), "label": passage_label(c.metadata), "text": c.text, "score": c.fused_score} for c in result.chunks]
         answered = self.answerer.answer(query, hits)
@@ -196,6 +207,11 @@ class Chatbot:
         session.failures, session.pending, session.last_sources = 0, None, answered["sources"]
         return {"route": "answer", "reason": "grounded", "text": answered["text"], "sources": answered["sources"],
                 "confidence": round(confidence, 4), "index_version": result.index_version}
+
+    def _shares_words(self, query: str, passages: list[str]) -> bool:
+        words = content_tokens(query, self.stopwords)
+        found = set().union(*(content_tokens(p, self.stopwords) for p in passages))
+        return len(words & found) >= self.min_shared_words
 
     def _failure(self, session: Session, text: str, confidence: float) -> dict[str, Any]:
         session.failures += 1
