@@ -12,6 +12,7 @@ from typing import Any
 
 from scripts.synapse_lib.analytics.dashboard import render_dashboard
 from scripts.synapse_lib.analytics.design import lint_chart
+from scripts.synapse_lib.analytics.drafts import data_problems
 from scripts.synapse_lib.analytics.kpis import AnalyticsError, CuratedTable, compute_kpi, compute_series, is_fresh, load_policy
 from scripts.synapse_lib.analytics.powerbi import export_kit
 from scripts.synapse_lib.data_layers.store import DatasetStore
@@ -55,8 +56,12 @@ class AnalyticsProject:
         problems += [f"dashboard uses unknown KPI {k}" for k in self.dashboard_doc.get("kpis", []) if k not in known]
         return problems
 
+    def problems(self) -> list[str]:
+        """Invalid definitions, or datasets and columns the curated layer does not have."""
+        return self.validate_specs() or data_problems(self.root, self.policy, self.kpis_doc, self.dashboard_doc)
+
     def run(self) -> dict[str, Any]:
-        problems = self.validate_specs()
+        problems = self.problems()
         if problems:
             raise AnalyticsError("; ".join(problems))
         kpis = [compute_kpi(self.table(spec["dataset"]), spec) for spec in self.kpis_doc["kpis"]]
@@ -98,10 +103,18 @@ class AnalyticsProject:
             "freshness": result["freshness"],
         }
 
+    def write_problems(self, problems: list[str]) -> Path:
+        """Evidence of a validation that could not run, so the crew report says why."""
+        empty = {"passed": False, "all_kpis": [], "charts": [], "design_issues": [], "freshness": {}}
+        return self._write_record({**self.validation_record(empty), "problems": problems})
+
     def write_validation(self, result: dict[str, Any]) -> Path:
+        return self._write_record(self.validation_record(result))
+
+    def _write_record(self, record: dict[str, Any]) -> Path:
         target = self.root / self.policy["outputs"]["validation"]
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(self.validation_record(result), indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        target.write_text(json.dumps(record, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
         return target
 
     def approval(self) -> dict[str, Any] | None:

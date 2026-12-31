@@ -1183,7 +1183,7 @@
     },
     {
       "id": "rehearsal-safeguards",
-      "decision": "Safeguards from the general rehearsal of 2026-12-31 with an invented company. Full loads enforce one unique key per table: the first row stays, identical repeats go to quarantine, a null key or the same key with other content fails the gate and blocks staging until the data owner decides. Tables the fact points to (cliente_id -> clientes.id or clientes.cliente_id) become dimensions. With the offline embedder the chatbot answers only when at least one important word of the question is in the retrieved passages. Periods are never grouped as rare categories, nor columns where grouping would erase more than half of the rows (0.5 is the Synapse's proposal). Treatment flags never enter segmentation.",
+      "decision": "Safeguards from the general rehearsal of 2026-12-31 with an invented company. Full loads enforce one unique key per table: the first row stays, identical repeats go to quarantine, a null key or the same key with other content fails the gate and blocks staging until the data owner decides. Tables the fact points to (cliente_id -> clientes.id or clientes.cliente_id) become dimensions. With the offline embedder the chatbot answers only when at least one important word of the question is in the retrieved passages. Periods are never grouped as rare categories, nor columns where grouping would erase more than half of the rows (0.5 is the Synapse's proposal). Treatment flags never enter segmentation. The first KPIs and charts are drafted from the real curated columns, never from the generic example; names decide between sum and average and the business owner confirms (word lists and limits are the Synapse's proposal).",
       "basis": "own decision, from defects observed in the rehearsal; correction approved by the user on 2026-12-31",
       "applied_in": [
         "scripts/synapse_lib/data_engineering/design.py",
@@ -1194,7 +1194,8 @@
         "scripts/treat_dataset.py",
         "config/chatbot_policy.json",
         "config/data_treatment_policy.json",
-        "config/ml_policy.json"
+        "config/ml_policy.json",
+        "scripts/synapse_lib/analytics/drafts.py"
       ]
     }
   ]

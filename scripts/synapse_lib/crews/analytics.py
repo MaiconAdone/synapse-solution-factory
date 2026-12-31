@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from scripts.synapse_lib.analytics.drafts import is_example
+
 
 def _json(path: Path) -> dict[str, Any] | None:
     try:
@@ -31,6 +33,7 @@ class Workspace:
         layers = _json(workdir / "config" / "data_layers_policy.json") or {}
         files = policy.get("project_files", {})
         outputs = policy.get("outputs", {})
+        self.policy = policy
         self.kpis_path = workdir / files.get("kpis", "analytics/kpis.json")
         self.dashboard_path = workdir / files.get("dashboard", "analytics/dashboard.json")
         self.validation_path = workdir / outputs.get("validation", "artifacts/analytics/validation.json")
@@ -81,7 +84,8 @@ class Workspace:
         if kind == "curated_datasets":
             return bool(self.curated())
         if kind == "kpi_files":
-            return self.kpis_path.exists() and self.dashboard_path.exists()
+            kpis, dashboard = self.specs()  # the generic example still needs init, which drafts from the real columns
+            return kpis is not None and dashboard is not None and not (self.policy and is_example(self.workdir, self.policy, kpis, dashboard))
         if kind == "analytics_validated":
             return bool((self.validation() or {}).get("passed"))
         if kind == "kpis_confirmed":
@@ -124,6 +128,13 @@ def _kpis(ws: Workspace) -> dict[str, Any]:
     if missing:
         lines.append(f"datasets citados que nao existem na camada curada: {', '.join(missing)}")
     decisions = [f"Ajustar KPIs e graficos para datasets curados existentes ({', '.join(sorted(available)) or 'nenhum'})."] if missing else []
+    drafted = [k for k in items if k.get("source") == "data_draft"]
+    if drafted:
+        lines.append(f"{len(drafted)} KPIs vieram do rascunho automatico, pelas colunas reais dos datasets.")
+        decisions.append("Confirmar as definicoes do rascunho: " + "; ".join(f"{k.get('id')} ({k.get('why')})" for k in drafted[:8]))
+    unused = sorted(available - used)
+    if unused:
+        lines.append(f"datasets curados sem KPI: {', '.join(unused)}")
     decisions += [f"Definir a meta de {k.get('id')} com o dono do negocio." for k in items if k.get("target") is None][:8]
     return {"summary": lines, "facts": {"kpis": items, "missing_datasets": missing}, "decisions": decisions}
 
@@ -134,6 +145,10 @@ def _metrics(ws: Workspace) -> dict[str, Any]:
         stale = ws.validation_path.exists()
         return {"summary": ["Validacao desatualizada: os KPIs mudaram depois dela." if stale else "Sem validacao ainda."], "facts": {},
                 "decisions": []}
+    if record.get("problems"):
+        found = record["problems"]
+        return {"summary": [f"Validacao nao rodou: {len(found)} problema(s) nas definicoes.", *found[:8]], "facts": {"passed": False, "problems": found},
+                "decisions": ["Ajustar analytics/kpis.json e dashboard.json aos datasets e colunas que existem."]}
     lines = [f"Validacao {'passou' if record.get('passed') else 'falhou'}: {len(record.get('kpis', []))} KPIs, "
              f"{len(record.get('unreconciled', []))} sem reconciliacao, {len(record.get('design_issues', []))} problemas de design."]
     lines += [f"{k['id']}: {k['value']} ({k.get('format')}){' - NAO reconciliado' if not k.get('reconciled') else ''}" for k in record.get("kpis", [])[:12]]

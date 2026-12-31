@@ -39,6 +39,25 @@ python scripts/synapse_analytics.py powerbi
 python scripts/run_evals.py analytics
 ```
 
+## Rascunho a partir dos dados
+
+O projeto nasce com um exemplo generico. Enquanto ninguem o edita, `init` troca o
+exemplo por KPIs e graficos das colunas reais de `datasets/curated`
+(`scripts/synapse_lib/analytics/drafts.py`, regras em `analytics_policy.json#draft`):
+
+- total e media dos valores, numero de registros, entidades distintas e colunas
+  de sim ou nao; linha dos ultimos 12 meses e barras por categoria.
+- O nome da coluna decide entre soma (`valor`, `quantidade`) e media (`preco`,
+  `taxa`); sem indicio, usa media. Cada KPI traz o motivo em `why`.
+- Datasets com os mesmos registros entram uma vez so; o que ficou de fora sai com
+  o motivo. Colunas mascaradas e marcas do tratamento nao entram.
+- Metas ficam vazias e arquivos editados nunca sao alterados. O dono do negocio
+  confirma definicoes, titulos e metas.
+
+Se um KPI ou grafico pede dataset ou coluna que nao existe, o `validate` diz qual e
+grava em `problems`; a tripulacao mostra isso no relatorio. Nos graficos,
+`x_grain: "month"` agrupa datas por mes e `last_n` mantem so os ultimos periodos.
+
 ## Integracao
 
 - Segmentos, anomalias e regras de associacao do ML (`scripts/synapse_lib/analytics/ml_segments.py`):

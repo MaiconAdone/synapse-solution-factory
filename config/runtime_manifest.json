@@ -161,6 +161,7 @@
     "service": "scripts/synapse_lib/analytics/service.py",
     "cli": "scripts/synapse_analytics.py",
     "ml_segments": "scripts/synapse_lib/analytics/ml_segments.py",
+    "drafts": "scripts/synapse_lib/analytics/drafts.py",
     "outputs": ["artifacts/analytics/dashboard.html", "artifacts/analytics/powerbi"],
     "eval_command": "python scripts/run_evals.py analytics"
   },

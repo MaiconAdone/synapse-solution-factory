@@ -437,6 +437,8 @@ Antes de chamar LLM:
   uma cor de destaque, sem 3D nem eixo duplo). Saidas: dashboard HTML local
   autocontido e kit Power BI (dados, DAX, valores esperados).
 - CLI: `python scripts/synapse_analytics.py init|kpis|validate|confirm|dashboard|powerbi`.
+  `init` troca o exemplo generico por um rascunho das colunas reais da camada curada
+  (arquivo editado nao muda); confirme soma ou media, titulos e metas no chat.
   `validate` grava a evidencia em `artifacts/analytics/validation.json`;
   `confirm --approver` e a aprovacao do dono do negocio, presa a versao dos KPIs
   e do painel (editou, volta a rascunho).

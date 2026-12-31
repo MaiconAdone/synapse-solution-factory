@@ -8,6 +8,7 @@
     "dashboard": "scripts/synapse_lib/analytics/dashboard.py",
     "powerbi": "scripts/synapse_lib/analytics/powerbi.py",
     "design_rules": "scripts/synapse_lib/analytics/design.py",
+    "drafts": "scripts/synapse_lib/analytics/drafts.py",
     "evaluation": "scripts/synapse_lib/analytics/evaluation.py",
     "cli": "scripts/synapse_analytics.py",
     "eval_cases": "evals/analytics_cases.jsonl"
@@ -38,6 +39,27 @@
     "tolerance": 1e-06
   },
   "freshness_max_days": 30,
+  "draft": {
+    "rule": "init replaces the generic example, while nobody has edited it, by KPIs and charts over the real curated columns; edited files are never touched, targets stay empty and the business owner confirms every definition. Names decide between sum and average, so each KPI carries the reason (why). Word lists and limits are the Synapse's proposal.",
+    "max_datasets": 3,
+    "kpis_per_dataset": 5,
+    "dashboard_kpis": 6,
+    "bars_per_dataset": 2,
+    "preferred_category_values": 12,
+    "max_category_values": 50,
+    "top_n": 10,
+    "min_periods": 3,
+    "last_periods": 12,
+    "id_words": ["id", "codigo", "cod", "uuid", "chave", "key", "numero", "nr", "matricula"],
+    "ignored_words": ["cep", "ibge", "latitude", "longitude", "lat", "lon", "telefone", "cpf", "cnpj"],
+    "calendar_words": ["ano", "mes", "dia", "trimestre", "semestre", "semana", "hora", "year", "month", "day", "quarter", "week"],
+    "sum_words": ["valor", "receita", "faturamento", "venda", "vendas", "custo", "despesa", "lucro", "quantidade", "qtd", "qtde", "total", "desconto", "frete", "imposto", "volume", "amount", "revenue", "sales", "cost", "quantity"],
+    "average_words": ["preco", "unitario", "medio", "media", "taxa", "percentual", "pct", "margem", "nota", "score", "idade", "saldo", "estoque", "limite", "price", "average", "rate", "balance", "stock"],
+    "money_words": ["valor", "receita", "faturamento", "custo", "despesa", "lucro", "desconto", "frete", "imposto", "preco", "salario", "saldo", "ticket", "amount", "revenue", "price", "cost"],
+    "yes_words": ["sim", "s", "yes", "y", "true", "verdadeiro"],
+    "no_words": ["nao", "n\u00e3o", "n", "no", "false", "falso"],
+    "ignored_suffixes": ["_was_missing", "_is_outlier_iqr", "_is_outlier_zscore"]
+  },
   "design_rules": {
     "source": "Fundamentals of Data Visualization (Wilke) and Storytelling with Data (Knaflic)",
     "rules": {

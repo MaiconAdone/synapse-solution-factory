@@ -2886,6 +2886,7 @@ function Run-ProjectValidation {
             "config\analytics_policy.json",
             "scripts\synapse_analytics.py",
             "scripts\synapse_lib\analytics\service.py",
+            "scripts\synapse_lib\analytics\drafts.py",
             "templates\analytics\kpis.example.json",
             "analytics\kpis.json",
             "analytics\dashboard.json",
@@ -3182,7 +3183,7 @@ function Initialize-ProjectAnalytics {
             Copy-Item -LiteralPath (Join-Path $Destino "templates\analytics\$Name.example.json") -Destination $Target
         }
     }
-    Write-Host "Universo de Analise: ajuste analytics/kpis.json e analytics/dashboard.json e confirme KPIs e metas no chat." -ForegroundColor Green
+    Write-Host "Universo de Analise: com a camada curada pronta, rode python scripts/synapse_analytics.py init (rascunho pelas colunas reais) e confirme KPIs e metas no chat." -ForegroundColor Green
 }
 
 function Initialize-ProjectQa {

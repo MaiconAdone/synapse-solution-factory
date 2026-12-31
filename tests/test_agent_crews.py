@@ -230,7 +230,7 @@ def test_analytics_crew_validates_waits_for_the_owner_and_delivers(tmp_path):
     assert steps["an-dashboard-builder"] == steps["an-powerbi-specialist"] == steps["an-reviewer"] == "blocked"
     assert [c[1] for c in runner.calls] == ["scripts/synapse_analytics.py"] * 2 and [c[2] for c in runner.calls] == ["init", "validate"]
     metrics = next(r for r in first["results"] if r["specialist"] == "an-metrics-engineer")["analysis"]
-    assert "Validacao passou" in metrics["summary"][0] and "receita_total" in " ".join(metrics["summary"])
+    assert "Validacao passou" in metrics["summary"][0] and "vendas_valor_total" in " ".join(metrics["summary"])
     report = (tmp_path / "synapse" / first["report"]).read_text(encoding="utf-8")
     assert "synapse_analytics.py confirm --approver" in report
 

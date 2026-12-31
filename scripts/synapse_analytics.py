@@ -1,6 +1,6 @@
 """Analysis and visualization command line (config/analytics_policy.json).
 
-    python scripts/synapse_analytics.py init        # analytics/kpis.json e dashboard.json a partir dos templates
+    python scripts/synapse_analytics.py init        # rascunho de kpis.json e dashboard.json com as colunas reais da camada curada
     python scripts/synapse_analytics.py kpis        # KPIs da camada curada, reconciliados com SQL
     python scripts/synapse_analytics.py validate    # KPIs + regras de design + atualidade (grava artifacts/analytics/validation.json)
     python scripts/synapse_analytics.py confirm --approver "<dono do negocio>"   # aprova KPIs e painel (versao atual)
@@ -35,6 +35,9 @@ def main() -> int:
     policy = load_policy(ROOT)
     try:
         if args.command == "init":
+            from scripts.synapse_lib.analytics.drafts import write_draft  # noqa: PLC0415
+
+            draft = write_draft(ROOT, policy)
             created = []
             for key in ("kpis", "dashboard"):
                 target = ROOT / policy["project_files"][key]
@@ -44,8 +47,8 @@ def main() -> int:
                     created.append(policy["project_files"][key])
             from scripts.synapse_lib.analytics.ml_segments import merge  # noqa: PLC0415
 
-            _print({"created": created, "from_ml_segments": merge(ROOT, policy),
-                    "next": "ajuste datasets, colunas e titulos; confirme KPIs e metas com o dono do negocio"})
+            _print({"draft": draft, "created": created, "from_ml_segments": merge(ROOT, policy),
+                    "next": "confirme com o dono do negocio: soma ou media de cada KPI, titulos dos graficos e metas; depois validate"})
             return 0
         project = AnalyticsProject(ROOT, policy)
         if args.command == "kpis":
@@ -53,6 +56,11 @@ def main() -> int:
             _print([{**k, "formatted": format_value(k["value"], k["format"])} for k in result["all_kpis"]])
             return 0 if all(k["reconciled"] for k in result["all_kpis"]) else 1
         if args.command == "validate":
+            problems = project.problems()
+            if problems:
+                evidence = project.write_problems(problems)
+                _print({"passed": False, "problems": problems, "evidence": evidence.relative_to(ROOT).as_posix()})
+                return 1
             result = project.run()
             evidence = project.write_validation(result)
             _print({"passed": result["passed"], "unreconciled": [k["id"] for k in result["all_kpis"] if not k["reconciled"]],

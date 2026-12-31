@@ -588,7 +588,8 @@ python .\scripts\synapse_de.py refine --project vendas --snowflake dim_cidade:di
 `docs/specifications/analytics.md`): KPIs sobre a camada curada, cada um
 reconciliado com SQL; graficos validados por regras de visualizacao (Wilke e
 Knaflic); dashboard HTML local que abre sem internet e kit Power BI com medidas
-DAX e valores esperados para conferir o relatorio.
+DAX e valores esperados para conferir o relatorio. O `init` rascunha KPIs e
+graficos pelas colunas reais da camada curada; o dono do negocio confirma.
 
 ```powershell
 python .\scripts\synapse_analytics.py init

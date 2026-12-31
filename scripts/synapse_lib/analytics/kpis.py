@@ -135,6 +135,10 @@ def compute_series(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str
         if all(_matches(row, flt, table.numeric) for flt in chart.get("filters", [])):
             raw = row[x]
             key = "" if raw is None else str(int(raw) if isinstance(raw, float) and raw.is_integer() else raw)
+            if chart.get("x_grain") == "month":  # ISO dates grouped by month (YYYY-MM)
+                if not key:
+                    continue
+                key = key[:7]
             groups.setdefault(key, []).append(row[column] if column else row)
     series = [(key, float(_aggregate(values, agg) or 0.0)) for key, values in groups.items()]
     order = chart.get("sort", "desc")
@@ -142,6 +146,8 @@ def compute_series(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str
         series.sort(key=lambda item: item[1], reverse=order == "desc")
     else:
         series.sort(key=lambda item: item[0])
+    if chart.get("last_n"):
+        series = series[-int(chart["last_n"]):]
     return series[: int(chart["top_n"])] if chart.get("top_n") else series
 
 
