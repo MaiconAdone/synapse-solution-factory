@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from scripts.synapse_lib.data_engineering.incremental import parse_load, validate_load
+from scripts.synapse_lib.data_engineering.incremental import is_incremental, parse_load, validate_load
 
 NAME = re.compile(r"[a-z][a-z0-9_]{1,30}")
 
@@ -154,6 +154,25 @@ def refine(model: dict[str, Any], *, snowflake: list[str] | None = None, attribu
     return model
 
 
+def _header_problems(star: dict[str, Any], tables: dict[str, dict[str, Any]], columns: dict[str, dict[str, Any]]) -> list[str]:
+    fact = star.get("fact") or {}
+    header = fact.get("header") or {}
+    users = [dim["name"] for dim in star["dimensions"] if dim.get("via")] + (["date"] if fact.get("date_via") else [])
+    if not header:
+        return [f"{name}: read through a header the fact does not have" for name in users]
+    out = [f"{dim['name']}: header is {header['table']}, not {dim['via']}" for dim in star["dimensions"] if dim.get("via", header["table"]) != header["table"]]
+    table = tables.get(header["table"])
+    own, key = columns.get(fact.get("from", ""), {}).get(header["column"]), columns.get(header["table"], {}).get(header["key"])
+    if table is None or own is None or key is None or own["type"] != key["type"]:
+        return [*out, f"header {header['table']}: {header['column']} does not match {header['key']} (missing column or other type)"]
+    enforced = (table.get("load") or {}).get("key") if is_incremental(table) else (table.get("unique_key") or {}).get("columns")
+    if list(enforced or []) != [header["key"]]:  # without one row per key the join would multiply the measures
+        out.append(f"header {header['table']}: its key must be {header['key']} (refine --key {header['table']}={header['key']})")
+    if fact.get("date_via") and fact.get("date") not in columns[header["table"]]:
+        out.append(f"header {header['table']}: date {fact.get('date')} is not a silver column")
+    return out
+
+
 def validate_extensions(model: dict[str, Any]) -> list[str]:
     """Snowflake, attributes, SCD, marts and vault rules (phase 8b) and incremental loads (phase 8d)."""
     problems: list[str] = validate_load(model)
@@ -167,10 +186,11 @@ def validate_extensions(model: dict[str, Any]) -> list[str]:
             column = by_table[table["name"]].get(name)
             if column is None or column.get("sensitive"):
                 problems.append(f"{table['name']}: unique key {name} is not a usable column (missing or masked)")
+    problems += _header_problems(star, {t["name"]: t for t in model.get("tables", [])}, by_table)
     for dim in star["dimensions"]:
         related = by_table.get(dim.get("table", ""))
         if dim.get("table"):
-            own, key = by_table.get(star["fact"].get("from", ""), {}).get(dim["column"]), (related or {}).get(dim.get("table_key", ""))
+            own, key = by_table.get(dim.get("via") or star["fact"].get("from", ""), {}).get(dim["column"]), (related or {}).get(dim.get("table_key", ""))
             if own is None or key is None or own["type"] != key["type"]:
                 problems.append(f"{dim['name']}: {dim['column']} does not match {dim['table']}.{dim.get('table_key')} (missing column or other type)")
             if dim.get("parents"):

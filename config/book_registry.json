@@ -1208,6 +1208,16 @@
         "scripts/synapse_lib/crews/data_engineering.py",
         "config/data_quality_policy.json"
       ]
+    },
+    {
+      "id": "header-detail-fact",
+      "decision": "With a header and its detail (order and items), the fact stays at the detail and reaches the header's dimensions and date through the header; header totals stay in silver so they are not counted once per item. The header needs one row per key.",
+      "basis": "own decision to find the header from the structural profile; found in the SQL Server rehearsal of 2026-12-31",
+      "applied_in": [
+        "scripts/synapse_lib/data_engineering/design.py",
+        "scripts/synapse_lib/data_engineering/gold.py",
+        "scripts/synapse_lib/data_engineering/modeling.py"
+      ]
     }
   ]
 }

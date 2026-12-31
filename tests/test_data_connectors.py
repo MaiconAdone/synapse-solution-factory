@@ -96,6 +96,8 @@ def test_template_sources_are_valid_and_credentials_cannot_be_inline():
     assert {source["engine"] for source in template["sources"]} == {"sqlserver", "postgresql", "oracle", "mysql", "firebird", "files"}
     leaked = {"sources": [{"id": "x", "engine": "mysql", "password": "123", "allowed_tables": ["a"]}]}
     assert any("environment variables" in problem for problem in validate_sources(leaked, POLICY))
+    wrong = {"sources": [{**template["sources"][0], "named_queries": {"vendas": {"sql": "SELECT 1"}}}]}
+    assert any("is the SELECT text" in problem for problem in validate_sources(wrong, POLICY))
     bad_query = {"sources": [{"id": "y", "engine": "postgresql", "allowed_tables": ["a"], "named_queries": {"q": "DELETE FROM a"}}]}
     assert any("y.q" in problem for problem in validate_sources(bad_query, POLICY))
     assert any("allowed_tables" in problem for problem in validate_sources({"sources": [{"id": "z", "engine": "oracle"}]}, POLICY))

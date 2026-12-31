@@ -178,6 +178,8 @@ def _advice(ws: Workspace) -> dict[str, Any]:
     patterns = [r.get("pattern") for r in recommended if isinstance(r, dict)] if isinstance(recommended, list) else [recommended]
     lines = [f"Padrao recomendado: {' + '.join(map(str, patterns)) or '-'}; plataforma: {platform.get('recommended')} ({platform.get('target_engine')})."]
     lines += [f"evidencia: {item}" for item in (platform.get("evidence") or [])[:4]] if isinstance(platform.get("evidence"), list) else []
+    targets = (_json(ws.workdir / "config" / "data_targets.json") or {}).get("targets", []) if ws.params.get("target") else []
+    lines += [f"destino aprovado {t['id']}: {t.get('engine')}" for t in targets if t.get("id") == ws.params.get("target")]
     decisions = [] if ws.params.get("target") else ["Escolher o destino aprovado em config/data_targets.json (parametro --target)."]
     return {"summary": lines, "facts": {"recommended": recommended, "platform": platform, "profile": advice.get("profile")},
             "decisions": decisions}
@@ -196,10 +198,12 @@ def _model(ws: Workspace) -> dict[str, Any]:
     lines += [f"fato {f.get('name')}: medidas {', '.join(map(str, f.get('measures', []))) or '-'}; data {f.get('date') or '-'}" for f in facts[:5]]
     if star.get("grain"):
         lines.append(f"grao: {star['grain']}")
-    lines += [f"dimensao {d.get('name')} (SCD {d.get('scd', 1)}): {d.get('reason')}" for d in dims[:8]]
+    lines += [f"cabecalho {f['header']['table']}: {f['header']['reason']}" for f in facts[:5] if f.get("header")]
+    lines += [f"dimensao {d.get('name')} (SCD {d.get('scd', 1)}): {d.get('reason')}" for d in dims[:12]]
     hierarchies = (model.get("proposals") or {}).get("hierarchies", [])
     decisions = [] if model.get("status") == "confirmed" else [
         "Confirmar o grao de cada fato.", "Confirmar dimensoes, poda de colunas, marts e vault (refine no chat)."]
+    decisions += [f"{f.get('name')} ficou sem data: sem ela nao ha analise por periodo; conferir a tabela que tem a data." for f in facts[:5] if not f.get("date")]
     decisions += [f"Hierarquia sugerida: {h.get('child')} -> {h.get('parent')} (refine --snowflake)." for h in hierarchies[:5]]
     return {"summary": lines, "facts": {"status": model.get("status"), "fact_tables": facts, "dimensions": dims,
                                         "marts": model.get("marts", []), "hierarchies": hierarchies}, "decisions": decisions}

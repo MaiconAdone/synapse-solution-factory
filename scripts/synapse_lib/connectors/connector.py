@@ -66,6 +66,9 @@ def validate_sources(document: dict[str, Any], policy: dict[str, Any]) -> list[s
         if not source.get("allowed_tables"):
             problems.append(f"{name}: allowed_tables is required (read-only allowlist)")
         for query_name, sql in source.get("named_queries", {}).items():
+            if not isinstance(sql, str):
+                problems.append(f"{name}.{query_name}: a named query is the SELECT text, like \"vendas\": \"SELECT ...\"")
+                continue
             try:
                 guard.check(sql, source.get("allowed_tables", []))
             except QueryRejected as error:

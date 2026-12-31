@@ -9,6 +9,9 @@ Incremental facts (phase 8d): SCD 1 dimensions keep their keys (new values get n
 changed attributes replace the row with the same key), and the fact is upserted by the
 source key for the rows changed in the run; deleted rows stay with _deleted = 1 and the
 marts show only live rows. Facts point to the dimension version current at load time.
+
+Header and detail (order and items): the fact stays at the item, the lowest grain, and reaches
+the customer, seller and date of the order through fact.header; order totals stay in silver.
 """
 
 from __future__ import annotations
@@ -69,6 +72,14 @@ def silver_source(model: dict[str, Any], dim: dict[str, Any]) -> tuple[str, str]
     return str(dim.get("table") or model["star"]["fact"]["from"]), str(dim.get("table_key") or dim["column"])
 
 
+def header_join(names: Any, model: dict[str, Any]) -> str:
+    """Join of a detail fact to its header (h): one row per key, so it never multiplies the measures."""
+    header = model["star"]["fact"].get("header")
+    if not header:
+        return ""
+    return f' LEFT JOIN {names.q("silver", header["table"])} h ON h."{header["key"]}" = s."{header["column"]}"'
+
+
 def _grouped(names: Any, model: dict[str, Any], dim: dict[str, Any], by_name: dict[str, dict[str, Any]]) -> str:
     table, col = silver_source(model, dim)
     d, silver = names.dialect, names.q("silver", table)
@@ -122,7 +133,7 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
                     "columns": [("date_key", "integer"), ("year", "integer"), ("month", "integer"), ("day", "integer"), ("quarter", "integer")],
                     "loads": [(f'INSERT INTO {names.q("gold", "dim_date")} ("date_key", "year", "month", "day", "quarter") '
                                f"SELECT k, {d.idiv('k', '10000')}, {month}, k % 100, {d.idiv(f'({month} - 1)', '3')} + 1 "
-                               f'FROM (SELECT DISTINCT {key} AS k FROM {silver} WHERE "{fact["date"]}" IS NOT NULL) d', [])]})
+                               f'FROM (SELECT DISTINCT {key} AS k FROM {names.q("silver", fact.get("date_via") or fact["from"])} WHERE "{fact["date"]}" IS NOT NULL) d', [])]})
     fact_columns: list[tuple[str, str]] = []
     fact_select: list[str] = []
     fact_joins: list[str] = []
@@ -133,24 +144,28 @@ def gold_objects(names: Any, model: dict[str, Any], load_ts: Any) -> list[dict[s
         source = names.q("gold", dim["name"])
         if dim.get("scd", 1) == 2:  # current version: the highest key of the value
             source = f'(SELECT "{col}", MAX("{col}_key") AS "{col}_key" FROM {source} WHERE "{col}_key" > 0 GROUP BY "{col}")'
-        fact_joins.append(f'LEFT JOIN {source} d{i} ON d{i}."{col}" = {column_text(d, model, fact["from"], col, "s.")}')
+        fact_joins.append(f'LEFT JOIN {source} d{i} ON d{i}."{col}" = {column_text(d, model, dim.get("via") or fact["from"], col, "h." if dim.get("via") else "s.")}')
     if fact.get("date"):
         fact_columns.append(("date_key", "integer"))
-        fact_select.append(f"COALESCE({d.date_key('s.' + _q(fact['date']))}, -1)")
+        fact_select.append(f"COALESCE({d.date_key(('h.' if fact.get('date_via') else 's.') + _q(fact['date']))}, -1)")
     fact_columns += [(m, "numeric") for m in fact["measures"]] + [("_row_hash", "text")]
     fact_select += [f's."{m}"' for m in fact["measures"]] + ['s."_row_hash"']
     if inc:
         fact_columns += [("_key_hash", "key"), ("_deleted", "integer")]
         fact_select += ['s."_key_hash"', 's."_deleted"']
-        select_all = f'SELECT {", ".join(fact_select)} FROM {silver} s {" ".join(fact_joins)}'
+        select_all = f'SELECT {", ".join(fact_select)} FROM {silver} s{header_join(names, model)} {" ".join(fact_joins)}'
+        changed = f's."_batch_id" = {d.param}'
+        if fact.get("header"):  # the order changed (another customer or date): its items are written again
+            header = fact["header"]
+            changed = f'({changed} OR s."{header["column"]}" IN (SELECT "{header["key"]}" FROM {names.q("silver", header["table"])} WHERE "_batch_id" = {d.param}))'
         out.append({"name": fact["name"], "kind": "fact", "persistent": True, "unknown": None, "columns": fact_columns, "loads": [],
                     "index": "_key_hash", "upsert": {"key": "_key_hash", "select_all": select_all,
-                                                     "select_run": f'{select_all} WHERE s."_batch_id" = {d.param}',
-                                                     "keys_run": f'SELECT "_key_hash" FROM {silver} WHERE "_batch_id" = {d.param}'}})
+                                                     "select_run": f'{select_all} WHERE {changed}', "params": 2 if fact.get("header") else 1,
+                                                     "keys_run": f'SELECT s."_key_hash" FROM {silver} s WHERE {changed}'}})
         return out
     out.append({"name": fact["name"], "kind": "fact", "persistent": False, "unknown": None, "columns": fact_columns,
                 "loads": [(f'INSERT INTO {names.q("gold", fact["name"])} ({", ".join(_q(c) for c, _ in fact_columns)}) '
-                           f'SELECT {", ".join(fact_select)} FROM {silver} s {" ".join(fact_joins)}', [])]})
+                           f'SELECT {", ".join(fact_select)} FROM {silver} s{header_join(names, model)} {" ".join(fact_joins)}', [])]})
     return out
 
 

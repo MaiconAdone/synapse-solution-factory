@@ -316,6 +316,7 @@ class StructureProfiler:
             else:
                 role = "sem ligacao confirmada"
             tables.append({"table": name, "rows": info["rows"], "role": role, "grain": info["grain"], "keys": info["keys"],
+                           "sequence": [c for c in info["columns"] if self._sequence(c)],
                            "near_keys": info["near_keys"], "dependencies": info["dependencies"]})
         return {
             "tables": tables, "relationships": relations,

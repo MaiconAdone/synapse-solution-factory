@@ -24,6 +24,7 @@ ISSUE_TRANSFORMS = {
     "date_stored_as_text": ("parse_date", "QA: dates stored as text"),
     "inconsistent_categories": ("normalize_category", "QA: categories differ only by case or spaces"),
 }
+EVENT_ROLE = "fato ou evento"  # role written by data_quality/structure.py
 PRUNE_ISSUES = {"column_all_null": "QA: every value is null", "constant_column": "QA: one value covers almost every row"}
 
 
@@ -130,6 +131,24 @@ def _related_dimensions(fact: dict[str, Any], tables: list[dict[str, Any]], rela
     return out
 
 
+def _header(fact: dict[str, Any], related: list[dict[str, Any]], tables: list[dict[str, Any]], profiled: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """Header of a detail fact (order of the order items): the event table it points to, inside its key or holding the date it lacks.
+
+    One header row per detail row, or the join would multiply the measures: the header must have its key enforced.
+    """
+    grain = set(((profiled.get(fact["source_table"]) or {}).get("grain") or {}).get("columns") or [])
+    dated = any(c["type"] == "timestamp" and not c["prune"] and not c["sensitive"] for c in fact["columns"])
+    by_name, found = {t["name"]: t for t in tables}, []
+    for dim in related:
+        header = by_name[dim["table"]]
+        source = next(c["source"] for c in fact["columns"] if c["name"] == dim["column"])
+        if (profiled.get(header["source_table"]) or {}).get("role") != EVENT_ROLE or (header.get("unique_key") or {}).get("columns") != [dim["table_key"]]:
+            continue
+        if source in grain or not dated:
+            found.append((source not in grain, {"table": header["name"], "column": dim["column"], "key": dim["table_key"]}))
+    return min(found, key=lambda item: item[0])[1] if found else None
+
+
 def _is_measure(column: dict[str, Any], limits: dict[str, Any], id_hints: list[str]) -> bool:
     """Numeric and additive-looking: not an identifier or code, many distinct values unless named like a measure."""
     name = column["source"].lower()
@@ -143,7 +162,8 @@ def _is_measure(column: dict[str, Any], limits: dict[str, Any], id_hints: list[s
 
 
 def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[str],
-          relationships: list[dict[str, Any]] | None = None, grains: dict[str, str] | None = None) -> dict[str, Any] | None:
+          relationships: list[dict[str, Any]] | None = None, profiled: dict[str, dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    profiled = profiled or {}
     limits = policy["advisor_thresholds"]
     best = None
     for table in sorted(tables, key=lambda t: -t["row_count"]):
@@ -155,21 +175,43 @@ def _star(tables: list[dict[str, Any]], policy: dict[str, Any], id_hints: list[s
     if best is None:
         return None
     table, live, measures = best
-    related = _related_dimensions(table, tables, relationships or [])[: limits["max_dimensions"]]
+    profile = profiled.get(table["source_table"]) or {}
+    related = _related_dimensions(table, tables, relationships or [])
+    header, header_date = _header(table, related, tables, profiled), None
+    inherited: list[dict[str, Any]] = []
+    if header:  # customer, seller and date of the order reach the item through the order
+        origin = next(t for t in tables if t["name"] == header["table"])
+        used = {d["column"] for d in related} | {c["name"] for c in live}
+        for dim in _related_dimensions(origin, tables, relationships or []):
+            if dim["column"] in used:
+                continue
+            if any(d["name"] == dim["name"] for d in [*related, *inherited]):
+                dim["name"] = f"{dim['name']}_{dim['column']}"
+            inherited.append({**dim, "via": header["table"], "reason": f"through {header['table']}: {dim['reason']}"})
+        header_date = next((c["name"] for c in origin["columns"] if c["type"] == "timestamp" and not c["prune"] and not c["sensitive"]), None)
+        kept = [c["name"] for c in origin["columns"] if not c["prune"] and not c["sensitive"] and _is_measure(c, limits, id_hints)]
+        header["reason"] = (f"each row belongs to one {header['table']} row" + (f"; {', '.join(kept)} stay in silver (they would repeat on every row of the fact)" if kept else ""))
+    related = [*related, *inherited][: limits["max_dimensions"]]
     taken = {d["name"] for d in related}
     linked = {d["column"] for d in related}  # already a dimension through the table it points to
     categories = sorted(
         (c for c in live if c["type"] in {"text", "numeric"} and f"dim_{c['name']}" not in taken and c["name"] not in measures and c["name"] not in linked and not _id_like(c["source"], id_hints)
+         and c["source"] not in profile.get("sequence", [])  # line number: part of the key, not a category
          and c.get("sample_distinct") and limits["dimension_min_distinct"] <= c["sample_distinct"] <= limits["dimension_max_distinct"]),
         key=lambda c: (c["type"] != "text", -c["sample_distinct"]),  # business categories first, richest first; flags stay in silver
     )[: limits["max_dimensions"] - len(related)]
     dates = [c["name"] for c in live if c["type"] == "timestamp"]
+    fact: dict[str, Any] = {"name": f"fact_{table['name']}", "from": table["name"], "measures": measures, "date": dates[0] if dates else None}
+    if header:
+        fact["header"] = header
+        if not dates and header_date:
+            fact["date"], fact["date_via"] = header_date, header["table"]
     return {
-        "fact": {"name": f"fact_{table['name']}", "from": table["name"], "measures": measures, "date": dates[0] if dates else None},
+        "fact": fact,
         "dimensions": [*related, *({"name": f"dim_{c['name']}", "column": c["name"], "attributes": [], "parents": [], "scd": 1,
                         "reason": f"{'code' if c['type'] == 'numeric' else 'category'} with {c['sample_distinct']} values in the QA sample"} for c in categories)],
-        "grain": f"{(grains or {}).get(table['source_table']) or 'one row per row of ' + table['name'] + ' in silver'} (draft: confirm in chat)",
-        "date_dimension": bool(dates),
+        "grain": f"{(profile['grain']['text'] if (profile.get('grain') or {}).get('columns') else '') or 'one row per row of ' + table['name'] + ' in silver'} (draft: confirm in chat)",
+        "date_dimension": bool(fact["date"]),
     }
 
 
@@ -187,8 +229,7 @@ def propose_model(project: str, source: dict[str, Any], target_id: str, report: 
         key = _unique_key(table, model, source.get("primary_keys", {}).get(table["table"], []), profiled.get(table["table"]), id_hints)
         if key:
             model["unique_key"] = key  # repeated keys go to quarantine; corrected in chat: refine --key TABLE=COL|none
-    star = _star(models, policy, id_hints, report.get("catalog", {}).get("relationships", []),
-                 {name: t["grain"]["text"] for name, t in profiled.items() if t["grain"]["columns"]})
+    star = _star(models, policy, id_hints, report.get("catalog", {}).get("relationships", []), profiled)
     profile, limits = report_profile(report), policy["advisor_thresholds"]
     vault_fit = profile["tables_with_rows"] >= limits["vault_min_tables"] and profile["relationships"] == 0
     vault_why = (f"{profile['tables_with_rows']} tables and no declared relationships" if vault_fit

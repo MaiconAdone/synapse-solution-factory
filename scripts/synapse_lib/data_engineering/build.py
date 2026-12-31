@@ -126,7 +126,7 @@ class Builder:
                     if created:
                         self.target.execute(f'INSERT INTO {self.target.q("gold", obj["name"])} ({", ".join(_q(c) for c in names)}) {upsert["select_all"]}')
                     else:
-                        self.target.upsert_select("gold", obj["name"], upsert["key"], names, upsert["select_run"], upsert["keys_run"], [run_id])
+                        self.target.upsert_select("gold", obj["name"], upsert["key"], names, upsert["select_run"], upsert["keys_run"], [run_id] * upsert["params"])
                 for sql, params in obj["loads"]:
                     self.target.execute(sql, params)
             for view in mart_views(self.target, self.model):

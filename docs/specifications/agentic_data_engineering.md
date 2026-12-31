@@ -166,6 +166,15 @@ real fica para depois que a fabrica estiver completa.
   o dono dos dados sabe qual vale. Corrija na fonte, ou a chave com
   `refine --key TABELA=col1+col2|none`.
 
+Cabecalho e item (pedido e itens do pedido): o fato fica no item, o menor grao, e recebe
+cliente, vendedor e data do pedido por `star.fact.header` (dimensoes com `via`, data com
+`date_via`). O perfil indica o cabecalho: uma tabela de eventos ligada ao fato, que faz parte
+da chave dele ou tem a data que falta. Os totais do pedido ficam na Silver, porque se
+repetiriam em cada item. O cabecalho precisa de uma linha por chave: sem isso o modelo e
+recusado. No fato incremental, um pedido alterado regrava os seus itens; com o cabecalho em
+carga completa, todos os itens sao regravados a cada execucao (prefira carga incremental nele).
+O numero da linha (item, parcela) e parte da chave e nunca vira dimensao.
+
 ## 10. Os 12 portoes de validacao
 
 1. contrato de esquema (colunas e tipos esperados);

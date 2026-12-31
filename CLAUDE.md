@@ -412,6 +412,8 @@ Antes de chamar LLM:
   `--to prod` o aprovador nomeado. Fontes continuam somente leitura. Limites: 5 milhoes de
   linhas por execucao e 2% de quarentena; `halt`/`resume` param tudo. Relatorio matinal
   as 09:00 (`schedule` so mostra o comando). Gate: `python scripts/run_evals.py data_engineering`.
+- Cabecalho e item (pedido e itens): o fato fica no item e recebe cliente, vendedor e data do
+  pedido (`star.fact.header`); os totais do pedido ficam na Silver. Confirme no chat.
 - Fase 8b: destinos PostgreSQL, SQL Server e MySQL (Oracle nao sera destino; segue como fonte somente leitura). Depois do primeiro build em
   dev, `suggest` detecta hierarquias (Snowflake) na Silver; `refine` aplica o que o usuario
   confirmou no chat (`--snowflake`, `--attribute`, `--scd2`, `--mart`, `--vault on|off`) e volta o
