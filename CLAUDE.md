@@ -330,6 +330,8 @@ Use:
   pessoas internas podem ver (`allowed_principals`); quem nao pode recebe "fora do escopo". Detalhe
   que o painel nao mostra e recusado, nunca trocado pelo total; nada vai para modelo. Outros nomes
   de um KPI: `also_called` (o dono aprova de novo). Agentes: ferramenta `approved_number`.
+  Conversa (`number_dialog`): "e em novembro?" usa o ultimo numero da sessao; compara so dois meses
+  do painel, sem percentual para mes incompleto e sem explicar o motivo; na duvida, pergunta.
 - RAG vs Knowledge Graph: `config/knowledge_graph_policy.json` e
   `docs/specifications/knowledge_graph_graphrag.md`. RAG e o padrao; o
   analisador so planeja `knowledge_graph` ou `graph_rag` com sinais de

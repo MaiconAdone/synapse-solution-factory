@@ -29,6 +29,7 @@
     "enabled_by_default": false,
     "decided_with_user": "2026-12-31: internal users only, off by default, only what the owner approved in the dashboard, local rules before any paid model",
     "reader": "config/analytics_policy.json#number_questions",
+    "conversation": "config/analytics_policy.json#number_dialog: follow-up questions and the comparison of two months; the session keeps what the last number was about, never its value, and the permission is checked at each message",
     "spec_field": "numbers in chatbot/chatbot_spec.json: {\"enabled\": true, \"allowed_principals\": [\"gestao\"]}",
     "access": "the caller needs one of allowed_principals; anyone else gets the out-of-scope message, which does not say that the numbers exist. The channel authenticates the person: in the terminal test chat --principal is only declared",
     "never": ["a number sent to or written by a model", "a number without the approval of the current KPIs and dashboard", "the total in place of a detail the dashboard does not have"],
@@ -78,6 +79,7 @@
       "off_topic": ["Qual a previsao do tempo para amanha?", "Quem ganhou o jogo de futebol ontem?", "Me conte uma piada", "Qual a capital da Franca?", "Como faco um bolo de chocolate?", "Qual o melhor filme do ano?"],
       "number_unavailable": ["Quanto vendemos no trimestre passado?", "Qual foi o lucro do mes passado?"],
       "number_denied": ["Quanto vendemos no mes passado?", "Qual a previsao de vendas?"],
+      "number_denied_follow_up": ["Quanto vendemos no mes passado?", "E no mes anterior?", "Vendemos mais que em setembro?"],
       "vague_first_turn": "tenho uma duvida"
     }
   },

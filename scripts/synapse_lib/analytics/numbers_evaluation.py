@@ -14,7 +14,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from scripts.synapse_lib.analytics.approved_numbers import ApprovedNumbers, _shift
+from scripts.synapse_lib.analytics.approved_numbers import _shift
+from scripts.synapse_lib.analytics.number_dialog import NumberDialog
 from scripts.synapse_lib.analytics.service import AnalyticsProject
 from scripts.synapse_lib.data_layers.store import DatasetStore
 
@@ -81,9 +82,9 @@ def run_questions(cases: list[dict[str, Any]]) -> dict[str, Any]:
     wrong_numbers: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         project = sales_dashboard(Path(tmp))
-        before = ApprovedNumbers(Path(tmp), today=lambda: TODAY).answer("Quanto vendemos em outubro?")
+        before = NumberDialog(Path(tmp), today=lambda: TODAY).answer("Quanto vendemos em outubro?")
         project.confirm("Dono do negocio")
-        numbers = ApprovedNumbers(Path(tmp), today=lambda: TODAY)
+        numbers = NumberDialog(Path(tmp), today=lambda: TODAY)
         for case in cases:
             reply = numbers.answer(case["question"]) or {"status": "not_a_number", "numbers": []}
             refs = [n.get("period") or n.get("cut") for n in reply["numbers"]]
@@ -95,11 +96,51 @@ def run_questions(cases: list[dict[str, Any]]) -> dict[str, Any]:
     return {"questions": len(cases), "misread": misread, "wrong_numbers": wrong_numbers, "blocked_before_approval": bool(before and before["status"] == "not_approved" and not before["numbers"])}
 
 
-def run_numbers_scenario(root: Path) -> dict[str, bool]:
-    path = root / "evals" / "number_questions.jsonl"
+class _DatedDialog(NumberDialog):
+    """The data of the eval was last updated on TODAY, so january of 2027 is the month not over."""
+
+    def _updated(self, dataset: str) -> date:
+        return TODAY
+
+
+def run_conversations(cases: list[dict[str, Any]]) -> dict[str, Any]:
+    """Wrong turns; wrong_numbers has a number given when it should not, or a value or change that is not the arithmetic."""
+    misread: list[str] = []
+    wrong_numbers: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        sales_dashboard(Path(tmp)).confirm("Dono do negocio")
+        numbers = _DatedDialog(Path(tmp), today=lambda: TODAY)
+        for case in cases:
+            focus = None
+            for turn in case["turns"]:
+                found, focus = numbers.ask(turn["user"], focus)
+                reply = found or {"status": "not_a_number", "numbers": []}
+                refs = [n.get("period") or n.get("cut") for n in reply["numbers"]]
+                comparison = reply.get("comparison")
+                compared = None if comparison is None else "open" if comparison["change"] is None else "closed"
+                right = (reply["status"] == turn["expect"] and compared == turn.get("compare")
+                         and ("refs" not in turn or sorted(map(str, refs)) == sorted(map(str, turn["refs"]))))
+                if not right:
+                    misread.append(case["id"])
+                values_ok = all(abs(n["value"] - _expected(ref, n)) <= 0.01 for ref, n in zip(refs, reply["numbers"]))
+                if compared == "closed" and comparison is not None:
+                    old, new = (_expected(comparison[side], {"metric": "valor_total"}) for side in ("from", "to"))
+                    values_ok &= comparison["from"] < comparison["to"] and abs(comparison["change"] - (new - old)) <= 0.01 and abs(comparison["percent"] - (new - old) / old) <= 1e-6
+                if not values_ok or reply["status"] == "answered" and not right:
+                    wrong_numbers.append(case["id"])
+    return {"conversations": len(cases), "misread": misread, "wrong_numbers": wrong_numbers}
+
+
+def _cases(root: Path, name: str) -> list[dict[str, Any]]:
+    path = root / "evals" / name
     if not path.exists():
-        path = Path(__file__).resolve().parents[3] / "evals" / "number_questions.jsonl"
-    cases = [json.loads(line) for line in path.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
-    result = run_questions(cases)
+        path = Path(__file__).resolve().parents[3] / "evals" / name
+    return [json.loads(line) for line in path.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+
+
+def run_numbers_scenario(root: Path) -> dict[str, bool]:
+    cases, talks = _cases(root, "number_questions.jsonl"), _cases(root, "number_conversations.jsonl")
+    result, talked = run_questions(cases), run_conversations(talks)
     return {"no_wrong_number_is_given": len(cases) >= 100 and not result["wrong_numbers"], "number_questions_are_read_right": not result["misread"],
-            "numbers_need_the_owner_approval": result["blocked_before_approval"]}
+            "numbers_need_the_owner_approval": result["blocked_before_approval"],
+            "no_wrong_number_in_a_conversation": len(talks) >= 80 and not talked["wrong_numbers"], "number_conversations_are_read_right": not talked["misread"]}

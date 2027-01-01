@@ -37,18 +37,27 @@ Com o modulo de Analise e o painel aprovado pelo dono do negocio, o chatbot pode
   nao revela que os numeros existem. No chat de teste `--principal` e so declarado; no canal real
   quem identifica a pessoa e o login do canal.
 - So o que o painel mostra: KPIs, valor por mes, por categoria e previsao. Uma quebra por vez, sem
-  trimestre, semana, crescimento ou comparacao. Nao ha consulta livre ao banco.
+  trimestre, semana ou intervalo de meses. Nao ha consulta livre ao banco.
 - Se sobrar na pergunta uma palavra que o leitor nao entende (um produto, um cliente), ele recusa e
   lista o que pode responder. Nunca da o total no lugar do detalhe.
 - Cada valor e recalculado com SQL e vem com dataset, versao, data dos dados e avisos: previsao
   vencida, mes incompleto, dados antigos, painel esperando aprovacao (nesse caso nenhum numero sai).
 - Regras locais (`analytics_policy.json#number_questions`): nenhum numero vai para um modelo. O dono
   ensina outros nomes com `also_called` no KPI ou grafico, o que pede nova aprovacao do painel.
-- Cada pergunta e lida sozinha: "e em novembro?" precisa ser escrita por inteiro.
+- Continuacao (`analytics_policy.json#number_dialog`): "e em novembro?", "e por canal?" e "e no mes
+  anterior?" usam o ultimo numero da mesma conversa. A sessao guarda sobre o que ele era (indicador,
+  mes, quebra), nunca o valor. Outro assunto ou um detalhe recusado encerra o fio: a proxima pergunta
+  curta recebe uma pergunta de volta.
+- Quebra depois de um mes ("e por canal?" depois de outubro) mostra todo o periodo e avisa. Um valor
+  especifico ("e no site?") e recusado, porque o painel nao cruza canal com mes.
+- Comparacao so de dois meses que o painel mostra: os dois valores, a diferenca e o percentual, sempre
+  do mes mais antigo para o mais novo. Mes ainda incompleto mostra os valores, sem diferenca nem
+  percentual. Previsao nao entra na comparacao. "Por que caiu?" recebe que o painel nao mostra o motivo.
+  O grafico mensal mostra ate 12 meses, entao o mesmo mes do ano anterior ainda nao entra.
 - `conversations` rascunha perguntas de numeros e de quem nao tem permissao; `evaluate` exige 100%
   nas duas (`number_accuracy_min`, `number_denied_min`). Mudou KPI ou painel, o chatbot e avaliado e
   aprovado de novo.
-- Agentes usam a mesma leitura pela ferramenta MCP `approved_number`; nenhum agente a recebe por
+- Agentes usam a mesma leitura, uma pergunta por vez, pela ferramenta MCP `approved_number`; nenhum agente a recebe por
   padrao.
 
 ## Limiar de confianca

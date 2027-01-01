@@ -645,7 +645,7 @@ class BusinessSolutionAnalyzer:
         return {
             "active": True,
             "approved_numbers": {"available": numbers, "enabled": False,
-                                 "rule": "the chatbot can answer with the numbers approved in the dashboard, only for the internal people the user names (chatbot_policy.json#numbers)"
+                                 "rule": "the chatbot can answer with the numbers approved in the dashboard, follow up on the last one and compare two months, only for the internal people the user names (chatbot_policy.json#numbers)"
                                  if numbers else "needs the analytics module"},
             "policy_path": "config/chatbot_policy.json#channels",
             "suggested": [o["channel"] for o in options if o["signals"]],

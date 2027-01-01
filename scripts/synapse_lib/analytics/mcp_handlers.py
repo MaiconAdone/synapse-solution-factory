@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[3]
 def approved_number(args: dict[str, Any], dry_run: bool) -> dict[str, Any]:
     if dry_run:
         return {"would_read": args, "writes": False}
-    from scripts.synapse_lib.analytics.approved_numbers import ApprovedNumbers
+    from scripts.synapse_lib.analytics.number_dialog import NumberDialog
 
-    return ApprovedNumbers(ROOT).answer(str(args["question"])) or {"status": "not_a_number_question", "numbers": [], "sources": [], "text": ""}
+    return NumberDialog(ROOT).answer(str(args["question"])) or {"status": "not_a_number_question", "numbers": [], "sources": [], "text": ""}
 
 
 HANDLERS: dict[str, Callable[[dict[str, Any], bool], Any]] = {"approved_number": approved_number}

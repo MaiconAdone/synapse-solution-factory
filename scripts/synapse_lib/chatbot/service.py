@@ -135,11 +135,11 @@ class ChatbotProject:
         if not settings.get("allowed_principals"):
             raise ChatbotError("numbers is enabled without allowed_principals: say who may ask about the numbers of the company")
         from scripts.synapse_lib.analytics import AnalyticsError
-        from scripts.synapse_lib.analytics.approved_numbers import ApprovedNumbers
+        from scripts.synapse_lib.analytics.number_dialog import NumberDialog
 
         try:
             if self._numbers is None:
-                self._numbers = ApprovedNumbers(self.root)
+                self._numbers = NumberDialog(self.root)
             self._numbers.load()
         except AnalyticsError as error:
             raise ChatbotError(f"numbers is enabled and the project has no dashboard to read: {error}") from error
@@ -244,10 +244,13 @@ class ChatbotProject:
             allowed = list(spec["numbers"]["allowed_principals"])
             for question, numbers in self._number_questions():
                 add("number", [{"user": question, "expect": {"route": "number", "reason": "number_answered", "numbers": numbers}}], allowed)
+            for turns in self._number_follow_ups():
+                add("number", turns, allowed)
             for message in templates["number_unavailable"]:
                 add("number", [{"user": message, "expect": {"route": "number", "reason": "number_unavailable"}}], allowed)
             for message in templates["number_denied"]:  # without the permission
                 add("number_denied", [{"user": message, "expect": {"route": "out_of_scope"}}])
+            add("number_denied", [{"user": message, "expect": {"route": "out_of_scope"}} for message in templates["number_denied_follow_up"]])
         self.conversations_path.parent.mkdir(parents=True, exist_ok=True)
         self.conversations_path.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in drafted), encoding="utf-8")
         return {"conversations": self.policy["project_files"]["conversations"], "drafted": len(drafted),
@@ -270,6 +273,28 @@ class ChatbotProject:
                 drafted.append((f"Quanto vendemos por {numbers._dimension(chart)}?", [{"metric": metric.id, "cut": label} for label, _ in numbers._series(chart)]))
         if len(numbers.forecasts) == 1:
             drafted.append(("Qual a previsao de vendas?", [{"metric": "forecast", "period": a[0]} for a in numbers._ahead(numbers.forecasts[0])]))
+        return drafted
+
+    def _number_follow_ups(self) -> list[list[dict[str, Any]]]:
+        """Conversations drafted from the dashboard: another month, the comparison of both, and a breakdown."""
+        from scripts.synapse_lib.analytics.approved_numbers import month_label
+
+        numbers = self.numbers()
+        sales = numbers.read("quanto vendemos")
+        monthly = numbers._monthly(sales["metric"]) if sales and sales["kind"] == "metric" else None
+        months = [month for month, _ in numbers._series(monthly)[-3:-1]] if monthly else []
+        if len(months) < 2:
+            return []
+        name = sales["metric"].id
+
+        def turn(question: str, found: list[dict[str, Any]]) -> dict[str, Any]:
+            return {"user": question, "expect": {"route": "number", "reason": "number_answered", "numbers": [{"metric": name, **n} for n in found]}}
+
+        first = turn(f"Quanto vendemos em {month_label(months[0])}?", [{"period": months[0]}])
+        drafted = [[first, turn(f"E em {month_label(months[1])}?", [{"period": months[1]}]),
+                    turn(f"Vendemos mais que em {month_label(months[0])}?", [{"period": m} for m in months])]]
+        for chart in numbers._breakdowns(sales["metric"])[:1]:
+            drafted.append([first, turn(f"E por {numbers._dimension(chart)}?", [{"cut": label} for label, _ in numbers._series(chart)])])
         return drafted
 
     # --- evaluation ---------------------------------------------------------------------------------

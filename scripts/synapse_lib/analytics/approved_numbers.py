@@ -183,6 +183,8 @@ class ApprovedNumbers:
             places = []
         if len(places) > 1 and any(text[a[1]:b[0]].strip() in {"a", "ate", "ao", "ate o"} for a, b in zip(places, places[1:])) or (len(places) > 1 and _has(text, "entre")):
             found.unsupported = "intervalo de meses"
+        if any(re.search(rf"\b(?:{'|'.join(self.rules['open_intervals'])})(?: o| a| de| do| da| em)?\s*$", text[:start]) for start, _, _ in places):
+            found.unsupported = "intervalo de meses"  # "until november" is not november
         rest = text
         for start, end, key in reversed(places):
             rest = rest[:start] + " " + rest[end:]
@@ -347,6 +349,11 @@ class ApprovedNumbers:
         return {"status": "unavailable", "numbers": [], "sources": [],
                 "text": f"{self.rules['messages']['unavailable']} {why}\n{self.rules['messages']['catalog']}\n{listed}".strip()}
 
+    def _refuse_detail(self, left: list[str], question: str) -> dict[str, Any]:
+        """Names the words that were not understood as the person wrote them."""
+        said = [w for w in _fold(question).split() if set(_words(w)) & set(left)]
+        return self._refuse(f"O painel nao tem esse detalhe ({', '.join(dict.fromkeys(said or left))}).")
+
     def _reply(self, dataset: str, lines: list[str], numbers: list[dict[str, Any]]) -> dict[str, Any]:
         source, updated = self._source(dataset)
         notes = []
@@ -388,7 +395,7 @@ class ApprovedNumbers:
         if asked["kind"] == "ambiguous":
             return self._refuse("Ha mais de um indicador para essa pergunta: " + ", ".join(m.title for m in asked["metrics"]) + ".")
         if asked["left"]:
-            return self._refuse(f"O painel nao tem esse detalhe ({', '.join(asked['left'])}).")
+            return self._refuse_detail(asked["left"], question)
         return self._forecast(periods) if asked["kind"] == "forecast" else self._metric(asked["metric"], periods, asked["cuts"])
 
     def _forecast(self, periods: Periods) -> dict[str, Any]:

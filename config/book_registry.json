@@ -1278,6 +1278,19 @@
         "config/analytics_policy.json",
         "config/chatbot_policy.json"
       ]
+    },
+    {
+      "id": "number-dialog",
+      "decision": "The conversation about the approved numbers reuses only what the last number was about (never its value) and asks when in doubt; only two months the dashboard shows are compared, without a percentage while a month is incomplete and without giving causes; one specific value (a channel) is never dropped to answer about a month.",
+      "basis": "own decision confirmed by the user on 2027-01-01; on 50 conversations written before the code and measured once, 84 of 89 questions were read right and no wrong number was given",
+      "applied_in": [
+        "scripts/synapse_lib/analytics/number_dialog.py",
+        "scripts/synapse_lib/analytics/numbers_evaluation.py",
+        "scripts/synapse_lib/chatbot/engine.py",
+        "scripts/synapse_lib/chatbot/service.py",
+        "config/analytics_policy.json",
+        "evals/number_conversations.jsonl"
+      ]
     }
   ]
 }

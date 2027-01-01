@@ -97,7 +97,7 @@
     "rules": [
       "no number without the owner approval of the current KPI and dashboard definitions",
       "a word the reader does not understand blocks the answer: a question about one product never gets the total",
-      "one breakdown at a time, as the dashboard shows it; no quarter, week, growth or comparison",
+      "one breakdown at a time, as the dashboard shows it; no quarter, week or range of months (two months are compared by number_dialog)",
       "every value is recomputed with SQL and carries dataset version, date of the data and warnings (expired forecast, incomplete month, old data)",
       "the business owner teaches other names with also_called in a KPI or chart; that changes the definitions, so it is approved again"
     ],
@@ -117,6 +117,7 @@
     "neutral_words": ["total", "valor", "indicador"],
     "generic_words": ["media", "medio", "registro", "quantidade", "distinta", "distinto", "numero", "venda", "vendido"],
     "filler_words": ["a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas", "um", "uma", "para", "pra", "por", "com", "que", "qual", "quais", "quai", "como", "quanto", "quanta", "foi", "foram", "esta", "estao", "estamos", "sao", "ser", "e", "tem", "temos", "teve", "tivemos", "houve", "entrou", "so", "somente", "apenas", "ao", "fizemos", "fez", "deu", "vai", "vamos", "devemos", "ja", "me", "diga", "diz", "mostre", "mostra", "passa", "passe", "informe", "favor", "por favor", "gente", "nos", "nosso", "nossa", "empresa", "loja toda", "geral", "cada", "ate", "agora", "hoje em dia", "real", "reais", "oi", "ola", "bom", "boa", "tarde", "noite", "obrigado", "obrigada", "ai", "quero", "saber", "gostaria", "queria", "ver", "tudo", "todo", "toda"],
+    "open_intervals": ["ate", "desde", "a partir", "antes", "depois", "apos"],
     "last_month": ["(?:no |do |o )?mes passado", "(?:no |do |o )?ultimo mes", "(?:no |do |o )?mes anterior"],
     "this_month": ["(?:neste|nesse|este|esse|deste|desse) mes", "mes atual", "mes corrente", "no mes"],
     "next_month": ["(?:no |do |o )?proximo mes", "(?:no |do |o )?mes que vem"],
@@ -128,6 +129,32 @@
       "catalog": "Posso responder:",
       "not_approved": "Os indicadores mudaram e esperam a aprovacao do dono do negocio. Por enquanto nao posso informar numeros.",
       "mismatch": "Esse numero nao conferiu com os dados. Avise o dono do painel; por enquanto nao posso informar."
+    }
+  },
+  "number_dialog": {
+    "purpose": "conversation about the approved numbers: follow-up questions and the comparison of two months, in the chatbot and (comparison only) in the agent tool",
+    "decided_with_user": "2027-01-01: only the last number of the same conversation is reused and doubt becomes a question; only two months the dashboard shows are compared, no percentage for a month that is not over; no cause is given; permission checked at each message, local rules, no model",
+    "reader": "scripts/synapse_lib/analytics/number_dialog.py",
+    "rules": ["the session keeps what the last number was about, never its value", "another subject or a refused detail ends the thread: the next short question is answered with a question", "a specific value (one channel) is never dropped to answer about a month", "a breakdown after a month shows every month of the data and says so", "a month without the year is the closest to the month of the conversation"],
+    "first_month_max_day": 7,
+    "reference_words": ["isso", "disso", "nisso", "isto", "disto", "aquilo", "esse", "essa", "mesmo", "mesma", "ante", "era", "resultado", "entao", "mas"],
+    "total_terms": ["ao todo", "no total", "todo o periodo", "tudo", "geral"],
+    "detail_terms": ["produto", "cliente", "vendedor", "vendedora", "regiao", "cidade", "estado", "loja", "marca", "fornecedor", "filial", "representante", "pais"],
+    "previous_month": ["(?:no |do |o |ao |com o )?mes anterior", "(?:no|do|ao) anterior"],
+    "following_month": ["(?:no |do |o |ao |com o )?mes seguinte", "(?:no|do|ao) seguinte"],
+    "why_terms": ["por que", "porque", "por qual razao", "motivo", "motivos", "causa", "causas", "razao", "explica", "explicacao", "explique"],
+    "change_terms": ["cresce\\w*", "crescimento", "caiu", "cairam", "queda", "aument\\w*", "diminu\\w*", "variou", "variaram", "variacao", "subiu", "subiram", "evolu\\w*"],
+    "compare_marks": ["(?:mais|menos|maior|menor|melhor|pior|acima|abaixo)(?: ou (?:mais|menos|maior|menor|melhor|pior))? (?:do )?que", "em relacao(?: a[os]?)?", "frente(?: a[os]?)?", "compar\\w*", "diferenca", "versus", "vs"],
+    "messages": {
+      "which_number": "De qual numero voce quer saber? Pergunte com o indicador e o periodo, por exemplo: quanto vendemos em outubro?",
+      "which_months": "Comparo dois meses de cada vez. Diga quais na mesma pergunta, por exemplo: vendemos mais em outubro ou em setembro?",
+      "two_months": "So comparo dois meses de cada vez.",
+      "no_cause": "Posso dizer quanto mudou, mas o painel nao mostra o motivo.",
+      "forecast_compare": "So comparo meses ja realizados, sem usar a previsao.",
+      "one_at_a_time": "O painel mostra cada quebra em separado, sem cruzar uma com a outra nem com o mes. Pergunte uma coisa de cada vez.",
+      "open_month": "Ainda nao da para comparar: os dados de {month} estao incompletos.",
+      "whole_period": "Atencao: o painel nao separa {cut} por mes. Estes valores sao de todo o periodo, nao so de {month}.",
+      "every_value": "Atencao: o painel nao separa {cut} por mes. Este valor soma todos."
     }
   },
   "eval_command": "python scripts/run_evals.py analytics"

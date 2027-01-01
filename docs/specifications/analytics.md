@@ -63,7 +63,10 @@ grava em `problems`; a tripulacao mostra isso no relatorio. Nos graficos,
 `scripts/synapse_lib/analytics/approved_numbers.py` responde perguntas com os KPIs, graficos e a
 previsao aprovados (chatbot e ferramenta `approved_number`; ver `chatbot_workflow.md`). As
 perguntas de referencia estao em `evals/number_questions.jsonl`: o eval `analytics` falha se um
-numero sair errado ou se uma pergunta que devia ser recusada for respondida.
+numero sair errado ou se uma pergunta que devia ser recusada for respondida. As conversas
+(continuacao e comparacao de dois meses, `number_dialog.py`) estao em `evals/number_conversations.jsonl`;
+o grupo `holdout` foi escrito antes do codigo e medido uma vez antes de qualquer ajuste: 84 de 89
+perguntas certas e nenhum numero errado. As 5 falhas foram corrigidas, entao hoje ele serve de regressao.
 
 ## Integracao
 

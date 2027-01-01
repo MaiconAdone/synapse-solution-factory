@@ -1,0 +1,84 @@
+{"id": "nc-t01", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "E em novembro?", "expect": "answered", "refs": ["2026-11"]}, {"user": "e dezembro?", "expect": "answered", "refs": ["2026-12"]}]}
+{"id": "nc-t02", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "E por canal?", "expect": "answered", "refs": ["Loja", "Site", "Televendas"]}]}
+{"id": "nc-t03", "set": "tuning", "turns": [{"user": "Quanto vendemos em novembro?", "expect": "answered", "refs": ["2026-11"]}, {"user": "Vendemos mais que em setembro?", "expect": "answered", "refs": ["2026-09", "2026-11"], "compare": "closed"}]}
+{"id": "nc-t04", "set": "tuning", "turns": [{"user": "Vendemos mais em outubro ou em setembro?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-t05", "set": "tuning", "turns": [{"user": "Compare outubro com novembro", "expect": "answered", "refs": ["2026-10", "2026-11"], "compare": "closed"}]}
+{"id": "nc-t06", "set": "tuning", "turns": [{"user": "Qual a diferença entre setembro e outubro nas vendas?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-t07", "set": "tuning", "turns": [{"user": "As vendas cresceram de setembro para outubro?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-t08", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e no mês anterior?", "expect": "answered", "refs": ["2026-09"]}]}
+{"id": "nc-t09", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "cresceu em relação ao mês anterior?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-t10", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e no mês seguinte?", "expect": "answered", "refs": ["2026-11"]}]}
+{"id": "nc-t11", "set": "tuning", "turns": [{"user": "Quanto vendemos em dezembro?", "expect": "answered", "refs": ["2026-12"]}, {"user": "e em janeiro?", "expect": "answered", "refs": ["2027-01"]}, {"user": "vendemos mais que em dezembro?", "expect": "answered", "refs": ["2026-12", "2027-01"], "compare": "open"}]}
+{"id": "nc-t12", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "por que caiu?", "expect": "unavailable"}]}
+{"id": "nc-t13", "set": "tuning", "turns": [{"user": "Por que as vendas caíram em outubro?", "expect": "unavailable"}]}
+{"id": "nc-t14", "set": "tuning", "turns": [{"user": "As vendas cresceram?", "expect": "clarify"}]}
+{"id": "nc-t15", "set": "tuning", "turns": [{"user": "Vendemos mais que em setembro?", "expect": "clarify"}]}
+{"id": "nc-t16", "set": "tuning", "turns": [{"user": "E em novembro?", "expect": "not_a_number"}]}
+{"id": "nc-t17", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e do produto 12?", "expect": "unavailable"}, {"user": "e em novembro?", "expect": "clarify"}]}
+{"id": "nc-t18", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e no trimestre?", "expect": "unavailable"}, {"user": "e em novembro?", "expect": "answered", "refs": ["2026-11"]}]}
+{"id": "nc-t19", "set": "tuning", "turns": [{"user": "Quanto vendeu o Site?", "expect": "answered", "refs": ["Site"]}, {"user": "e a loja?", "expect": "answered", "refs": ["Loja"]}, {"user": "e em outubro?", "expect": "unavailable"}]}
+{"id": "nc-t20", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e no site?", "expect": "unavailable"}]}
+{"id": "nc-t21", "set": "tuning", "turns": [{"user": "Quanto vendemos por canal?", "expect": "answered", "refs": ["Loja", "Site", "Televendas"]}, {"user": "e por categoria?", "expect": "answered", "refs": ["Bebidas", "Limpeza", "Mercearia"]}]}
+{"id": "nc-t22", "set": "tuning", "turns": [{"user": "Qual a previsão de vendas?", "expect": "answered", "refs": ["2026-11", "2026-12", "2027-01"]}, {"user": "e para dezembro?", "expect": "answered", "refs": ["2026-12"]}]}
+{"id": "nc-t23", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e a previsão?", "expect": "answered", "refs": ["2026-11", "2026-12", "2027-01"]}]}
+{"id": "nc-t24", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "qual o prazo de entrega?", "expect": "not_a_number"}, {"user": "e em novembro?", "expect": "clarify"}]}
+{"id": "nc-t25", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e quantos pedidos tivemos?", "expect": "unavailable"}]}
+{"id": "nc-t26", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e no total?", "expect": "answered", "refs": [null]}]}
+{"id": "nc-t27", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "Quantos pedidos tivemos?", "expect": "answered", "refs": [null]}]}
+{"id": "nc-t28", "set": "tuning", "turns": [{"user": "O site cresceu de setembro para outubro?", "expect": "unavailable"}]}
+{"id": "nc-t29", "set": "tuning", "turns": [{"user": "Loja vendeu mais que o Site?", "expect": "answered", "refs": ["Loja", "Site"]}]}
+{"id": "nc-t30", "set": "tuning", "turns": [{"user": "Compare setembro, outubro e novembro", "expect": "unavailable"}]}
+{"id": "nc-t31", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "vendemos mais que em setembro?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}, {"user": "e que em agosto?", "expect": "answered", "refs": ["2026-08", "2026-10"], "compare": "closed"}]}
+{"id": "nc-t32", "set": "tuning", "turns": [{"user": "A previsão de dezembro é maior que outubro?", "expect": "unavailable"}]}
+{"id": "nc-t33", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e a média?", "expect": "unavailable"}]}
+{"id": "nc-t34", "set": "tuning", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "obrigado", "expect": "not_a_number"}]}
+{"id": "nc-h01", "set": "holdout", "turns": [{"user": "qual foi o faturamento de setembro?", "expect": "answered", "refs": ["2026-09"]}, {"user": "e o de outubro?", "expect": "answered", "refs": ["2026-10"]}]}
+{"id": "nc-h02", "set": "holdout", "turns": [{"user": "Quanto faturamos mês passado?", "expect": "answered", "refs": ["2026-12"]}, {"user": "e no anterior?", "expect": "answered", "refs": ["2026-11"]}]}
+{"id": "nc-h03", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "E agosto?", "expect": "answered", "refs": ["2026-08"]}, {"user": "e setembro?", "expect": "answered", "refs": ["2026-09"]}]}
+{"id": "nc-h04", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e as vendas de novembro?", "expect": "answered", "refs": ["2026-11"]}]}
+{"id": "nc-h05", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "foi melhor que setembro?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-h06", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "foi maior ou menor que novembro?", "expect": "answered", "refs": ["2026-10", "2026-11"], "compare": "closed"}]}
+{"id": "nc-h07", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "compara com agosto", "expect": "answered", "refs": ["2026-08", "2026-10"], "compare": "closed"}]}
+{"id": "nc-h08", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e comparado a novembro?", "expect": "answered", "refs": ["2026-10", "2026-11"], "compare": "closed"}]}
+{"id": "nc-h09", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "qual a diferença para setembro?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-h10", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "isso é mais do que vendemos em agosto?", "expect": "answered", "refs": ["2026-08", "2026-10"], "compare": "closed"}]}
+{"id": "nc-h11", "set": "holdout", "turns": [{"user": "outubro foi melhor que setembro em vendas?", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-h12", "set": "holdout", "turns": [{"user": "Quanto as vendas aumentaram de agosto para setembro?", "expect": "answered", "refs": ["2026-08", "2026-09"], "compare": "closed"}]}
+{"id": "nc-h13", "set": "holdout", "turns": [{"user": "faturamento de outubro versus setembro", "expect": "answered", "refs": ["2026-09", "2026-10"], "compare": "closed"}]}
+{"id": "nc-h14", "set": "holdout", "turns": [{"user": "Em qual mês vendemos mais, outubro ou novembro?", "expect": "answered", "refs": ["2026-10", "2026-11"], "compare": "closed"}]}
+{"id": "nc-h15", "set": "holdout", "turns": [{"user": "Quanto vendemos a menos em novembro do que em outubro?", "expect": "answered", "refs": ["2026-10", "2026-11"], "compare": "closed"}]}
+{"id": "nc-h16", "set": "holdout", "turns": [{"user": "houve queda nas vendas de outubro para novembro?", "expect": "answered", "refs": ["2026-10", "2026-11"], "compare": "closed"}]}
+{"id": "nc-h17", "set": "holdout", "turns": [{"user": "vendemos mais em janeiro que em dezembro?", "expect": "answered", "refs": ["2026-12", "2027-01"], "compare": "open"}]}
+{"id": "nc-h18", "set": "holdout", "turns": [{"user": "compare as vendas deste mês com as do mês passado", "expect": "answered", "refs": ["2026-12", "2027-01"], "compare": "open"}]}
+{"id": "nc-h19", "set": "holdout", "turns": [{"user": "quanto vendemos em dezembro de 2026?", "expect": "answered", "refs": ["2026-12"]}, {"user": "cresceu frente a novembro?", "expect": "answered", "refs": ["2026-11", "2026-12"], "compare": "closed"}]}
+{"id": "nc-h20", "set": "holdout", "turns": [{"user": "O faturamento caiu?", "expect": "clarify"}]}
+{"id": "nc-h21", "set": "holdout", "turns": [{"user": "vendemos menos que em outubro?", "expect": "clarify"}]}
+{"id": "nc-h22", "set": "holdout", "turns": [{"user": "Qual o motivo da queda nas vendas de outubro?", "expect": "unavailable"}]}
+{"id": "nc-h23", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e qual foi a causa disso?", "expect": "unavailable"}]}
+{"id": "nc-h24", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "por quê?", "expect": "unavailable"}]}
+{"id": "nc-h25", "set": "holdout", "turns": [{"user": "vendemos mais em outubro que no ano passado?", "expect": "unavailable"}]}
+{"id": "nc-h26", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e no ano passado?", "expect": "unavailable"}]}
+{"id": "nc-h27", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e na semana passada?", "expect": "unavailable"}]}
+{"id": "nc-h28", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e do cliente Mercado Azul?", "expect": "unavailable"}, {"user": "e em setembro?", "expect": "clarify"}]}
+{"id": "nc-h29", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e o vendedor João?", "expect": "unavailable"}]}
+{"id": "nc-h30", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e de bebidas?", "expect": "unavailable"}]}
+{"id": "nc-h31", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e por categoria?", "expect": "answered", "refs": ["Bebidas", "Limpeza", "Mercearia"]}, {"user": "e por canal?", "expect": "answered", "refs": ["Loja", "Site", "Televendas"]}]}
+{"id": "nc-h32", "set": "holdout", "turns": [{"user": "qual canal vende mais?", "expect": "answered", "refs": ["Loja", "Site", "Televendas"]}, {"user": "e qual categoria?", "expect": "answered", "refs": ["Bebidas", "Limpeza", "Mercearia"]}]}
+{"id": "nc-h33", "set": "holdout", "turns": [{"user": "quanto vendemos de bebidas?", "expect": "answered", "refs": ["Bebidas"]}, {"user": "e de limpeza?", "expect": "answered", "refs": ["Limpeza"]}]}
+{"id": "nc-h34", "set": "holdout", "turns": [{"user": "quanto vendeu a loja?", "expect": "answered", "refs": ["Loja"]}, {"user": "e quantos pedidos?", "expect": "unavailable"}]}
+{"id": "nc-h35", "set": "holdout", "turns": [{"user": "quanto vendeu a loja?", "expect": "answered", "refs": ["Loja"]}, {"user": "e por categoria?", "expect": "unavailable"}]}
+{"id": "nc-h36", "set": "holdout", "turns": [{"user": "qual a previsão para dezembro?", "expect": "answered", "refs": ["2026-12"]}, {"user": "e janeiro?", "expect": "answered", "refs": ["2027-01"]}]}
+{"id": "nc-h37", "set": "holdout", "turns": [{"user": "qual a previsão para dezembro?", "expect": "answered", "refs": ["2026-12"]}, {"user": "e para março?", "expect": "unavailable"}]}
+{"id": "nc-h38", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e qual a previsão para janeiro?", "expect": "answered", "refs": ["2027-01"]}]}
+{"id": "nc-h39", "set": "holdout", "turns": [{"user": "vamos vender mais em janeiro que em dezembro?", "expect": "unavailable"}]}
+{"id": "nc-h40", "set": "holdout", "turns": [{"user": "Quantos pedidos tivemos?", "expect": "answered", "refs": [null]}, {"user": "e em outubro?", "expect": "unavailable"}]}
+{"id": "nc-h41", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "como faço para trocar um produto?", "expect": "not_a_number"}, {"user": "e em novembro?", "expect": "clarify"}]}
+{"id": "nc-h42", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e qual o prazo de troca?", "expect": "not_a_number"}]}
+{"id": "nc-h43", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e a política de desconto?", "expect": "not_a_number"}]}
+{"id": "nc-h44", "set": "holdout", "turns": [{"user": "bebidas venderam mais em outubro que em setembro?", "expect": "unavailable"}]}
+{"id": "nc-h45", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "quantas foram em novembro?", "expect": "unavailable"}]}
+{"id": "nc-h46", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e ao todo?", "expect": "answered", "refs": [null]}]}
+{"id": "nc-h47", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e mês a mês?", "expect": "answered", "refs": ["2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01"]}]}
+{"id": "nc-h48", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e em outubro?", "expect": "answered", "refs": ["2026-10"]}]}
+{"id": "nc-h49", "set": "holdout", "turns": [{"user": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}, {"user": "e em outubro de 2025?", "expect": "unavailable"}]}
+{"id": "nc-h50", "set": "holdout", "turns": [{"user": "compare outubro com outubro", "expect": "clarify"}]}

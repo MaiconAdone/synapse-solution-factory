@@ -12,3 +12,5 @@
 {"id": "an-012", "check": "no_wrong_number_is_given", "tags": ["analytics", "numbers"]}
 {"id": "an-013", "check": "number_questions_are_read_right", "tags": ["analytics", "numbers"]}
 {"id": "an-014", "check": "numbers_need_the_owner_approval", "tags": ["analytics", "numbers"]}
+{"id": "an-015", "check": "no_wrong_number_in_a_conversation", "tags": ["analytics", "numbers"]}
+{"id": "an-016", "check": "number_conversations_are_read_right", "tags": ["analytics", "numbers"]}

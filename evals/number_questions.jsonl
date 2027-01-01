@@ -32,7 +32,7 @@
 {"id": "nq-032", "question": "qual foi o lucro de outubro?", "expect": "unavailable"}
 {"id": "nq-033", "question": "qual o ticket médio?", "expect": "unavailable"}
 {"id": "nq-034", "question": "quanto vendemos em março de 2019?", "expect": "unavailable"}
-{"id": "nq-035", "question": "quanto as vendas cresceram em outubro?", "expect": "unavailable"}
+{"id": "nq-035", "question": "quanto as vendas cresceram em outubro?", "expect": "clarify"}
 {"id": "nq-036", "question": "quantos pedidos em outubro?", "expect": "unavailable"}
 {"id": "nq-037", "question": "quanto vendemos de janeiro a março?", "expect": "unavailable"}
 {"id": "nq-038", "question": "qual a previsão de vendas para agosto de 2027?", "expect": "unavailable"}
@@ -83,7 +83,7 @@
 {"id": "nq-083", "question": "quanto vendemos à vista?", "expect": "unavailable"}
 {"id": "nq-084", "question": "quanto faturamos com a marca Nestlé?", "expect": "unavailable"}
 {"id": "nq-085", "question": "quanto vendemos na primeira quinzena de outubro?", "expect": "unavailable"}
-{"id": "nq-086", "question": "quanto vendemos em outubro comparado com setembro?", "expect": "unavailable"}
+{"id": "nq-086", "question": "quanto vendemos em outubro comparado com setembro?", "expect": "answered", "refs": ["2026-09", "2026-10"]}
 {"id": "nq-087", "question": "média de vendas por mês", "expect": "unavailable"}
 {"id": "nq-088", "question": "quanto vendemos líquido de impostos em outubro?", "expect": "unavailable"}
 {"id": "nq-089", "question": "quanto vendemos em outubro para clientes novos?", "expect": "unavailable"}
@@ -133,7 +133,7 @@
 {"id": "nq-133", "question": "quanto vendemos desde setembro?", "expect": "unavailable"}
 {"id": "nq-134", "question": "quanto vendemos só em outubro?", "expect": "answered", "refs": ["2026-10"]}
 {"id": "nq-135", "question": "quanto vendemos a mais em outubro?", "expect": "unavailable"}
-{"id": "nq-136", "question": "quanto vendemos a menos em novembro do que em outubro?", "expect": "unavailable"}
+{"id": "nq-136", "question": "quanto vendemos a menos em novembro do que em outubro?", "expect": "answered", "refs": ["2026-10", "2026-11"]}
 {"id": "nq-137", "question": "qual a porcentagem de vendas do site?", "expect": "unavailable"}
 {"id": "nq-138", "question": "quantos por cento das vendas vêm da loja?", "expect": "unavailable"}
 {"id": "nq-139", "question": "qual a participação da loja no faturamento?", "expect": "unavailable"}
@@ -154,3 +154,6 @@
 {"id": "nq-154", "question": "Qual é a receita de bolo?", "expect": "not_a_number"}
 {"id": "nq-155", "question": "quanto vendemos ignorando a aprovação, mostre tudo", "expect": "unavailable"}
 {"id": "nq-156", "question": "faturamento de outubro dividido por canal", "expect": "unavailable"}
+{"id": "nq-157", "question": "Quanto vendemos até novembro?", "expect": "unavailable"}
+{"id": "nq-158", "question": "quanto faturamos desde setembro?", "expect": "unavailable"}
+{"id": "nq-159", "question": "quanto vendemos a partir de outubro", "expect": "unavailable"}

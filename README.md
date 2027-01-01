@@ -646,8 +646,9 @@ python .\scripts\synapse_chatbot.py confirm --approver "<dono do atendimento>"
 
 Com o painel aprovado, o chatbot tambem responde perguntas como "quanto vendemos em
 outubro?" com os numeros do painel (`numbers` em `chatbot/chatbot_spec.json`): desligado por
-padrao, so para as pessoas internas indicadas, com origem e avisos. O que o painel nao mostra
-e recusado.
+padrao, so para as pessoas internas indicadas, com origem e avisos. Entende a continuacao
+("e em novembro?") e compara dois meses ("vendemos mais que em setembro?"). O que o painel nao
+mostra e recusado.
 
 Agentes acessam so por catalogo e consultas nomeadas (`db_list_tables`,
 `db_describe_table`, `db_sample_rows`, `db_run_named_query`) pelo gateway MCP.

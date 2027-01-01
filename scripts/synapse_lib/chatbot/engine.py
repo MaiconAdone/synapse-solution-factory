@@ -47,6 +47,7 @@ class Session:
     handed_off: bool = False
     last_sources: list[str] = field(default_factory=list)
     routes: dict[str, int] = field(default_factory=dict)
+    number_focus: dict[str, Any] | None = None  # what the last approved number was about, never its value
 
 
 class Answerer(Protocol):
@@ -178,6 +179,8 @@ class Chatbot:
         session.last_seen = self.clock()
         self._remember(session, "user", text)
         reply = self._route(session, text)
+        if session.number_focus and reply["route"] != "number":
+            session.number_focus = {}  # another subject: the next short question about numbers is asked back
         reply["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
         reply["session_id"] = session.id
         reply["session_restarted"] = restarted
@@ -217,11 +220,11 @@ class Chatbot:
     def _number(self, session: Session, text: str) -> dict[str, Any] | None:
         """Answer with the approved numbers; a caller without permission is not told that they exist."""
         if not self.number_principals & (self.principals or set()):
-            if not self.numbers.about_numbers(text):
+            if not self.numbers.about_numbers(text, session.number_focus):
                 return None
-            session.failures, session.pending = 0, None
+            session.failures, session.pending, session.number_focus = 0, None, {}
             return {"route": "out_of_scope", "reason": "numbers_not_allowed", "text": self.messages["out_of_scope"], "sources": []}
-        found = self.numbers.answer(text)
+        found, session.number_focus = self.numbers.ask(text, session.number_focus)
         if found is None:
             return None
         session.failures, session.pending = 0, None

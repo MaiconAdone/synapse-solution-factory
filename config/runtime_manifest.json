@@ -165,7 +165,9 @@
     "drafts": "scripts/synapse_lib/analytics/drafts.py",
     "approved_numbers": "scripts/synapse_lib/analytics/approved_numbers.py",
     "approved_numbers_tool": "scripts/synapse_lib/analytics/mcp_handlers.py",
+    "number_dialog": "scripts/synapse_lib/analytics/number_dialog.py",
     "number_questions": "evals/number_questions.jsonl",
+    "number_conversations": "evals/number_conversations.jsonl",
     "outputs": ["artifacts/analytics/dashboard.html", "artifacts/analytics/powerbi"],
     "eval_command": "python scripts/run_evals.py analytics"
   },

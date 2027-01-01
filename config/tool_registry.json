@@ -108,7 +108,7 @@
     {
       "name": "approved_number",
       "status": "internal",
-      "description": "Answer a question with the KPIs, charts and forecast the business owner approved. Read-only, no free query (scripts/synapse_lib/analytics/approved_numbers.py); give it only to agents used by internal people.",
+      "description": "Answer a question with the KPIs, charts and forecast the business owner approved, or compare two months of the dashboard. One question at a time, read-only, no free query (scripts/synapse_lib/analytics/approved_numbers.py); give it only to agents used by internal people.",
       "side_effect": false,
       "reversible": true,
       "approval_required": false,
