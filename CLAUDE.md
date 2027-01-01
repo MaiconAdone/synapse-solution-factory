@@ -477,7 +477,7 @@ Antes de chamar LLM:
 - Previsao de vendas (`config/ml_policy.json#forecasting`): `init --dataset dw_<fato>_por_mes
   --task forecasting`; mensal (3 meses a frente) ou semanal (12 semanas) com menos de 24 meses de
   historico. O modelo e testado em varios momentos do passado e precisa errar 5% menos que repetir o
-  ultimo valor ou o mesmo periodo do ano anterior. `export` leva previsao e faixa ao painel. A cada
+  ultimo valor ou o mesmo periodo do ano anterior (e ganhar em 60% dos momentos: 12 no mensal, 8 no semanal). `export` leva previsao e faixa ao painel. A cada
   periodo fechado: `serve`, `train` e nova aprovacao. Confirme no chat horizonte e erro aceitavel.
 - Itens que aparecem juntos: `init --task association` (Apriori proprio; suporte
   >= 1%, confianca >= 0,5, lift >= 1,2, ate 4 itens) detecta as colunas de

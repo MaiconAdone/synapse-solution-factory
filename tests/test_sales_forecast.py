@@ -132,7 +132,7 @@ def test_forecast_passes_is_approved_and_reaches_the_dashboard(tmp_path):
     assert (draft["problem_type"], draft["frequency"], draft["horizon"]) == ("forecasting", "month", 3)
     record = ml.train()
     assert record["passed"], record["reasons"]
-    assert record["split"]["method"] == "rolling_origin" and record["ml_qa"]["checks"]["moments_tested"] == 6
+    assert record["split"]["method"] == "rolling_origin" and record["ml_qa"]["checks"]["moments_tested"] == 12
     assert record["baseline"]["metrics"]["mae"] == min(r["metrics"]["mae"] for r in record["references"])
     assert [f["period"] for f in record["forecast"]] == ["2026-01", "2026-02", "2026-03"]
     assert all(f["low"] <= f["value"] <= f["high"] for f in record["forecast"])
@@ -162,7 +162,7 @@ def test_noise_without_pattern_is_refused(tmp_path):
     ml = curated(tmp_path, walk)
     ml.init("vendas_por_mes", "total_vendido")
     record = ml.train()
-    assert not record["passed"] and "the minimum is 5%" in record["reasons"][0]
+    assert not record["passed"] and "the minimum is" in record["reasons"][0]
     with pytest.raises(MlError, match="must pass"):
         ml.confirm("Teste")
 
@@ -218,3 +218,55 @@ def test_every_task_of_the_ml_policy_is_accepted_by_the_crew():
     accepted = json.loads((ROOT / "config" / "crews_policy.json").read_text(encoding="utf-8-sig"))["parameters"]["task"]
     for task in [*policy["unsupervised"]["task_aliases"], *policy["forecasting"]["task_aliases"], "supervised"]:
         assert re.match(accepted, task), task
+
+
+# --- weekly: more moments, and the gain has to show in most of them -----------------------------------------------
+def weeks(n):
+    return [date(2025, 6, 2) + timedelta(weeks=i) for i in range(n)]
+
+
+def test_weekly_moments_overlap_and_the_last_one_is_the_most_recent():
+    assert fc.cutoffs(82, 12, 26, 8, 4) == [42, 46, 50, 54, 58, 62, 66, 70]
+    assert fc.cutoffs(50, 12, 26, 8, 4) == [26, 30, 34, 38]
+    assert fc.cutoffs(48, 3, 12, 12, 1) == list(range(34, 46))  # monthly: one moment per month
+    assert fc.cutoffs(18, 3, 12, 12, 1) == [12, 13, 14, 15]
+
+
+def test_moments_that_share_weeks_do_not_vouch_for_each_other():
+    errors = np.array([[10.0]] * 2 + [[50.0]] * 5 + [[10.0]] * 2)  # one long bad stretch
+    assert fc.coverage(errors, 3) < fc.coverage(errors, 1)
+    assert fc.coverage(errors[:4], 3) is None
+
+
+def test_weekly_forecast_passes_with_eight_moments(tmp_path):
+    rng = random.Random(5)
+    values = [round(50_000 * 1.01 ** i * (1 + rng.gauss(0, 0.04)), 2) for i in range(82)]
+    ml = curated(tmp_path, values, weeks(82), name="vendas_por_semana")
+    assert ml.init("vendas_por_semana", "total_vendido")["frequency"] == "week"
+    record = ml.train()
+    assert record["passed"], record["reasons"]
+    assert record["ml_qa"]["checks"]["moments_tested"] == 8 and len(record["forecast"]) == 12
+
+
+def test_gain_in_few_moments_is_refused_even_when_the_average_is_good(tmp_path, monkeypatch):
+    actual = {"last_value": 10.0}
+
+    def backtest(method, y, starts, horizon, season, cuts):
+        if method == "seasonal_naive":
+            raise ValueError("short")
+        rows = [actual["last_value"]] * len(cuts) if method == "last_value" else [11.0] * (len(cuts) - 3) + [1.0] * 3
+        return np.array([[r] * horizon for r in rows])
+
+    ml = curated(tmp_path, [1000.0 + i for i in range(82)], weeks(82), name="vendas_por_semana")
+    ml.init("vendas_por_semana", "total_vendido")
+    monkeypatch.setattr(fc, "backtest", backtest)
+    record = ml.train()
+    assert record["chosen"]["gain_over_baseline"] >= 0.05 and not record["passed"]
+    assert record["reasons"] == ["moving_average is better than last_value in 38% of the 8 moments tested; the minimum is 60%"]
+
+
+def test_weekly_history_needs_fifty_weeks(tmp_path):
+    ml = curated(tmp_path, [1000.0 + i for i in range(49)], weeks(49), name="vendas_por_semana")
+    ml.init("vendas_por_semana", "total_vendido")
+    with pytest.raises(UnsupervisedError, match="at least 50"):
+        ml.train()

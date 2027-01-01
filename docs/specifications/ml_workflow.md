@@ -112,8 +112,10 @@ Parametros em `config/ml_policy.json#forecasting`; codigo em `scripts/synapse_li
 - Dados: uma linha por mes ou semana, sem buracos. O DW grava essa serie no `serve`.
 - Metodos: media movel, suavizacao exponencial (tendencia amortecida, sazonalidade aditiva ou multiplicativa) e
   regressao com calendario e periodos anteriores. So numpy; mesma serie, mesma previsao.
-- Teste: em ate 6 momentos do passado (4 no semanal), cada metodo preve com o que se sabia ali. A referencia e o melhor
+- Teste: em ate 12 momentos do passado, um por mes (8 no semanal, um a cada 4 semanas), cada metodo preve com o que se sabia ali. A referencia e o melhor
   entre repetir o ultimo valor e repetir o mesmo periodo do ano anterior; o ganho minimo e 5% no erro absoluto medio.
+  O metodo tambem precisa ganhar em pelo menos 60% dos momentos: sem isso, vendas que oscilam sem padrao
+  sao aprovadas por acaso com mais frequencia. Reduz esse risco, nao elimina.
 - Faixa provavel: feita para conter cerca de 80% dos casos, pelos erros desses testes; a cobertura e medida deixando um momento de fora.
 - Avisos do QA: ganho em poucos momentos, previsao sempre acima ou abaixo, faixa estreita, menos de dois anos de historico.
 - `export` grava `<dataset>_forecast` e rascunha o KPI e o grafico (realizado, previsto e faixa).

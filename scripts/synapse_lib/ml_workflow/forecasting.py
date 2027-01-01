@@ -131,9 +131,12 @@ def forecast(method: str, y: np.ndarray, starts: list[date], horizon: int, seaso
     return np.maximum(out, 0.0) if np.all(y >= 0) else out  # sales never negative in the past: not negative ahead either
 
 
-def cutoffs(n: int, horizon: int, min_train: int, max_folds: int) -> list[int]:
-    """How much of the history was known at each moment of the test, oldest first."""
-    return sorted(n - horizon * k for k in range(1, max_folds + 1) if n - horizon * k >= min_train)
+def cutoffs(n: int, horizon: int, min_train: int, max_folds: int, step: int = 0) -> list[int]:
+    """How much of the history was known at each moment of the test, oldest first.
+
+    With a step shorter than the horizon the stretches overlap: more moments from the same history."""
+    known = (n - horizon - (step or horizon) * k for k in range(max_folds))
+    return sorted(k for k in known if k >= min_train)
 
 
 def backtest(method: str, y: np.ndarray, starts: list[date], horizon: int, season: int, cuts: list[int]) -> np.ndarray:
@@ -154,13 +157,17 @@ def half_width(errors: np.ndarray) -> np.ndarray:
     return np.maximum.accumulate(per_step) * T90.get(len(errors) - 1, 1.282 if len(errors) > 11 else 3.078)
 
 
-def coverage(errors: np.ndarray) -> float | None:
-    """Share of the past inside the range when each moment is judged by a range built from the others."""
-    if len(errors) < 3:
-        return None
-    inside = [np.abs(errors[i]) <= half_width(np.delete(errors, i, axis=0)) for i in range(len(errors))]
-    return round(float(np.mean(inside)), 4)
+def coverage(errors: np.ndarray, apart: int = 1) -> float | None:
+    """Share of the past inside the range when each moment is judged by a range built from the others.
+
+    Moments closer than `apart` share periods with the one being judged, so they stay out of its range."""
+    inside = []
+    for i in range(len(errors)):
+        others = errors[[j for j in range(len(errors)) if abs(i - j) >= apart]]
+        if len(others) >= 2:
+            inside.append(np.abs(errors[i]) <= half_width(others))
+    return round(float(np.mean(inside)), 4) if inside else None
 
 
-def describe(errors: np.ndarray, actual: np.ndarray) -> dict[str, Any]:
-    return {"bias": round(float(np.sum(errors)) / (float(np.sum(np.abs(actual))) or 1.0), 4), "interval_coverage": coverage(errors)}
+def describe(errors: np.ndarray, actual: np.ndarray, apart: int = 1) -> dict[str, Any]:
+    return {"bias": round(float(np.sum(errors)) / (float(np.sum(np.abs(actual))) or 1.0), 4), "interval_coverage": coverage(errors, apart)}

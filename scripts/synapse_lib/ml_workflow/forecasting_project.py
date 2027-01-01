@@ -63,7 +63,7 @@ class ForecastMixin:
             "features": [], "id_column": None, "time_column": time_column, "segment_column": None, "sensitive_columns": [],
             "frequency": frequency, "season_length": rules["season_length"], "horizon": rules["horizon"],
             "algorithms": self.policy["forecasting"]["candidates"], "primary_metric": self.policy["primary_metric"]["forecasting"],
-            "split": {"method": "rolling_origin", "min_train": rules["min_train"], "max_folds": rules["max_folds"]},
+            "split": {"method": "rolling_origin", "min_train": rules["min_train"], "max_folds": rules["max_folds"], "step": rules.get("fold_step", rules["horizon"])},
             "decision": None, "success_metric": None, "owner": None,
             "instructions": "Rascunho. Confirme com o dono: a decisao que a previsao apoia, o erro aceitavel (success_metric), quem responde por ela (owner) "
                             "e quantos periodos prever (horizon).",
@@ -99,9 +99,11 @@ class ForecastMixin:
     def train_forecast(self, spec: dict[str, Any]) -> dict[str, Any]:
         y, starts, labels, version = self.series_of(spec)
         config, horizon, season = self.policy["forecasting"], int(spec["horizon"]), int(spec["season_length"])
-        cuts = fc.cutoffs(len(y), horizon, int(spec["split"]["min_train"]), int(spec["split"]["max_folds"]))
-        if len(cuts) < int(config["min_folds"]):
-            needed = int(spec["split"]["min_train"]) + horizon * int(config["min_folds"])
+        rules, step = config["frequencies"][spec["frequency"]], int(spec["split"].get("step") or horizon)
+        cuts = fc.cutoffs(len(y), horizon, int(spec["split"]["min_train"]), int(spec["split"]["max_folds"]), step)
+        folds = int(rules.get("min_folds", config["min_folds"]))
+        if len(cuts) < folds:
+            needed = int(spec["split"]["min_train"]) + horizon + step * (folds - 1)
             raise UnsupervisedError(f"{len(y)} periods of history; the forecast of {horizon} ahead needs at least {needed}")
         actual = np.array([y[c:c + horizon] for c in cuts])
 
@@ -125,10 +127,13 @@ class ForecastMixin:
         reasons, minimum = [], self.policy["gates"]["min_relative_gain_over_baseline"]
         if gain < minimum:
             reasons.append(f"{best['algorithm']} improves {metric} by {gain:.1%} over {reference['algorithm']}; the minimum is {minimum:.0%}")
+        wins = float(np.mean(np.mean(np.abs(errors), axis=1) < np.mean(np.abs(reference_errors), axis=1)))
+        share = float(rules.get("min_share_of_moments", 0))
+        if wins < share:
+            reasons.append(f"{best['algorithm']} is better than {reference['algorithm']} in {wins:.0%} of the {len(cuts)} moments tested; the minimum is {share:.0%}")
         ahead = fc.forecast(best["algorithm"], y, starts, horizon, season)
         width = fc.half_width(errors)
-        wins = float(np.mean(np.mean(np.abs(errors), axis=1) < np.mean(np.abs(reference_errors), axis=1)))
-        checks = {"moments_tested": len(cuts), "moments_better_than_reference": round(wins, 4), **fc.describe(errors, actual),
+        checks = {"moments_tested": len(cuts), "moments_better_than_reference": round(wins, 4), **fc.describe(errors, actual, -(-horizon // step)),
                   "reproducible": bool(np.allclose(ahead, fc.forecast(best["algorithm"], y, starts, horizon, season)))}
         qa, issues = config["qa"], []
         if not checks["reproducible"]:

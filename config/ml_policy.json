@@ -95,8 +95,8 @@
     "decided_with_user": "2026-12-31: monthly, or weekly under 24 months of history; 3 months or 12 weeks ahead; company total first, per product or store later. No book in the registry covers forecasting: own decision.",
     "task_aliases": {"forecasting": "forecasting", "forecast": "forecasting", "previsao": "forecasting"},
     "frequencies": {
-      "month": {"season_length": 12, "horizon": 3, "min_train": 12, "max_folds": 6},
-      "week": {"season_length": 52, "horizon": 12, "min_train": 26, "max_folds": 4}
+      "month": {"season_length": 12, "horizon": 3, "min_train": 12, "max_folds": 12, "fold_step": 1, "min_folds": 4, "min_share_of_moments": 0.6},
+      "week": {"season_length": 52, "horizon": 12, "min_train": 26, "max_folds": 8, "fold_step": 4, "min_folds": 4, "min_share_of_moments": 0.6}
     },
     "min_folds": 2,
     "candidates": ["moving_average", "exponential_smoothing", "calendar_regression"],
