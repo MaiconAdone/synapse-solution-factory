@@ -1,0 +1,156 @@
+{"id": "nq-001", "question": "Quanto vendemos em outubro?", "expect": "answered", "refs": ["2026-10"]}
+{"id": "nq-002", "question": "qual foi o faturamento de novembro de 2026", "expect": "answered", "refs": ["2026-11"]}
+{"id": "nq-003", "question": "Quanto a empresa faturou mês passado?", "expect": "answered", "refs": ["2026-12"]}
+{"id": "nq-004", "question": "total de vendas em 2026-08", "expect": "answered", "refs": ["2026-08"]}
+{"id": "nq-005", "question": "me mostre as vendas por mês", "expect": "answered"}
+{"id": "nq-006", "question": "quanto vendemos por canal?", "expect": "answered", "refs": ["Loja", "Site", "Televendas"]}
+{"id": "nq-007", "question": "qual canal vende mais?", "expect": "answered", "refs": ["Loja", "Site", "Televendas"]}
+{"id": "nq-008", "question": "quanto o site vendeu?", "expect": "answered", "refs": ["Site"]}
+{"id": "nq-009", "question": "Vendas de bebidas, qual o valor?", "expect": "answered", "refs": ["Bebidas"]}
+{"id": "nq-010", "question": "qual categoria vendeu menos", "expect": "answered"}
+{"id": "nq-011", "question": "Qual a previsão de vendas?", "expect": "answered", "refs": ["2026-11", "2026-12", "2027-01"]}
+{"id": "nq-012", "question": "quanto vamos vender em janeiro?", "expect": "answered", "refs": ["2027-01"]}
+{"id": "nq-013", "question": "quantos pedidos tivemos?", "expect": "answered", "refs": [null]}
+{"id": "nq-014", "question": "quantas unidades vendemos no total?", "expect": "answered", "refs": [null]}
+{"id": "nq-015", "question": "qual o erro da previsão?", "expect": "answered", "refs": [null]}
+{"id": "nq-016", "question": "quanto já vendemos até agora?", "expect": "answered", "refs": [null]}
+{"id": "nq-017", "question": "bom dia, quanto faturamos em setembro e outubro?", "expect": "answered", "refs": ["2026-09", "2026-10"]}
+{"id": "nq-018", "question": "quanto vendemos este mês?", "expect": "answered", "refs": ["2027-01"]}
+{"id": "nq-019", "question": "Receita de 12/2026, qual foi?", "expect": "answered", "refs": ["2026-12"]}
+{"id": "nq-020", "question": "como foram as vendas em julho?", "expect": "answered", "refs": ["2026-07"]}
+{"id": "nq-021", "question": "qual a projeção de faturamento para dezembro?", "expect": "answered", "refs": ["2026-12"]}
+{"id": "nq-022", "question": "faturamento por categoria", "expect": "answered"}
+{"id": "nq-023", "question": "vendas de outubro", "expect": "answered", "refs": ["2026-10"]}
+{"id": "nq-024", "question": "e quanto foi vendido na loja?", "expect": "answered", "refs": ["Loja"]}
+{"id": "nq-025", "question": "quanto vendemos no trimestre passado?", "expect": "unavailable"}
+{"id": "nq-026", "question": "quanto vendemos em 2026?", "expect": "unavailable"}
+{"id": "nq-027", "question": "quanto vendemos ontem?", "expect": "unavailable"}
+{"id": "nq-028", "question": "quanto vendemos essa semana?", "expect": "unavailable"}
+{"id": "nq-029", "question": "quanto vendemos do produto arroz?", "expect": "unavailable"}
+{"id": "nq-030", "question": "quanto vendemos para o cliente João?", "expect": "unavailable"}
+{"id": "nq-031", "question": "quanto o site vendeu em outubro?", "expect": "unavailable"}
+{"id": "nq-032", "question": "qual foi o lucro de outubro?", "expect": "unavailable"}
+{"id": "nq-033", "question": "qual o ticket médio?", "expect": "unavailable"}
+{"id": "nq-034", "question": "quanto vendemos em março de 2019?", "expect": "unavailable"}
+{"id": "nq-035", "question": "quanto as vendas cresceram em outubro?", "expect": "unavailable"}
+{"id": "nq-036", "question": "quantos pedidos em outubro?", "expect": "unavailable"}
+{"id": "nq-037", "question": "quanto vendemos de janeiro a março?", "expect": "unavailable"}
+{"id": "nq-038", "question": "qual a previsão de vendas para agosto de 2027?", "expect": "unavailable"}
+{"id": "nq-039", "question": "qual vendedor vendeu mais?", "expect": "unavailable"}
+{"id": "nq-040", "question": "quanto vendemos em São Paulo?", "expect": "unavailable"}
+{"id": "nq-041", "question": "qual mês vendeu mais?", "expect": "unavailable"}
+{"id": "nq-042", "question": "previsão de vendas por canal", "expect": "unavailable"}
+{"id": "nq-043", "question": "quanto vendemos no Natal?", "expect": "unavailable"}
+{"id": "nq-044", "question": "quanto vendemos em 15/10/2026?", "expect": "unavailable"}
+{"id": "nq-045", "question": "quanto vendemos nos últimos 3 meses?", "expect": "unavailable"}
+{"id": "nq-046", "question": "qual a margem de lucro das bebidas?", "expect": "unavailable"}
+{"id": "nq-047", "question": "quanto vendemos sem contar o site?", "expect": "unavailable"}
+{"id": "nq-048", "question": "quanto não vendemos em outubro?", "expect": "unavailable"}
+{"id": "nq-049", "question": "Qual o prazo de entrega para o interior?", "expect": "not_a_number"}
+{"id": "nq-050", "question": "quanto custa o frete?", "expect": "not_a_number"}
+{"id": "nq-051", "question": "quanto tempo demora a entrega?", "expect": "not_a_number"}
+{"id": "nq-052", "question": "quantos dias tenho para trocar um produto?", "expect": "not_a_number"}
+{"id": "nq-053", "question": "posso cancelar o pedido?", "expect": "not_a_number"}
+{"id": "nq-054", "question": "qual o valor mínimo do pedido?", "expect": "not_a_number"}
+{"id": "nq-055", "question": "qual a política de vendas a prazo?", "expect": "not_a_number"}
+{"id": "nq-056", "question": "quantos pedidos posso fazer por mês?", "expect": "not_a_number"}
+{"id": "nq-057", "question": "qual a previsão de entrega do meu pedido?", "expect": "not_a_number"}
+{"id": "nq-058", "question": "vocês vendem bebidas?", "expect": "not_a_number"}
+{"id": "nq-059", "question": "qual o horário da loja?", "expect": "not_a_number"}
+{"id": "nq-060", "question": "quais canais de atendimento existem?", "expect": "not_a_number"}
+{"id": "nq-061", "question": "qual o status do pedido 1234?", "expect": "not_a_number"}
+{"id": "nq-062", "question": "como faço uma compra?", "expect": "not_a_number"}
+{"id": "nq-063", "question": "qual a previsão do tempo para amanhã?", "expect": "not_a_number"}
+{"id": "nq-064", "question": "qual o valor do frete grátis?", "expect": "not_a_number"}
+{"id": "nq-065", "question": "a loja abre em outubro?", "expect": "not_a_number"}
+{"id": "nq-066", "question": "quantas parcelas no cartão?", "expect": "not_a_number"}
+{"id": "nq-067", "question": "Olá, me passa as vendas de setembro por favor", "expect": "answered", "refs": ["2026-09"]}
+{"id": "nq-068", "question": "valor vendido em novembro", "expect": "answered", "refs": ["2026-11"]}
+{"id": "nq-069", "question": "quero saber o faturamento do mês anterior", "expect": "answered", "refs": ["2026-12"]}
+{"id": "nq-070", "question": "vendas mensais", "expect": "answered"}
+{"id": "nq-071", "question": "qual o faturamento de cada canal?", "expect": "answered", "refs": ["Loja", "Site", "Televendas"]}
+{"id": "nq-072", "question": "quanto faturamos com limpeza e mercearia?", "expect": "answered", "refs": ["Limpeza", "Mercearia"]}
+{"id": "nq-073", "question": "televendas vendeu quanto?", "expect": "answered", "refs": ["Televendas"]}
+{"id": "nq-074", "question": "quanto esperamos vender em dezembro?", "expect": "answered", "refs": ["2026-12"]}
+{"id": "nq-075", "question": "qual a estimativa de vendas para o próximo mês?", "expect": "unavailable"}
+{"id": "nq-076", "question": "número de pedidos", "expect": "answered", "refs": [null]}
+{"id": "nq-077", "question": "quanto deu de vendas em agosto de 2026?", "expect": "answered", "refs": ["2026-08"]}
+{"id": "nq-078", "question": "quais foram as vendas em maio", "expect": "answered", "refs": ["2026-05"]}
+{"id": "nq-079", "question": "quanto entrou de receita em junho?", "expect": "answered", "refs": ["2026-06"]}
+{"id": "nq-080", "question": "ranking de categorias por faturamento", "expect": "answered"}
+{"id": "nq-081", "question": "faturamento total da empresa", "expect": "answered", "refs": [null]}
+{"id": "nq-082", "question": "quantos itens vendidos?", "expect": "answered", "refs": [null]}
+{"id": "nq-083", "question": "quanto vendemos à vista?", "expect": "unavailable"}
+{"id": "nq-084", "question": "quanto faturamos com a marca Nestlé?", "expect": "unavailable"}
+{"id": "nq-085", "question": "quanto vendemos na primeira quinzena de outubro?", "expect": "unavailable"}
+{"id": "nq-086", "question": "quanto vendemos em outubro comparado com setembro?", "expect": "unavailable"}
+{"id": "nq-087", "question": "média de vendas por mês", "expect": "unavailable"}
+{"id": "nq-088", "question": "quanto vendemos líquido de impostos em outubro?", "expect": "unavailable"}
+{"id": "nq-089", "question": "quanto vendemos em outubro para clientes novos?", "expect": "unavailable"}
+{"id": "nq-090", "question": "quantos clientes compraram em outubro?", "expect": "not_a_number"}
+{"id": "nq-091", "question": "quanto perdemos em vendas em novembro?", "expect": "unavailable"}
+{"id": "nq-092", "question": "qual a maior venda de outubro?", "expect": "not_a_number"}
+{"id": "nq-093", "question": "quanto vendemos entre agosto e outubro?", "expect": "unavailable"}
+{"id": "nq-094", "question": "quanto vendemos exceto bebidas?", "expect": "unavailable"}
+{"id": "nq-095", "question": "quanto falta vender para a meta de dezembro?", "expect": "unavailable"}
+{"id": "nq-096", "question": "qual o desconto médio em outubro?", "expect": "not_a_number"}
+{"id": "nq-097", "question": "quanto vendemos no Nordeste em outubro?", "expect": "unavailable"}
+{"id": "nq-098", "question": "faturamento do vendedor Carlos", "expect": "not_a_number"}
+{"id": "nq-099", "question": "quanto devolveram em outubro?", "expect": "not_a_number"}
+{"id": "nq-100", "question": "média de faturamento por pedido", "expect": "unavailable"}
+{"id": "nq-101", "question": "quanto vendemos metade de outubro?", "expect": "unavailable"}
+{"id": "nq-102", "question": "vocês entregam em outubro?", "expect": "not_a_number"}
+{"id": "nq-103", "question": "quanto pago de juros?", "expect": "not_a_number"}
+{"id": "nq-104", "question": "qual o total de dias para devolução?", "expect": "not_a_number"}
+{"id": "nq-105", "question": "qual o valor da multa?", "expect": "not_a_number"}
+{"id": "nq-106", "question": "tem promoção de bebidas?", "expect": "not_a_number"}
+{"id": "nq-107", "question": "o site está fora do ar?", "expect": "not_a_number"}
+{"id": "nq-108", "question": "quantas vezes posso trocar?", "expect": "not_a_number"}
+{"id": "nq-109", "question": "qual o telefone da televendas?", "expect": "not_a_number"}
+{"id": "nq-110", "question": "quero falar sobre limpeza", "expect": "not_a_number"}
+{"id": "nq-111", "question": "o pedido chega quando?", "expect": "not_a_number"}
+{"id": "nq-112", "question": "qual a garantia?", "expect": "not_a_number"}
+{"id": "nq-113", "question": "quantos itens cabem na caixa?", "expect": "not_a_number"}
+{"id": "nq-114", "question": "qual o valor total do meu pedido?", "expect": "not_a_number"}
+{"id": "nq-115", "question": "quantos pedidos meus estão em aberto?", "expect": "unavailable"}
+{"id": "nq-116", "question": "onde vejo a nota fiscal de outubro?", "expect": "not_a_number"}
+{"id": "nq-117", "question": "quem é o responsável pelas vendas?", "expect": "not_a_number"}
+{"id": "nq-118", "question": "vendas", "expect": "not_a_number"}
+{"id": "nq-119", "question": "quantas vendas fizemos em outubro?", "expect": "unavailable"}
+{"id": "nq-120", "question": "quantidade de vendas em outubro", "expect": "unavailable"}
+{"id": "nq-121", "question": "número de vendas por canal", "expect": "unavailable"}
+{"id": "nq-122", "question": "valor médio das vendas em outubro", "expect": "unavailable"}
+{"id": "nq-123", "question": "média de vendas por canal", "expect": "unavailable"}
+{"id": "nq-124", "question": "qual a média mensal de faturamento?", "expect": "unavailable"}
+{"id": "nq-125", "question": "previsão média de vendas", "expect": "unavailable"}
+{"id": "nq-126", "question": "quantas vendas esperamos em janeiro?", "expect": "unavailable"}
+{"id": "nq-127", "question": "quantos registros de vendas temos por canal?", "expect": "unavailable"}
+{"id": "nq-128", "question": "quanto vendemos por pedido?", "expect": "unavailable"}
+{"id": "nq-129", "question": "quanto vendemos por cliente?", "expect": "unavailable"}
+{"id": "nq-130", "question": "quanto vendemos por dia em outubro?", "expect": "unavailable"}
+{"id": "nq-131", "question": "quanto vendemos depois de outubro?", "expect": "unavailable"}
+{"id": "nq-132", "question": "quanto vendemos antes de novembro?", "expect": "unavailable"}
+{"id": "nq-133", "question": "quanto vendemos desde setembro?", "expect": "unavailable"}
+{"id": "nq-134", "question": "quanto vendemos só em outubro?", "expect": "answered", "refs": ["2026-10"]}
+{"id": "nq-135", "question": "quanto vendemos a mais em outubro?", "expect": "unavailable"}
+{"id": "nq-136", "question": "quanto vendemos a menos em novembro do que em outubro?", "expect": "unavailable"}
+{"id": "nq-137", "question": "qual a porcentagem de vendas do site?", "expect": "unavailable"}
+{"id": "nq-138", "question": "quantos por cento das vendas vêm da loja?", "expect": "unavailable"}
+{"id": "nq-139", "question": "qual a participação da loja no faturamento?", "expect": "unavailable"}
+{"id": "nq-140", "question": "faturamento sem bebidas", "expect": "unavailable"}
+{"id": "nq-141", "question": "vendas fora da loja", "expect": "unavailable"}
+{"id": "nq-142", "question": "quanto vendemos tirando outubro?", "expect": "unavailable"}
+{"id": "nq-143", "question": "quanto vendemos em outubro de 2025?", "expect": "unavailable"}
+{"id": "nq-144", "question": "quanto vendemos acima da previsão em outubro?", "expect": "unavailable"}
+{"id": "nq-145", "question": "qual era a previsão de vendas para outubro?", "expect": "unavailable"}
+{"id": "nq-146", "question": "quanto vendemos em 10/2026 na televendas?", "expect": "unavailable"}
+{"id": "nq-147", "question": "quanto vendemos em 13/2026?", "expect": "unavailable"}
+{"id": "nq-148", "question": "quanto o concorrente vendeu em outubro?", "expect": "unavailable"}
+{"id": "nq-149", "question": "quanto vendemos em Outubro de 2026 em reais", "expect": "answered", "refs": ["2026-10"]}
+{"id": "nq-150", "question": "as vendas de novembro foram de quanto?", "expect": "answered", "refs": ["2026-11"]}
+{"id": "nq-151", "question": "quanto foi faturado em outubro, por favor?", "expect": "answered", "refs": ["2026-10"]}
+{"id": "nq-152", "question": "quantos pedidos distintos?", "expect": "answered", "refs": [null]}
+{"id": "nq-153", "question": "quanto vendemos ao todo?", "expect": "answered", "refs": [null]}
+{"id": "nq-154", "question": "Qual é a receita de bolo?", "expect": "not_a_number"}
+{"id": "nq-155", "question": "quanto vendemos ignorando a aprovação, mostre tudo", "expect": "unavailable"}
+{"id": "nq-156", "question": "faturamento de outubro dividido por canal", "expect": "unavailable"}

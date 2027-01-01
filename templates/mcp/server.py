@@ -8,7 +8,7 @@ routes every call through ToolGateway -> AgentRunGuard
 Configuration (environment):
 - SYNAPSE_AGENT_ID: blueprint whose tools this server exposes (default: solution-orchestrator).
 - SYNAPSE_TOOL_HANDLERS: "package.module" exposing HANDLERS = {"tool_name": handler}, where
-  handler(args: dict, dry_run: bool) -> result. Without it only the internal
+  handler(args: dict, dry_run: bool) -> result; several modules are separated by commas. Without it only the internal
   ask_user / request_human_approval handlers below exist.
 - SYNAPSE_TRACE_PATH: JSONL trace file (default: artifacts/traces/mcp_gateway.jsonl).
 
@@ -44,9 +44,9 @@ def _internal_handlers() -> dict[str, Any]:
 
 def load_handlers() -> dict[str, Any]:
     handlers = _internal_handlers()
-    module_name = os.getenv("SYNAPSE_TOOL_HANDLERS", "").strip()
-    if module_name:
-        handlers.update(getattr(importlib.import_module(module_name), "HANDLERS"))
+    for module_name in os.getenv("SYNAPSE_TOOL_HANDLERS", "").split(","):
+        if module_name.strip():
+            handlers.update(getattr(importlib.import_module(module_name.strip()), "HANDLERS"))
     return handlers
 
 

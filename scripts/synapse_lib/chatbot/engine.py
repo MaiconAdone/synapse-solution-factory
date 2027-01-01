@@ -2,7 +2,8 @@
 
 Every message is routed in the order of config/chatbot_policy.json: injection,
 request for a human, sensitive topic or personal data (all hand off to a person),
-out-of-scope topic, then retrieval confidence on the approved knowledge base
+out-of-scope topic, a question about the approved numbers (when the project enabled
+them and the caller may see them), then retrieval confidence on the approved knowledge base
 (clarify, or hand off after repeated failures) and finally an answer that cites
 its sources. Sessions keep the last turns and summarize older ones; everything
 stored or queued is masked.
@@ -119,8 +120,10 @@ class Chatbot:
     def __init__(self, policy: dict[str, Any], spec: dict[str, Any], retriever: Any, top_k: int, clarify_below: float,
                  injection_patterns: list[str], answerer: Answerer, queue_dir: Path | None = None,
                  principals: set[str] | None = None, clock: Callable[[], float] = time.time,
-                 min_shared_words: int = 0, stopwords: set[str] | None = None) -> None:
+                 min_shared_words: int = 0, stopwords: set[str] | None = None, numbers: Any = None) -> None:
         self.policy = policy
+        self.numbers = numbers
+        self.number_principals = set((spec.get("numbers") or {}).get("allowed_principals", []))
         self.min_shared_words = min_shared_words
         self.stopwords = stopwords or set()
         self.spec = spec
@@ -191,6 +194,9 @@ class Chatbot:
         if any(p in _singular(fold(text)) for p in self.out_of_scope):
             session.failures, session.pending = 0, None
             return {"route": "out_of_scope", "reason": "out_of_scope_topic", "text": self.messages["out_of_scope"], "sources": []}
+        number = self._number(session, text) if self.numbers is not None else None
+        if number:
+            return number
         query = redact(f"{session.pending} {text}" if session.pending else text)[0]
         result = self.retriever.retrieve(query, k=self.top_k, principals=self.principals)
         confidence = float(result.diagnostics.get("dense_top_score", 0.0))
@@ -207,6 +213,21 @@ class Chatbot:
         session.failures, session.pending, session.last_sources = 0, None, answered["sources"]
         return {"route": "answer", "reason": "grounded", "text": answered["text"], "sources": answered["sources"],
                 "confidence": round(confidence, 4), "index_version": result.index_version}
+
+    def _number(self, session: Session, text: str) -> dict[str, Any] | None:
+        """Answer with the approved numbers; a caller without permission is not told that they exist."""
+        if not self.number_principals & (self.principals or set()):
+            if not self.numbers.about_numbers(text):
+                return None
+            session.failures, session.pending = 0, None
+            return {"route": "out_of_scope", "reason": "numbers_not_allowed", "text": self.messages["out_of_scope"], "sources": []}
+        found = self.numbers.answer(text)
+        if found is None:
+            return None
+        session.failures, session.pending = 0, None
+        if found["sources"]:
+            session.last_sources = found["sources"]
+        return {"route": "number", "reason": f"number_{found['status']}", "text": found["text"], "sources": found["sources"], "numbers": found["numbers"]}
 
     def _shares_words(self, query: str, passages: list[str]) -> bool:
         words = content_tokens(query, self.stopwords)

@@ -19,9 +19,37 @@ Na ordem da politica:
 2. Pedido de humano -> encaminha.
 3. Tema sensivel (juridico, saude e os temas do spec) ou dado pessoal -> encaminha.
 4. Tema fora do escopo (`out_of_scope_topics` do spec) -> recusa educada.
-5. Confianca da recuperacao abaixo do limiar -> pede esclarecimento; a segunda
+5. Pergunta sobre numeros, quando ligado -> responde com o painel aprovado (ver "Numeros aprovados").
+6. Confianca da recuperacao abaixo do limiar -> pede esclarecimento; a segunda
    falha seguida encaminha para pessoa.
-6. Resposta com as fontes (extrativa offline ou gerada pelo `LlmGateway`).
+7. Resposta com as fontes (extrativa offline ou gerada pelo `LlmGateway`).
+
+## Numeros aprovados
+
+Com o modulo de Analise e o painel aprovado pelo dono do negocio, o chatbot pode responder
+"quanto vendemos em outubro?". Vem desligado. Para ligar, no `chatbot_spec.json`:
+
+```json
+"numbers": {"enabled": true, "allowed_principals": ["gestao"]}
+```
+
+- So pessoas internas: quem nao tem uma das permissoes recebe a mensagem de fora do escopo, que
+  nao revela que os numeros existem. No chat de teste `--principal` e so declarado; no canal real
+  quem identifica a pessoa e o login do canal.
+- So o que o painel mostra: KPIs, valor por mes, por categoria e previsao. Uma quebra por vez, sem
+  trimestre, semana, crescimento ou comparacao. Nao ha consulta livre ao banco.
+- Se sobrar na pergunta uma palavra que o leitor nao entende (um produto, um cliente), ele recusa e
+  lista o que pode responder. Nunca da o total no lugar do detalhe.
+- Cada valor e recalculado com SQL e vem com dataset, versao, data dos dados e avisos: previsao
+  vencida, mes incompleto, dados antigos, painel esperando aprovacao (nesse caso nenhum numero sai).
+- Regras locais (`analytics_policy.json#number_questions`): nenhum numero vai para um modelo. O dono
+  ensina outros nomes com `also_called` no KPI ou grafico, o que pede nova aprovacao do painel.
+- Cada pergunta e lida sozinha: "e em novembro?" precisa ser escrita por inteiro.
+- `conversations` rascunha perguntas de numeros e de quem nao tem permissao; `evaluate` exige 100%
+  nas duas (`number_accuracy_min`, `number_denied_min`). Mudou KPI ou painel, o chatbot e avaliado e
+  aprovado de novo.
+- Agentes usam a mesma leitura pela ferramenta MCP `approved_number`; nenhum agente a recebe por
+  padrao.
 
 ## Limiar de confianca
 

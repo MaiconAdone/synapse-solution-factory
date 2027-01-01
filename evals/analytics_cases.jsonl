@@ -9,3 +9,6 @@
 {"id": "an-009", "check": "powerbi_kit_is_complete", "tags": ["analytics"]}
 {"id": "an-010", "check": "stale_data_is_flagged", "tags": ["analytics"]}
 {"id": "an-011", "check": "brazilian_formats", "tags": ["analytics"]}
+{"id": "an-012", "check": "no_wrong_number_is_given", "tags": ["analytics", "numbers"]}
+{"id": "an-013", "check": "number_questions_are_read_right", "tags": ["analytics", "numbers"]}
+{"id": "an-014", "check": "numbers_need_the_owner_approval", "tags": ["analytics", "numbers"]}

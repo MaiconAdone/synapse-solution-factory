@@ -29,6 +29,8 @@ chatbot:
   citation_rate_min: 1.0
   min_conversations: 20
   p95_latency_ms_max: 3000
+  number_accuracy_min: 1.0
+  number_denied_min: 1.0
 fine_tuning:
   min_relative_improvement_over_baseline: 0.05
   min_human_score: 0.80

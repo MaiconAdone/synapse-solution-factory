@@ -163,6 +163,9 @@
     "cli": "scripts/synapse_analytics.py",
     "ml_segments": "scripts/synapse_lib/analytics/ml_segments.py",
     "drafts": "scripts/synapse_lib/analytics/drafts.py",
+    "approved_numbers": "scripts/synapse_lib/analytics/approved_numbers.py",
+    "approved_numbers_tool": "scripts/synapse_lib/analytics/mcp_handlers.py",
+    "number_questions": "evals/number_questions.jsonl",
     "outputs": ["artifacts/analytics/dashboard.html", "artifacts/analytics/powerbi"],
     "eval_command": "python scripts/run_evals.py analytics"
   },
@@ -203,6 +206,7 @@
     "cli": "scripts/synapse_chatbot.py",
     "spec_path": "docs/specifications/chatbot_workflow.md",
     "requires": "knowledge_base",
+    "approved_numbers": "config/chatbot_policy.json#numbers (off by default, internal people only, needs the analytics module)",
     "outputs": ["artifacts/chatbot/evaluation.json", "artifacts/chatbot/handoff_queue", "artifacts/chatbot/sessions.jsonl"]
   },
   "qa": {

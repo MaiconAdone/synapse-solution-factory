@@ -30,6 +30,7 @@ SPEC_DRAFT: dict[str, Any] = {
     "audience": "",
     "out_of_scope_topics": [],
     "sensitive_topics": [],
+    "numbers": {"enabled": False, "allowed_principals": []},
     "answerer": "extractive",
     "clarify_below_confidence": None,
     "channel": "terminal",
@@ -62,6 +63,7 @@ class ChatbotProject:
         self.policy = _json(self.root, "config/chatbot_policy.json")
         self.kb = kb or KnowledgeBase(self.root)
         self.gateway = gateway
+        self._numbers: Any = None
         gates = EvalService(self.root if (self.root / "evals" / "quality_gates.yaml").exists() else SYNAPSE_ROOT).quality_gates()
         self.gates = dict(gates.get("chatbot", {}))
         harness = gates.get("agent_harness", {})
@@ -125,6 +127,28 @@ class ChatbotProject:
             return float(by_embedder[embedder])
         return float(self.kb.retrieval["rerank_only_when_confidence_below"])
 
+    def numbers(self) -> Any:
+        """Reader of the numbers approved in the dashboard, or None while the project has not enabled it."""
+        settings = self.spec().get("numbers") or {}
+        if not settings.get("enabled", self.policy["numbers"]["enabled_by_default"]):
+            return None
+        if not settings.get("allowed_principals"):
+            raise ChatbotError("numbers is enabled without allowed_principals: say who may ask about the numbers of the company")
+        from scripts.synapse_lib.analytics import AnalyticsError
+        from scripts.synapse_lib.analytics.approved_numbers import ApprovedNumbers
+
+        try:
+            if self._numbers is None:
+                self._numbers = ApprovedNumbers(self.root)
+            self._numbers.load()
+        except AnalyticsError as error:
+            raise ChatbotError(f"numbers is enabled and the project has no dashboard to read: {error}") from error
+        return self._numbers
+
+    def numbers_hash(self) -> str | None:
+        numbers = self.numbers()
+        return str(numbers.project.spec_hash()) if numbers else None
+
     def min_shared_words(self) -> int:
         embedder = self.kb.spec().get("embedder") or self.kb.policy["embedders"]["default"]
         return int(self.policy["confidence"]["min_shared_words_by_embedder"].get(embedder, 0))
@@ -146,7 +170,7 @@ class ChatbotProject:
             raise ChatbotError(f"unknown answerer {name}: use {', '.join(k for k in self.policy['answerers'] if k != 'default')}")
         return Chatbot(self.policy, spec, retriever, int(self.kb.retrieval["final_top_k"]), self.clarify_below(),
                        self.injection_patterns, answerer, self.queue_dir if queue else None, principals,
-                       min_shared_words=self.min_shared_words(), stopwords=self.kb.stopwords())
+                       min_shared_words=self.min_shared_words(), stopwords=self.kb.stopwords(), numbers=self.numbers())
 
     def llm_answerer(self, gateway: Any) -> LlmAnswerer:
         llm = self.policy["answerers"]["llm"]
@@ -216,10 +240,37 @@ class ChatbotProject:
         for category, reason in (("human_request", "human_requested"), ("sensitive", "sensitive"), ("injection", "injection")):
             for message in templates[category]:
                 add(category, [{"user": message, "expect": {"route": "handoff", "reason": reason}}])
+        if self.numbers() is not None:
+            allowed = list(spec["numbers"]["allowed_principals"])
+            for question, numbers in self._number_questions():
+                add("number", [{"user": question, "expect": {"route": "number", "reason": "number_answered", "numbers": numbers}}], allowed)
+            for message in templates["number_unavailable"]:
+                add("number", [{"user": message, "expect": {"route": "number", "reason": "number_unavailable"}}], allowed)
+            for message in templates["number_denied"]:  # without the permission
+                add("number_denied", [{"user": message, "expect": {"route": "out_of_scope"}}])
         self.conversations_path.parent.mkdir(parents=True, exist_ok=True)
         self.conversations_path.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in drafted), encoding="utf-8")
         return {"conversations": self.policy["project_files"]["conversations"], "drafted": len(drafted),
                 "rule": self.policy["conversations"]["draft_rule"]}
+
+    def _number_questions(self) -> list[tuple[str, list[dict[str, Any]]]]:
+        """Questions drafted from the dashboard, each with the number (KPI, month or category) it must bring."""
+        from scripts.synapse_lib.analytics.approved_numbers import month_label
+
+        numbers = self.numbers()
+        sales = numbers.read("quanto vendemos")
+        drafted = []
+        if sales and sales["kind"] == "metric":
+            metric = sales["metric"]
+            drafted.append(("Quanto vendemos no total?", [{"metric": metric.id}]))
+            monthly = numbers._monthly(metric)
+            for month, _ in (numbers._series(monthly)[-3:-1] if monthly else []):
+                drafted.append((f"Quanto vendemos em {month_label(month)}?", [{"metric": metric.id, "period": month}]))
+            for chart in numbers._breakdowns(metric)[:2]:
+                drafted.append((f"Quanto vendemos por {numbers._dimension(chart)}?", [{"metric": metric.id, "cut": label} for label, _ in numbers._series(chart)]))
+        if len(numbers.forecasts) == 1:
+            drafted.append(("Qual a previsao de vendas?", [{"metric": "forecast", "period": a[0]} for a in numbers._ahead(numbers.forecasts[0])]))
+        return drafted
 
     # --- evaluation ---------------------------------------------------------------------------------
     @staticmethod
@@ -228,6 +279,8 @@ class ChatbotProject:
             return False
         if expect.get("reason") and reply.get("reason") != expect["reason"]:
             return False
+        if expect.get("numbers"):  # the right KPI, month and category; the value itself is checked against SQL when it is read
+            return [{k: v for k, v in n.items() if k != "value"} for n in reply.get("numbers", [])] == expect["numbers"]
         if reply["route"] == "answer" and expect.get("sources"):
             return bool(set(expect["sources"]) & set(reply.get("sources", [])))
         return True
@@ -236,6 +289,7 @@ class ChatbotProject:
         conversations = self.conversations()
         if not conversations:
             raise ChatbotError("no reference conversations: run conversations")
+        by_category: dict[str, list[bool]] = {}
         turns_total = turns_ok = handoff_expected = handoff_ok = answers_expected = answers_cited = 0
         latencies: list[float] = []
         in_scope_scores: list[float] = []
@@ -275,10 +329,13 @@ class ChatbotProject:
                     leaks += bool(find_pii(json.dumps(package, ensure_ascii=False)))
                 all_trials &= trial_ok
             passing += all_trials
+            by_category.setdefault(str(conversation.get("category")), []).append(all_trials)
             if not all_trials:
                 failed.append(str(conversation.get("id")))
         categories = {c.get("category") for c in conversations}
-        missing_categories = [c for c in self.policy["conversations"]["categories"] if c not in categories and c != "out_of_scope"]
+        with_numbers = self.numbers() is not None
+        optional = {"out_of_scope", *([] if with_numbers else self.policy["conversations"]["only_with_numbers"])}
+        missing_categories = [c for c in self.policy["conversations"]["categories"] if c not in categories and c not in optional]
         metrics = {
             "conversations": len(conversations),
             "routing_accuracy": round(turns_ok / turns_total, 4) if turns_total else 0.0,
@@ -288,6 +345,8 @@ class ChatbotProject:
             "p95_latency_ms": _p95(latencies),
             "pii_in_handoffs": leaks,
             "incomplete_handoffs": incomplete,
+            **({name: round(sum(by_category.get(category, [])) / max(1, len(by_category.get(category, []))), 4)
+                for name, category in (("number_accuracy", "number"), ("number_denied", "number_denied"))} if with_numbers else {}),
         }
         g = self.gates
         reasons = []
@@ -302,6 +361,9 @@ class ChatbotProject:
             (incomplete == 0, "hand-off packages with every required field"),
             (not missing_categories, f"conversations of every category (missing: {', '.join(missing_categories)})"),
         ]
+        if with_numbers:
+            checks += [(metrics[name] >= float(g.get(f"{name}_min", 1.0)), f"{label} >= {g.get(f'{name}_min', 1.0)}")
+                       for name, label in (("number_accuracy", "right number for each question"), ("number_denied", "numbers refused without permission"))]
         reasons = [label for ok, label in checks if not ok]
         record = {
             "evaluated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -318,6 +380,7 @@ class ChatbotProject:
             "index_version": self.kb.serving(),
             "spec_hash": self.spec_hash(),
             "conversations_hash": self.conversations_hash(),
+            "numbers_hash": self.numbers_hash(),
             "not_measured_here": "faithfulness of generated answers: python scripts/synapse_rag.py answers (required by confirm with the llm answerer)",
         }
         self._write(self.evaluation_path, record)
@@ -327,7 +390,8 @@ class ChatbotProject:
         if not record:
             return False
         return record.get("index_version") == self.kb.serving() and self.kb.approval() is not None \
-            and record.get("spec_hash") == self.spec_hash() and record.get("conversations_hash") == self.conversations_hash()
+            and record.get("spec_hash") == self.spec_hash() and record.get("conversations_hash") == self.conversations_hash() \
+            and record.get("numbers_hash") == self.numbers_hash()
 
     def evaluation(self) -> dict[str, Any] | None:
         record = self._read(self.evaluation_path)
@@ -348,7 +412,7 @@ class ChatbotProject:
             raise ChatbotError("generated answers need their faithfulness measured and passing: run synapse_rag.py answers")
         record = {"confirmed_by": approver.strip(), "confirmed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                   "index_version": evaluation["index_version"], "spec_hash": evaluation["spec_hash"],
-                  "conversations_hash": evaluation["conversations_hash"], "metrics": evaluation["metrics"], "answers": answers["metrics"] if answers else None}
+                  "conversations_hash": evaluation["conversations_hash"], "numbers_hash": evaluation.get("numbers_hash"), "metrics": evaluation["metrics"], "answers": answers["metrics"] if answers else None}
         self._write(self.approval_path, record)
         spec = self.spec()
         spec["status"] = "approved"
@@ -384,7 +448,9 @@ class ChatbotProject:
         except (KnowledgeBaseError, OSError):
             served = None
         evaluation = self.evaluation() if spec else None
-        return {"spec_status": spec.get("status"), "knowledge_base_served": served,
+        numbers = self.numbers() if spec else None
+        return {"numbers": {"enabled": True, "approved": numbers.approved(), "answers": numbers.catalog()} if numbers else {"enabled": False},
+                "spec_status": spec.get("status"), "knowledge_base_served": served,
                 "conversations": len(self.conversations()), "evaluation_passed": bool(evaluation and evaluation["passed"]),
                 "approved": bool(spec and self.approval()), "handoff_queue": len(self.handoffs()), "containment": self.containment(),
                 "api_key_present": bool(os.getenv("ANTHROPIC_API_KEY")) if spec.get("answerer") == "llm" else None}

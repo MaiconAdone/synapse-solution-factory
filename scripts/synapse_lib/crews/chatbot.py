@@ -61,6 +61,11 @@ def _design(ws: Workspace) -> dict[str, Any]:
         decisions.append(f"Definir no chatbot_spec: {', '.join(missing)} (dono do atendimento, o que o chatbot cobre e quem usa).")
     if spec and not spec.get("out_of_scope_topics"):
         decisions.append("Listar os temas fora do escopo (out_of_scope_topics) para o chatbot recusar com educacao.")
+    numbers = spec.get("numbers") or {}
+    if numbers.get("enabled"):
+        lines.append(f"Numeros aprovados do painel: ligado para {', '.join(numbers.get('allowed_principals', [])) or 'ninguem (definir allowed_principals)'}.")
+    elif spec and (ws.workdir / "analytics" / "approval.json").exists():
+        decisions.append("O painel esta aprovado: decidir se o chatbot responde com os numeros dele e quais pessoas internas podem perguntar (numbers no chatbot_spec; desligado por padrao).")
     if spec.get("answerer", "extractive") == "extractive":
         decisions.append("Respostas extrativas servem para testar o roteamento; decidir se o atendimento usa respostas geradas (answerer llm).")
     return {"summary": lines, "facts": {"spec_status": spec.get("status")}, "decisions": decisions}

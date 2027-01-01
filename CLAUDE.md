@@ -323,6 +323,13 @@ Use:
   dono do atendimento. Canal (site, WhatsApp, Teams/Slack, e-mail) e destino do
   handoff sao escolhidos com o usuario ao iniciar cada projeto: o ADR traz as
   opcoes em `chatbot_channels`; nunca fixe um canal.
+- Numeros aprovados no chatbot (`chatbot_policy.json#numbers`,
+  `analytics_policy.json#number_questions`): com o painel aprovado, o chatbot responde
+  "quanto vendemos em outubro?" com KPI, grafico ou previsao do painel, origem e avisos. Vem
+  desligado; ligue em `numbers` no `chatbot_spec.json` so depois de perguntar no chat quais
+  pessoas internas podem ver (`allowed_principals`); quem nao pode recebe "fora do escopo". Detalhe
+  que o painel nao mostra e recusado, nunca trocado pelo total; nada vai para modelo. Outros nomes
+  de um KPI: `also_called` (o dono aprova de novo). Agentes: ferramenta `approved_number`.
 - RAG vs Knowledge Graph: `config/knowledge_graph_policy.json` e
   `docs/specifications/knowledge_graph_graphrag.md`. RAG e o padrao; o
   analisador so planeja `knowledge_graph` ou `graph_rag` com sinais de

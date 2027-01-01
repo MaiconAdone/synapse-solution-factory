@@ -460,7 +460,7 @@ $(if ($ProjectUniverse.ml_enabled) { "- ML (``config/ml_policy.json``): a tarefa
 - Bancos da empresa so leitura (``config/data_sources_policy.json``): fontes em ``config/data_sources.json`` (modelo em ``templates/data_access/data_sources.example.json``), credenciais so por variavel de ambiente, tabelas na allowlist; use ``python scripts/synapse_data.py``. Agentes usam so catalogo e consultas nomeadas. Diagnostique os dados antes de construir: ``python scripts/synapse_data.py quality --source <id>``; organize em camadas bruto/limpo/pronto em ``datasets/`` (``extract``, ``clean``, ``curate``).
 - Com RAG, siga ``config/rag_scalability_policy.json`` e pergunte ao usuario as decisoes de escala antes de escolher o vector database; RAG vs Knowledge Graph/GraphRAG segue ``config/knowledge_graph_policy.json`` (grafo so com sinais de relacionamento e decisoes de ontologia confirmadas); fine-tuning so com ``config/fine_tuning_policy.json`` (baseline medido, dataset curado e aprovacao humana).
 $(if ($ProjectUniverse.ai_enabled) { "- Base de conhecimento: ``python scripts/synapse_rag.py init|index|questions|evaluate|confirm`` (parametros dos livros base, arquiteturas de RAG pela escada de config/rag_policy.json, aprovacao do dono do conhecimento)." })
-$(if ($ProjectUniverse.chatbot_enabled) { "- Chatbot: ``python scripts/synapse_chatbot.py init|conversations|chat|evaluate|confirm|handoffs`` responde so com o indice aprovado e cita fontes, encaminha para pessoas numa fila local e e testado no chat do terminal." })
+$(if ($ProjectUniverse.chatbot_enabled) { "- Chatbot: ``python scripts/synapse_chatbot.py init|conversations|chat|evaluate|confirm|handoffs`` responde so com o indice aprovado e cita fontes, encaminha para pessoas numa fila local e e testado no chat do terminal. Com o painel aprovado, pode responder com os numeros dele (numbers no chatbot_spec.json): desligado por padrao; pergunte no chat quais pessoas internas podem ver." })
 - Com agentes de runtime, toda execucao passa pelo ``AgentRunGuard`` de ``scripts/synapse_lib/agent_harness.py`` com ferramentas de ``config/tool_registry.json`` (substitua as ferramentas ``example`` pelo inventario confirmado pelo usuario); gates: ``python scripts/run_evals.py agent`` (pass^k) e ``python scripts/run_evals.py graph`` quando houver grafo. Ferramentas externas so via MCP pelo gateway ``templates/mcp/server.py`` (registre em ``.mcp.json`` apos confirmar o inventario); fine-tuning so vai a rollout com ``python scripts/fine_tuning_release.py --candidate <arquivo>`` aprovado. Toda chamada de modelo passa pelo ``LlmGateway`` de ``scripts/synapse_lib/llm_gateway.py`` (tier, orcamento, cache de prompt, guardrails de entrada/saida e trace com tokens de cache).
 "@
     Write-TextFile -Path (Join-Path $Destino "AGENTS.md") -Content $CodexInstructions
@@ -2896,6 +2896,8 @@ function Run-ProjectValidation {
             "scripts\synapse_analytics.py",
             "scripts\synapse_lib\analytics\service.py",
             "scripts\synapse_lib\analytics\drafts.py",
+            "scripts\synapse_lib\analytics\approved_numbers.py",
+            "evals\number_questions.jsonl",
             "templates\analytics\kpis.example.json",
             "analytics\kpis.json",
             "analytics\dashboard.json",

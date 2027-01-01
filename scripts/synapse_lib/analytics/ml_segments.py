@@ -68,10 +68,11 @@ def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple
     for item in ml_datasets(root):
         name = item["dataset"]
         if item["kind"] == "segments":
-            kpis.append({"id": f"{name}_segmentos", "title": "Segmentos de clientes", "dataset": name,
+            kpis.append({"id": f"{name}_segmentos", "title": "Segmentos de clientes", "also_called": ["segmentos"], "dataset": name,
                          "measure": {"agg": "count_distinct", "column": "segment"}, "format": "integer",
                          "filters": [{"column": "segment", "op": ">=", "value": 0}], "source": "ml_segments", "target": None})
             charts.append({"id": f"{name}_por_segmento", "type": "bar", "title": "Tamanho de cada segmento (revise a mensagem com o dono)",
+                           "also_called": ["clientes por segmento"],
                            "dataset": name, "x": "segment_name", "y": {"agg": "count"}, "sort": "desc", "unit": "integer", "source": "ml_segments"})
             for column in (features or {}).get(name, [])[:2]:
                 charts.append({"id": f"{name}_{column}_por_segmento", "type": "bar", "title": f"Media de {column} por segmento (revise a mensagem)",
@@ -84,7 +85,7 @@ def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple
                            "dataset": name, "x": "periodo", "y": {"agg": "sum", "column": "realizado"}, "sort": "natural", "last_n": 12, "unit": "currency_brl",
                            "forecast": {"value": "previsto", "low": "minimo", "high": "maximo"}, "source": "ml_forecast"})
         elif item["kind"] == "forecast_check":
-            kpis.append({"id": f"{name}_erro_medio", "title": "Erro medio da previsao nos periodos fechados", "dataset": name,
+            kpis.append({"id": f"{name}_erro_medio", "title": "Erro medio da previsao nos periodos fechados", "also_called": ["erro da previsao"], "dataset": name,
                          "measure": {"agg": "avg", "column": "erro"}, "format": "percent", "source": "ml_forecast", "target": None})
             kpis.append({"id": f"{name}_na_faixa", "title": "Periodos fechados dentro da faixa prevista", "dataset": name,
                          "measure": {"agg": "avg", "column": "na_faixa"}, "format": "percent", "source": "ml_forecast", "target": None})

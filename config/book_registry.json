@@ -1264,6 +1264,20 @@
         "config/ml_policy.json",
         "config/operations_policy.json"
       ]
+    },
+    {
+      "id": "approved-numbers",
+      "decision": "The chatbot and the agents answer questions about numbers only with the KPIs, charts and forecast the business owner approved. Internal people only and off by default; local rules, no model and no free query; a word the reader does not understand blocks the answer, so a detail the dashboard lacks never gets the total; every value is recomputed with SQL and carries version, date and warnings.",
+      "basis": "own decision confirmed by the user on 2026-12-31; refusing what is not understood was measured on 156 invented questions",
+      "applied_in": [
+        "scripts/synapse_lib/analytics/approved_numbers.py",
+        "scripts/synapse_lib/analytics/mcp_handlers.py",
+        "scripts/synapse_lib/analytics/numbers_evaluation.py",
+        "scripts/synapse_lib/chatbot/engine.py",
+        "scripts/synapse_lib/chatbot/service.py",
+        "config/analytics_policy.json",
+        "config/chatbot_policy.json"
+      ]
     }
   ]
 }

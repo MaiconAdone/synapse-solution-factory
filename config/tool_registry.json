@@ -106,6 +106,17 @@
       "required_args": ["source_id", "query_name"]
     },
     {
+      "name": "approved_number",
+      "status": "internal",
+      "description": "Answer a question with the KPIs, charts and forecast the business owner approved. Read-only, no free query (scripts/synapse_lib/analytics/approved_numbers.py); give it only to agents used by internal people.",
+      "side_effect": false,
+      "reversible": true,
+      "approval_required": false,
+      "idempotency_key_required": false,
+      "simulation_first": false,
+      "required_args": ["question"]
+    },
+    {
       "name": "order_status_lookup",
       "status": "example",
       "description": "Example read-only business lookup.",

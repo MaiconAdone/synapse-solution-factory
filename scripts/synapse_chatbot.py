@@ -53,7 +53,7 @@ def _chat(project: ChatbotProject, principals: set[str] | None, messages: list[s
             if interactive:
                 print(f"bot [{reply['route']}]> {reply['text']}")
             else:
-                _print({k: reply.get(k) for k in ("route", "reason", "text", "sources", "confidence", "handoff_id")})
+                _print({k: reply.get(k) for k in ("route", "reason", "text", "sources", "confidence", "handoff_id", "numbers")})
     finally:
         if session.turns:
             project.log_session(bot.close(session))

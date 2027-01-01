@@ -90,5 +90,45 @@
     "files": ["data/<dataset>.csv", "model.json", "measures.dax", "expected_kpis.json", "README.md"],
     "rule": "a .pbix cannot be generated reliably outside Power BI Desktop; the kit gives data, model, DAX measures and the expected KPI values to reconcile the report"
   },
+  "number_questions": {
+    "purpose": "questions about numbers answered by the chatbot and by agents (tool approved_number) with what the business owner approved in the dashboard: KPIs, charts by month and by category, and the forecast",
+    "decided_with_user": "2026-12-31: internal users only and off by default; only approved KPIs, charts and forecast, no free query; local rules first, a paid model only if the measurements show it is needed",
+    "reader": "scripts/synapse_lib/analytics/approved_numbers.py",
+    "rules": [
+      "no number without the owner approval of the current KPI and dashboard definitions",
+      "a word the reader does not understand blocks the answer: a question about one product never gets the total",
+      "one breakdown at a time, as the dashboard shows it; no quarter, week, growth or comparison",
+      "every value is recomputed with SQL and carries dataset version, date of the data and warnings (expired forecast, incomplete month, old data)",
+      "the business owner teaches other names with also_called in a KPI or chart; that changes the definitions, so it is approved again"
+    ],
+    "sales_terms": ["vendas", "venda total", "faturamento", "receita"],
+    "greetings": ["bom dia", "boa tarde", "boa noite"],
+    "sales_verbs": ["vendemos", "vendeu", "vende", "venderam", "vendido", "vendida", "vendidos", "vendidas", "faturamos", "faturou", "faturado", "vender", "faturar", "venderemos", "faturaremos"],
+    "forecast_terms": ["previsao", "previsoes", "previsto", "prevista", "previstas", "prever", "projecao", "projetado", "estimativa", "estimado", "expectativa", "esperamos", "esperado", "esperada", "vamos vender", "vai vender", "devemos vender", "vamos faturar", "venderemos", "faturaremos"],
+    "accuracy_terms": ["erro", "acertou", "acerto", "errou", "dentro da faixa"],
+    "ask_terms": ["quanto", "quantos", "quanta", "quantas", "qual", "quais", "total", "valor", "numero de", "quantidade de", "me mostre", "mostre", "me diga", "me passa", "me de", "como foi", "como foram", "como esta", "como estao"],
+    "strong_asks": ["quanto vendemos", "quanto faturamos"],
+    "common_terms": ["ticket medio", "lucro", "margem", "rentabilidade", "despesa", "despesas", "inadimplencia", "churn"],
+    "rule_terms": ["posso", "pode", "podem", "devo", "preciso", "precisa", "consigo", "necessario", "minimo", "minima", "maximo", "maxima", "prazo", "politica", "regra", "regras", "como faco", "como funciona", "desconto", "comissao"],
+    "quantity_columns": ["quantidade", "qtd", "qtde"],
+    "quantity_names": ["unidades", "quantidade vendida", "itens vendidos"],
+    "dimension_names": {"segment_name": "segmento"},
+    "ranking_words": ["mais", "menos", "melhor", "pior", "maior", "menor", "ranking"],
+    "neutral_words": ["total", "valor", "indicador"],
+    "generic_words": ["media", "medio", "registro", "quantidade", "distinta", "distinto", "numero", "venda", "vendido"],
+    "filler_words": ["a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas", "um", "uma", "para", "pra", "por", "com", "que", "qual", "quais", "quai", "como", "quanto", "quanta", "foi", "foram", "esta", "estao", "estamos", "sao", "ser", "e", "tem", "temos", "teve", "tivemos", "houve", "entrou", "so", "somente", "apenas", "ao", "fizemos", "fez", "deu", "vai", "vamos", "devemos", "ja", "me", "diga", "diz", "mostre", "mostra", "passa", "passe", "informe", "favor", "por favor", "gente", "nos", "nosso", "nossa", "empresa", "loja toda", "geral", "cada", "ate", "agora", "hoje em dia", "real", "reais", "oi", "ola", "bom", "boa", "tarde", "noite", "obrigado", "obrigada", "ai", "quero", "saber", "gostaria", "queria", "ver", "tudo", "todo", "toda"],
+    "last_month": ["(?:no |do |o )?mes passado", "(?:no |do |o )?ultimo mes", "(?:no |do |o )?mes anterior"],
+    "this_month": ["(?:neste|nesse|este|esse|deste|desse) mes", "mes atual", "mes corrente", "no mes"],
+    "next_month": ["(?:no |do |o )?proximo mes", "(?:no |do |o )?mes que vem"],
+    "every_month": ["por mes", "cada mes", "mes a mes", "mensal", "mensais", "mensalmente", "por cada mes"],
+    "unsupported_periods": ["hoje", "ontem", "anteontem", "amanha", "semanas?", "semanal", "trimestres?", "semestres?", "bimestres?", "quinzenas?", "ano passado", "anos?", "anual", "dias?", "diari[oa]", "ultim[oa]s \\w+ mes(?:es)?", "ultim[oa]s \\w+", "20\\d\\d", "\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?", "cresce\\w*", "crescimento", "caiu", "cairam", "queda", "aument\\w*", "diminu\\w*", "varia\\w*", "compar\\w*", "diferenca", "versus", "vs", "natal", "black friday", "feriados?"],
+    "catalog_items": 8,
+    "messages": {
+      "unavailable": "Nao tenho esse numero aprovado.",
+      "catalog": "Posso responder:",
+      "not_approved": "Os indicadores mudaram e esperam a aprovacao do dono do negocio. Por enquanto nao posso informar numeros.",
+      "mismatch": "Esse numero nao conferiu com os dados. Avise o dono do painel; por enquanto nao posso informar."
+    }
+  },
   "eval_command": "python scripts/run_evals.py analytics"
 }

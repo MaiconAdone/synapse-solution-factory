@@ -89,6 +89,9 @@
   `doctor --target <id>` com as referencias de instalacao antes de construir no cliente.
   Fase 8d: carga incremental (marca d'agua, CDC por consulta, exclusao logica) confirmada no chat
   com `refine --load`; chave unica por tabela com `refine --key`; `stream` em dev/staging; reset de marca d'agua com aprovador.
+- Numeros aprovados no chatbot e nos agentes (`config/chatbot_policy.json#numbers`, ferramenta
+  `approved_number`): so o que o dono aprovou no painel, desligado por padrao e so para pessoas
+  internas confirmadas no chat; detalhe que o painel nao mostra e recusado.
 - Analise e visualizacao (`config/analytics_policy.json`, `python scripts/synapse_analytics.py`):
   KPIs da camada curada reconciliados com SQL, dashboard HTML local e kit Power BI;
   confirme definicao e meta dos KPIs no chat.

@@ -641,14 +641,18 @@ class BusinessSolutionAnalyzer:
             signals = [hint for hint in option["hints"] if (hint in text if " " in hint else any(w == hint or w == hint + "s" for w in words))]
             options.append({"channel": name, "label": option["label"], "fits": option["fits"], "signals": signals})
         options.sort(key=lambda o: -len(o["signals"]))
+        numbers = self._has(universe, "analytics")
         return {
             "active": True,
+            "approved_numbers": {"available": numbers, "enabled": False,
+                                 "rule": "the chatbot can answer with the numbers approved in the dashboard, only for the internal people the user names (chatbot_policy.json#numbers)"
+                                 if numbers else "needs the analytics module"},
             "policy_path": "config/chatbot_policy.json#channels",
             "suggested": [o["channel"] for o in options if o["signals"]],
             "options": options,
             "handoff_options": channels["handoff_options"],
             "until_decided": f"{channels['current']} test chat and local hand-off queue",
-            "pending_user_decisions": ["choose_chatbot_channel", "choose_handoff_destination"],
+            "pending_user_decisions": ["choose_chatbot_channel", "choose_handoff_destination", *(["choose_who_may_ask_for_numbers"] if numbers else [])],
             "rule": channels["rule"],
         }
 

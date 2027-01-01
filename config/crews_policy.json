@@ -780,7 +780,8 @@
           },
           "analysis": "design",
           "asks": [
-            "Quem e o dono do atendimento, o que o chatbot cobre, quem usa, quais temas ficam fora e quais exigem uma pessoa?"
+            "Quem e o dono do atendimento, o que o chatbot cobre, quem usa, quais temas ficam fora e quais exigem uma pessoa?",
+            "Se houver painel aprovado: o chatbot responde com os numeros dele, e quais pessoas internas podem perguntar?"
           ]
         },
         {

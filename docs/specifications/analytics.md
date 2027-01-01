@@ -58,6 +58,13 @@ Se um KPI ou grafico pede dataset ou coluna que nao existe, o `validate` diz qua
 grava em `problems`; a tripulacao mostra isso no relatorio. Nos graficos,
 `x_grain: "month"` agrupa datas por mes e `last_n` mantem so os ultimos periodos.
 
+## Perguntas sobre os numeros
+
+`scripts/synapse_lib/analytics/approved_numbers.py` responde perguntas com os KPIs, graficos e a
+previsao aprovados (chatbot e ferramenta `approved_number`; ver `chatbot_workflow.md`). As
+perguntas de referencia estao em `evals/number_questions.jsonl`: o eval `analytics` falha se um
+numero sair errado ou se uma pergunta que devia ser recusada for respondida.
+
 ## Integracao
 
 - Segmentos, anomalias e regras de associacao do ML (`scripts/synapse_lib/analytics/ml_segments.py`):

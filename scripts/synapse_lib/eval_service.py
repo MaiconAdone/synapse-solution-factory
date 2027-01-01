@@ -11,6 +11,7 @@ from scripts.synapse_lib.data_quality.evaluation import evaluate_case as evaluat
 from scripts.synapse_lib.qa.ml_qa import run_ml_qa, synthetic_case
 from scripts.synapse_lib.data_layers.evaluation import run_scenario as run_data_layers_scenario
 from scripts.synapse_lib.analytics.evaluation import run_scenario as run_analytics_scenario
+from scripts.synapse_lib.analytics.numbers_evaluation import run_numbers_scenario
 from scripts.synapse_lib.recommendation.evaluation import run_scenario as run_recommendation_scenario
 from scripts.synapse_lib.operations.evaluation import run_scenario as run_operations_scenario
 from scripts.synapse_lib.data_engineering.evaluation import run_scenario as run_data_engineering_scenario
@@ -328,7 +329,7 @@ class EvalService:
     def run_analytics_eval(self, cases_path: str = "evals/analytics_cases.jsonl") -> dict[str, Any]:
         """Templates on synthetic curated data: KPI reconciliation, chart consistency, design rules, dashboard and Power BI kit."""
         cases = self._load_jsonl(cases_path)
-        outcome = run_analytics_scenario(self.root)
+        outcome = {**run_analytics_scenario(self.root), **run_numbers_scenario(self.root)}
         results = [
             EvalCaseResult(id=str(case["id"]), passed=bool(outcome.get(case["check"])), checks={case["check"]: bool(outcome.get(case["check"]))})
             for case in cases
