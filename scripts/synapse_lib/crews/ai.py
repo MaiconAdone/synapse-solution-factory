@@ -84,7 +84,7 @@ def _corpus(ws: Workspace) -> dict[str, Any]:
                                  f"({', '.join(ws.kb.policy['formats'])})."]
     missing = [name for name in ("owner", "audience") if not spec.get(name)]
     if spec and missing:
-        decisions.append(f"Definir no rag_spec: {', '.join(missing)} (dono do conhecimento e quem pergunta).")
+        decisions.append("Dizer quem e o dono dos documentos e quem pergunta: python scripts/synapse_rag.py define --owner \"...\" --audience \"...\"")
     if spec and not spec.get("folder_permissions") and not spec.get("default_permissions"):
         decisions.append("Confirmar se todos os documentos sao publicos para quem usa ou definir folder_permissions.")
     if any("multimodal" in s["reason"] for s in skipped):

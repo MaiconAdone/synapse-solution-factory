@@ -46,14 +46,14 @@ def sales_dashboard(work: Path) -> AnalyticsProject:
     def kpi(name: str, title: str, measure: dict[str, Any], unit: str, dataset: str = SALES, **extra: Any) -> dict[str, Any]:
         return {"id": name, "title": title, "dataset": dataset, "measure": measure, "format": unit, **extra}
 
-    kpis = [kpi("valor_total", "Total de valor", money, "currency_brl"), kpi("quantidade_total", "Total de quantidade", {"agg": "sum", "column": "quantidade"}, "number"),
-            kpi("valor_medio", "Media de valor por registro", {"agg": "avg", "column": "valor"}, "currency_brl"),
-            kpi("pedidos", "Pedido: quantidade distinta", {"agg": "count_distinct", "column": "pedido_id"}, "integer"),
+    kpis = [kpi("valor_total", "Vendas", money, "currency_brl"), kpi("quantidade_total", "Unidades vendidas", {"agg": "sum", "column": "quantidade"}, "number"),
+            kpi("valor_medio", "Valor medio por item de pedido", {"agg": "avg", "column": "valor"}, "currency_brl"),
+            kpi("pedidos", "Numero de pedidos", {"agg": "count_distinct", "column": "pedido_id"}, "integer"),
             kpi("previsto", "Vendas previstas para os proximos periodos", {"agg": "sum", "column": "previsto"}, "currency_brl", FORECAST, source="ml_forecast"),
             kpi("erro", "Erro medio da previsao nos periodos fechados", {"agg": "avg", "column": "erro"}, "percent", CHECK, source="ml_forecast", also_called=["erro da previsao"])]
-    charts = [{"id": "por_mes", "type": "line", "title": "Total de valor por mes (revise a mensagem com o dono)", "dataset": SALES, "x": "data_pedido", "x_grain": "month",
+    charts = [{"id": "por_mes", "type": "line", "title": "Vendas por mes (revise a mensagem com o dono)", "dataset": SALES, "x": "data_pedido", "x_grain": "month",
                "sort": "natural", "last_n": 12, "y": money, "unit": "currency_brl"},
-              *({"id": f"por_{x}", "type": "bar", "title": f"Total de valor por {x} (revise a mensagem com o dono)", "dataset": SALES, "x": x, "sort": "desc", "y": money,
+              *({"id": f"por_{x}", "type": "bar", "title": f"Vendas por {x} (revise a mensagem com o dono)", "dataset": SALES, "x": x, "sort": "desc", "y": money,
                  "unit": "currency_brl"} for x in ("canal", "categoria")),
               {"id": "previsao", "type": "line", "title": "Vendas realizadas e previstas (revise a mensagem com o dono)", "dataset": FORECAST, "x": "periodo", "sort": "natural",
                "y": {"agg": "sum", "column": "realizado"}, "unit": "currency_brl", "forecast": {"value": "previsto", "low": "minimo", "high": "maximo"}}]

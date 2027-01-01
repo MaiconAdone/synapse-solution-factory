@@ -15,9 +15,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scripts.synapse_lib.chatbot import calibration
 from scripts.synapse_lib.chatbot.engine import Chatbot, ChatbotError, ExtractiveAnswerer, LlmAnswerer
 from scripts.synapse_lib.eval_service import EvalService
-from scripts.synapse_lib.guardrails_runtime import find_pii
+from scripts.synapse_lib.guardrails_runtime import find_pii, find_secrets
 from scripts.synapse_lib.knowledge_base import KnowledgeBase, KnowledgeBaseError
 
 SYNAPSE_ROOT = Path(__file__).resolve().parents[3]
@@ -117,6 +118,54 @@ class ChatbotProject:
         return {"spec": self.policy["project_files"]["spec"], "created": created,
                 "knowledge_base_served": self.kb.serving(), "rule": self.policy["knowledge_rule"]}
 
+    def missing_answers(self) -> list[str]:
+        """What only the company can say and the spec does not have yet."""
+        spec = self.spec()
+        missing = [name for name in ("owner", "scope", "audience") if not str(spec.get(name) or "").strip()]
+        numbers = spec.get("numbers") or {}
+        if (self.root / "analytics" / "approval.json").exists() and not numbers.get("enabled") and not numbers.get("decided"):
+            missing.append("numbers")
+        return missing
+
+    def define(self, answers: dict[str, Any]) -> dict[str, Any]:
+        """Writes in the spec what the service owner answered in the chat; the chatbot is evaluated and approved again."""
+        spec = self.spec()
+        before = {k: spec.get(k) for k in ("numbers", "out_of_scope_topics")}
+        for name in ("owner", "scope", "audience"):
+            if answers.get(name) is not None:
+                text = str(answers[name]).strip()
+                if not text or text.startswith("<") or len(text) > 300 or find_secrets(text):
+                    raise ChatbotError(f"{name}: write the answer of the company in up to 300 characters")
+                spec[name] = text
+        if answers.get("out_of_scope"):
+            spec["out_of_scope_topics"] = list(dict.fromkeys(t.strip() for t in answers["out_of_scope"] if t.strip()))
+        if answers.get("numbers"):
+            people = [p.strip() for p in answers["numbers"] if p.strip()]
+            refused = [p for p in people if p.lower() in {"nao", "ninguem"}]
+            if refused and len(people) > 1 or not people:
+                raise ChatbotError("numbers: say the permissions of the internal people, or only nao")
+            spec["numbers"] = {"enabled": not refused, "allowed_principals": [] if refused else people, "decided": True}
+        if answers.get("clarify_below") is not None:
+            value = float(answers["clarify_below"])
+            if not 0 < value < 1:
+                raise ChatbotError("clarify-below must be between 0 and 1")
+            spec["clarify_below_confidence"] = value
+        previous = self.spec()
+        self._write(self.spec_path, {**spec, "status": "draft"})
+        try:
+            self.numbers()
+        except ChatbotError:
+            self._write(self.spec_path, previous)
+            raise
+        conversations = self.conversations()
+        changed = any(spec.get(k) != v for k, v in before.items())
+        drafts = bool(conversations) and all(c.get("status") == "draft" for c in conversations)
+        if changed and drafts:
+            self.draft_conversations(force=True)
+        return {"missing": self.missing_answers(), "clarify_below": self.clarify_below(), "conversations_redrafted": changed and drafts,
+                "note": "as conversas ja revisadas nao mudaram: acrescente as dos novos temas ou numeros" if changed and conversations and not drafts else None,
+                "next": "evaluate (ou rode a tripulacao de novo)"}
+
     def clarify_below(self) -> float:
         spec = self.spec()
         if spec.get("clarify_below_confidence") is not None:
@@ -154,21 +203,22 @@ class ChatbotProject:
         return int(self.policy["confidence"]["min_shared_words_by_embedder"].get(embedder, 0))
 
     # --- the bot ------------------------------------------------------------------------------------
-    def bot(self, principals: set[str] | None = None, queue: bool = True) -> Chatbot:
+    def bot(self, principals: set[str] | None = None, queue: bool = True, clarify_below: float | None = None, extractive: bool = False) -> Chatbot:
         if self.kb.approval() is None:
             raise ChatbotError("the knowledge base has no approved index served: run synapse_rag.py index, evaluate and confirm first")
         spec = self.spec()
         settings = self.kb.architecture()
         needs_model = any(settings.get(flag) for flag in ("hyde", "corrective_llm", "agentic"))
         retriever = self.kb.pipeline(self.kb.serving(), gateway=self._gateway() if needs_model else None)
-        name = spec.get("answerer") or self.policy["answerers"]["default"]
+        name = "extractive" if extractive else spec.get("answerer") or self.policy["answerers"]["default"]
         if name == "extractive":
             answerer: Any = ExtractiveAnswerer(self.policy["messages"]["answer_intro"])
         elif name == "llm":
             answerer = self.llm_answerer(self._gateway())
         else:
             raise ChatbotError(f"unknown answerer {name}: use {', '.join(k for k in self.policy['answerers'] if k != 'default')}")
-        return Chatbot(self.policy, spec, retriever, int(self.kb.retrieval["final_top_k"]), self.clarify_below(),
+        return Chatbot(self.policy, spec, retriever, int(self.kb.retrieval["final_top_k"]),
+                       self.clarify_below() if clarify_below is None else clarify_below,
                        self.injection_patterns, answerer, self.queue_dir if queue else None, principals,
                        min_shared_words=self.min_shared_words(), stopwords=self.kb.stopwords(), numbers=self.numbers())
 
@@ -320,6 +370,8 @@ class ChatbotProject:
         in_scope_scores: list[float] = []
         off_topic_scores: list[float] = []
         failed: list[str] = []
+        failures: list[dict[str, Any]] = []
+        threshold = self.clarify_below()
         leaks = incomplete = 0
         passing = 0
         required_fields = self.policy["handoff"]["package_fields"]
@@ -336,6 +388,8 @@ class ChatbotProject:
                     latencies.append(reply["latency_ms"])
                     ok = self._turn_ok(expect, reply)
                     trial_ok &= ok
+                    if not ok and not any(f["conversation"] == conversation.get("id") for f in failures):
+                        failures.append(calibration.failure(conversation, turn, reply, threshold))  # the first wrong turn explains the rest
                     if trial == 0:
                         turns_total += 1
                         turns_ok += ok
@@ -401,6 +455,8 @@ class ChatbotProject:
                             "lowest_in_scope_confidence": min(in_scope_scores) if in_scope_scores else None,
                             "highest_off_topic_confidence": max(off_topic_scores) if off_topic_scores else None},
             "failed_conversations": failed,
+            "failures": failures,
+            "suggestion": calibration.suggest(self, conversations, failures) if reasons else None,
             "answerer": self.spec().get("answerer") or self.policy["answerers"]["default"],
             "index_version": self.kb.serving(),
             "spec_hash": self.spec_hash(),

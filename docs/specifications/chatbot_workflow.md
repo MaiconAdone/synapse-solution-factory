@@ -60,6 +60,26 @@ Com o modulo de Analise e o painel aprovado pelo dono do negocio, o chatbot pode
 - Agentes usam a mesma leitura, uma pergunta por vez, pela ferramenta MCP `approved_number`; nenhum agente a recebe por
   padrao.
 
+## Respostas da empresa antes de avaliar
+
+Dono do atendimento, escopo, publico e, com o painel aprovado, quem pode perguntar numeros so a empresa
+sabe. A tripulacao para no designer de conversa com essas perguntas, antes de escrever e avaliar as
+conversas. Pergunte no chat e grave com `define`; ninguem precisa editar o JSON. Conversas ainda em
+rascunho sao refeitas quando os numeros ou os temas mudam; as revisadas nunca.
+
+## Quando a avaliacao falha
+
+`failures` traz a pergunta (mascarada), o que era esperado e o motivo: confianca baixa, documento sem as
+palavras da pergunta, outro documento, resposta fora do tema. O relatorio da tripulacao mostra isso; o
+resumo opcional por IA nao recebe as perguntas.
+
+Se o motivo for a confianca minima, `suggestion` traz um valor menor, so se nenhuma outra conversa de
+referencia passar a falhar e nenhuma das 20 perguntas extras fora do tema
+(`chatbot_policy.json#confidence.suggestion`) passar a ser respondida. Sem valor seguro, diz o que daria
+errado e aponta o documento que precisa das palavras que as pessoas usam
+(uma secao propria por pergunta funciona melhor que uma frase no meio do texto). Nada e aplicado sozinho: o dono
+decide com `define --clarify-below`, e os gates nao mudam.
+
 ## Limiar de confianca
 
 E a maior similaridade densa da recuperacao, e a escala depende do embedder. Por
@@ -88,6 +108,7 @@ for assunto da empresa. `out_of_scope_topics` cobre singular e plural.
 
 ```powershell
 python scripts/synapse_chatbot.py init            # chatbot/chatbot_spec.json (persona, escopo, temas)
+python scripts/synapse_chatbot.py define --owner "..." --scope "..." --audience "..." [--numbers gestao|nao] [--out-of-scope "..."]
 python scripts/synapse_chatbot.py conversations   # rascunho das conversas de referencia
 python scripts/synapse_chatbot.py chat            # chat de teste no terminal ("sair" encerra)
 python scripts/synapse_chatbot.py evaluate        # roteamento, handoff, citacao, pass^k, latencia

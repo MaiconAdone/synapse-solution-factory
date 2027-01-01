@@ -62,16 +62,28 @@ def _chat(project: ChatbotProject, principals: set[str] | None, messages: list[s
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse project chatbot.")
-    parser.add_argument("command", choices=("init", "conversations", "chat", "evaluate", "confirm", "handoffs", "status"))
+    parser.add_argument("command", choices=("init", "define", "conversations", "chat", "evaluate", "confirm", "handoffs", "status"))
     parser.add_argument("--force", action="store_true", help="conversations: redo the draft")
     parser.add_argument("--approver", default="", help="confirm: service owner")
     parser.add_argument("--principal", action="append", default=[], help="chat: caller permission (repeatable)")
     parser.add_argument("--message", action="append", default=[], help="chat: message without interaction (repeatable)")
+    parser.add_argument("--owner", help="define: who answers for the service")
+    parser.add_argument("--scope", help="define: what the chatbot covers")
+    parser.add_argument("--audience", help="define: who uses it")
+    parser.add_argument("--out-of-scope", action="append", help="define: topic to refuse (repeatable)")
+    parser.add_argument("--numbers", action="append", help="define: permission of who may ask for the numbers of the dashboard (repeatable), or nao")
+    parser.add_argument("--clarify-below", type=float, help="define: minimum confidence, after reading the suggestion of evaluate")
     args = parser.parse_args()
     try:
         project = ChatbotProject(ROOT)
         if args.command == "init":
-            _print({**project.init(), "next": "confirme dono, persona, escopo e temas no chat e rode conversations"})
+            _print({**project.init(), "missing": project.missing_answers(), "next": "pergunte no chat o que falta e grave com define; depois rode conversations"})
+            return 0
+        if args.command == "define":
+            answers = {k: getattr(args, k) for k in ("owner", "scope", "audience", "out_of_scope", "numbers", "clarify_below")}
+            if all(v is None for v in answers.values()):
+                raise ChatbotError("define needs at least one answer (--owner, --scope, --audience, --out-of-scope, --numbers, --clarify-below)")
+            _print(project.define(answers))
             return 0
         if args.command == "conversations":
             _print(project.draft_conversations(force=args.force))
@@ -80,7 +92,7 @@ def main() -> int:
             return _chat(project, set(args.principal) or None, list(args.message))
         if args.command == "evaluate":
             record = project.evaluate()
-            _print({k: record[k] for k in ("index_version", "metrics", "gates", "calibration", "passed", "reasons", "failed_conversations")})
+            _print({k: record[k] for k in ("index_version", "metrics", "gates", "calibration", "passed", "reasons", "failures", "suggestion")})
             return 0 if record["passed"] else 1
         if args.command == "confirm":
             _print({"confirmed": project.confirm(args.approver)})

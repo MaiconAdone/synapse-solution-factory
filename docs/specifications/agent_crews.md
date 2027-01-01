@@ -77,6 +77,7 @@ aprovacao. Sem dados curados, o curador explica o caminho
 | Aprovacao do modelo | ponto de controle do dono do modelo; registra o modelo | `synapse_ml.py confirm` | aprovacao |
 | Documentador | model card | `synapse_ml.py card` | rascunho |
 | Monitor de drift | referencia de drift e comando do PSI | `synapse_ml.py monitor` | rascunho |
+| Publicador do resultado | segmentos, anomalias, regras ou previsao aprovados na camada curada; rascunha os KPIs quando ha Analise (modelo com alvo nao publica tabela) | `synapse_ml.py export` | rascunho |
 | Revisor | prepara sombra, promocao pelo CI/CD e UAT | le os artefatos | leitura |
 
 Parametros: `--dataset <curado> --label <alvo>` na primeira execucao (depois a
@@ -114,7 +115,7 @@ Effective Conversational AI, decididos com o usuario).
 |---|---|---|---|
 | Curador, arquiteto de RAG, indexador, redator de perguntas, avaliador de recuperacao | os mesmos passos da tripulacao de IA | `synapse_rag.py` | rascunho, leitura e build em dev |
 | Aprovacao do indice | dono do conhecimento | `synapse_rag.py confirm` | aprovacao |
-| Designer de conversa | `chatbot/chatbot_spec.json`: persona, escopo, temas fora do escopo e sensiveis | `synapse_chatbot.py init` | rascunho |
+| Designer de conversa | `chatbot/chatbot_spec.json`: persona, escopo, temas fora do escopo e sensiveis; para e pergunta dono, escopo, publico e quem ve os numeros | `synapse_chatbot.py init` | rascunho |
 | Redator de conversas | conversas de referencia por categoria (no minimo 20) | `synapse_chatbot.py conversations` | rascunho |
 | Avaliador de conversas | roteamento >= 0,90, handoff 100%, citacao 100%, pass^k >= 0,80, p95 <= 3 s, handoff mascarado, calibracao | `synapse_chatbot.py evaluate` | leitura |
 | Aprovacao do chatbot | dono do atendimento, depois do chat de teste no terminal | `synapse_chatbot.py confirm` | aprovacao |

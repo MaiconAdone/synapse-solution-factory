@@ -174,6 +174,18 @@ class KnowledgeBase:
             created = True
         return {"spec": self.policy["project_files"]["spec"], "created": created, **self.inventory()}
 
+    def define(self, owner: str | None = None, audience: str | None = None) -> dict[str, Any]:
+        """Who answers for the documents and who asks, as told in the chat; the index and its approval do not change."""
+        spec = self.spec()
+        for name, value in (("owner", owner), ("audience", audience)):
+            if value is None:
+                continue
+            if not value.strip() or value.strip().startswith("<") or len(value) > 300:
+                raise KnowledgeBaseError(f"{name}: write the answer of the company in up to 300 characters")
+            spec[name] = value.strip()
+        self._write(self.spec_path, spec)
+        return {"owner": spec.get("owner"), "audience": spec.get("audience")}
+
     def _permissions(self, relative: str, spec: dict[str, Any]) -> list[str]:
         matches = [(folder, perms) for folder, perms in (spec.get("folder_permissions") or {}).items()
                    if relative == folder or relative.startswith(folder.rstrip("/") + "/")]

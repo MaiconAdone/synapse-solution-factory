@@ -66,6 +66,7 @@ class Workspace:
                     continue
                 found.append({"dataset": folder.name, "version": manifest["version"], "rows": manifest.get("rows"),
                               "columns": manifest.get("columns"), "created_at": manifest.get("created_at"), "per_customer": bool(behavior(manifest)), "per_period": bool(series(manifest)),
+                              "published": [(t.get("model_id"), parent.get("version")) for t in manifest.get("transformations") or [] for parent in manifest.get("parents") or []],
                               "model_output": any(str(t.get("step", "")).startswith("ml_") for t in manifest.get("transformations") or [])})
         return found
 
@@ -90,6 +91,15 @@ class Workspace:
     def _newer_than_approval(self, path: Path) -> bool:
         return path.exists() and self.approval() is not None and path.stat().st_mtime >= self.project.approval_path.stat().st_mtime
 
+    def has_output(self) -> bool:
+        """Segments, anomalies, rules and forecasts are published; a model with a target answers new rows instead."""
+        spec = self.spec() or {}
+        return bool(spec.get("frequency")) or spec.get("problem_type") in self.project.policy["unsupervised"]["tasks"]
+
+    def _published(self) -> bool:
+        approval = self.approval() or {}
+        return (approval.get("model_id"), approval.get("dataset_version")) in [pair for d in self.curated() for pair in d["published"]]
+
     def halted(self) -> bool:
         return False
 
@@ -109,8 +119,10 @@ class Workspace:
             return self._newer_than_approval(self.project.card_path)
         if kind == "drift_reference":
             return self._newer_than_approval(self.project.reference_path)
+        if kind == "model_published":
+            return self.approval() is not None and (not self.has_output() or self._published())
         if kind == "delivered":
-            return self.evidence("model_card") and self.evidence("drift_reference")
+            return self.evidence("model_published") and self.evidence("model_card") and self.evidence("drift_reference")
         raise ValueError(f"unknown evidence {kind}")
 
 
@@ -268,6 +280,15 @@ def _outputs(ws: Workspace) -> dict[str, Any]:
             "facts": {"model_card": card, "drift_reference": reference}, "decisions": []}
 
 
+def _publication(ws: Workspace) -> dict[str, Any]:
+    if not ws.has_output():
+        return {"summary": ["Modelo com alvo: nao ha tabela para publicar; ele responde a dados novos."], "facts": {"published": False}, "decisions": []}
+    done = ws.evidence("model_published")
+    decisions = ["Rodar a tripulacao de Analise: o painel ganhou rascunhos com esse resultado e o dono do negocio aprova de novo."] \
+        if done and (ws.workdir / "config" / "analytics_policy.json").exists() else []
+    return {"summary": [f"Resultado do modelo na camada curada: {'publicado' if done else 'pendente'}."], "facts": {"published": done}, "decisions": decisions}
+
+
 def _review(ws: Workspace) -> dict[str, Any]:
     approval, delivered = ws.approval(), ws.evidence("delivered")
     lines = [f"Avaliacao {'ok' if ws.evidence('model_evaluated') else 'pendente'}; aprovacao {'ok' if approval else 'pendente'}; "
@@ -279,9 +300,9 @@ def _review(ws: Workspace) -> dict[str, Any]:
                      "Fazer o UAT com o dono do modelo e registrar o aceite (synapse_qa.py)."]
         spec = ws.spec() or {}
         if spec.get("problem_type") in ws.project.policy["unsupervised"]["tasks"]:
-            decisions.insert(0, "Exportar segmentos, anomalias ou regras para a camada curada (synapse_ml.py export) e usar nos KPIs.")
+            decisions.insert(0, "Usar os segmentos, anomalias ou regras publicados nos KPIs (tripulacao de Analise).")
         if spec.get("frequency"):
-            decisions = ["Exportar a previsao para o painel (synapse_ml.py export).",
+            decisions = ["Levar a previsao publicada ao painel (tripulacao de Analise).",
                          "Agendar a rotina diaria (synapse_ops.py schedule): quando o periodo fecha, ela publica o DW, compara previsto e vendido e prepara a nova previsao para o dono aprovar.",
                          "Fazer o UAT com o dono do modelo e registrar o aceite (synapse_qa.py)."]
         if spec.get("problem_type") == "association":
@@ -297,6 +318,7 @@ ANALYSES = {
     "qa": _qa,
     "approval": _approval,
     "outputs": _outputs,
+    "publication": _publication,
     "review": _review,
 }
-EVIDENCE = {"curated_datasets", "model_spec", "model_evaluated", "model_approved", "model_card", "drift_reference", "delivered"}
+EVIDENCE = {"curated_datasets", "model_spec", "model_evaluated", "model_approved", "model_card", "drift_reference", "model_published", "delivered"}

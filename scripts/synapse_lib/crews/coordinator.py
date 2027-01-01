@@ -91,6 +91,13 @@ class Coordinator:
             parts.append("[" + " | ".join(" ".join(g).replace("{", "<").replace("}", ">") for g in optional.values()) + "]")
         return " ".join(parts)
 
+    @staticmethod
+    def _missing(ws: Any, kind: str) -> str | None:
+        """Command that records answers only the company has (e.g. owner and scope of the chatbot), while they are missing."""
+        ask = getattr(ws, "missing_input", None)
+        command: str | None = ask(kind) if ask else None
+        return command
+
     # --- state ---------------------------------------------------------------------------------
     def plan(self, crew_id: str, workdir: Path, params: dict[str, str]) -> dict[str, Any]:
         spec = crew(self.policy, crew_id)
@@ -114,13 +121,14 @@ class Coordinator:
                 status = "blocked"
             elif tool and not is_auto(self.policy, tool):
                 status = "awaiting_approval"
-            elif tool and self._argv(tool, workdir, clean) is None:
+            elif tool and self._argv(tool, workdir, clean) is None or self._missing(ws, step["done"]):
                 status = "needs_input"
             else:
                 status = "ready"
             states[specialist["id"]] = status
             steps.append({"specialist": specialist["id"], "label": specialist["label"], "tool": tool, "autonomy": autonomy_of(self.policy, tool),
-                          "status": status, "command": self._display(tool, clean) if tool else None})
+                          "status": status,
+                          "command": (self._missing(ws, step["done"]) if status == "needs_input" else None) or (self._display(tool, clean) if tool else None)})
         return {"crew": crew_id, "workdir": str(workdir), "params": clean, "defaults_from_project": defaults, "halted": ws.halted(), "steps": steps}
 
     # --- run -----------------------------------------------------------------------------------
@@ -172,6 +180,8 @@ class Coordinator:
                     # findings_exit_codes: the tool ran and reported problems (data QA); the next specialists treat them
                     ran = code == 0 or code in self.policy["tools"][step["tool"]].get("findings_exit_codes", [])
                     status = "done" if ran and ws.evidence(step["done"]) else "failed"  # e.g. build ran but a gate failed
+                    if status == "failed" and ran and self._missing(ws, step["done"]):
+                        status = "needs_input"  # the draft is ready and waits for the answers of the company
                     if status == "failed":
                         failed.add(sid)
             elif status == "awaiting_approval":
@@ -179,10 +189,10 @@ class Coordinator:
                     rule=self.policy["autonomy"]["approval_rule"])
             statuses[sid] = status
             # failed steps are analysed too, so the report explains what to fix
-            analysis = module.analyse(specialist["analysis"], ws) if status in {"done", "awaiting_approval", "failed"} else None
+            analysis = module.analyse(specialist["analysis"], ws) if status in {"done", "awaiting_approval", "failed"} or status == "needs_input" and self._missing(ws, step["done"]) else None
             briefing = self._briefing(specialist, analysis, usage, log) if analysis else None
             results.append({"specialist": sid, "label": specialist["label"], "status": status, "tool": step["tool"],
-                            "command": current["command"], "analysis": analysis, "briefing": briefing,
+                            "command": self._next_command(ws, step["done"], status, analysis) or current["command"], "analysis": analysis, "briefing": briefing,
                             "asks": specialist.get("asks", []) if status != "blocked" else []})
         outcome = ("failed" if failed else "halted" if "halted" in statuses.values()
                    else "awaiting_approval" if "awaiting_approval" in statuses.values()
@@ -196,6 +206,11 @@ class Coordinator:
                    "finished_at": datetime.now(timezone.utc).isoformat()}
         report = self._write(run_id, summary, results, trace)
         return {**summary, "report": report, "results": results}
+
+    def _next_command(self, ws: Any, kind: str, status: str, analysis: dict[str, Any] | None) -> str | None:
+        if status == "needs_input":
+            return self._missing(ws, kind)
+        return (analysis or {}).get("fix") if status == "failed" else None
 
     # --- LLM briefing (optional) ----------------------------------------------------------------
     def _gateway(self) -> LlmGateway | None:
@@ -264,8 +279,12 @@ def render_report(summary: dict[str, Any], results: list[dict[str, Any]]) -> str
             lines += ["Aprovacao humana: rode no chat do Claude Code ou no terminal:", "", f"    {item['command']}", ""]
         if item["analysis"]:
             lines += [f"- {line}" for line in item["analysis"]["summary"]]
+            if item["analysis"].get("details"):  # only in the local report: never sent to the optional LLM briefing
+                lines += ["", "O que falhou:"] + [f"- {line}" for line in item["analysis"]["details"]]
             if item["analysis"]["decisions"]:
                 lines += ["", "Decisoes para o usuario:"] + [f"- {line}" for line in item["analysis"]["decisions"]]
+            if item["status"] in {"failed", "needs_input"} and item["command"]:
+                lines += ["", "Comando:", "", f"    {item['command']}"]
         if item["briefing"]:
             lines += ["", "Resumo do especialista (IA):", "", item["briefing"]]
         if item["asks"] and item["status"] != "done":

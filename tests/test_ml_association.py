@@ -177,6 +177,8 @@ def test_brief_leads_the_crew_to_association(tmp_path):
     approve(ml, record)
     ml.card()
     ml.monitor()
+    assert not ws.evidence("delivered")
+    ml.export()  # the crew publishes the approved rules
     assert "monitor --dataset" in crew_ml.analyse("review", ws)["decisions"][2]
 
 

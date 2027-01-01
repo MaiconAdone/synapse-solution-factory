@@ -205,6 +205,7 @@
     "policy_file": "config/chatbot_policy.json",
     "service": "scripts/synapse_lib/chatbot/service.py",
     "engine": "scripts/synapse_lib/chatbot/engine.py",
+    "calibration": "scripts/synapse_lib/chatbot/calibration.py",
     "cli": "scripts/synapse_chatbot.py",
     "spec_path": "docs/specifications/chatbot_workflow.md",
     "requires": "knowledge_base",

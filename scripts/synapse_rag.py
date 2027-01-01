@@ -1,6 +1,7 @@
 """Knowledge base (RAG) command line (config/rag_policy.json).
 
     python scripts/synapse_rag.py init         # pasta knowledge/ e rascunho rag/rag_spec.json
+    python scripts/synapse_rag.py define --owner "..." --audience "..."   # dono dos documentos e quem pergunta
     python scripts/synapse_rag.py index        # nova versao do indice (incremental, sem misturar embeddings)
     python scripts/synapse_rag.py media        # imagem, PDF escaneado e audio: le localmente e lista o que espera revisao
     python scripts/synapse_rag.py media --download-audio-model    # modelo de voz (cerca de 0,5 GB), uma vez por computador
@@ -35,7 +36,7 @@ def _print(payload) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse knowledge base (RAG).")
-    parser.add_argument("command", choices=("init", "index", "media", "questions", "evaluate", "answers", "confirm", "search", "status"))
+    parser.add_argument("command", choices=("init", "define", "index", "media", "questions", "evaluate", "answers", "confirm", "search", "status"))
     parser.add_argument("--force", action="store_true", help="questions: redo the draft")
     parser.add_argument("--approver", default="", help="confirm: knowledge owner; answers and media --describe: who authorizes the cost and the provider")
     parser.add_argument("--download-audio-model", action="store_true", help="media: download the pinned speech model")
@@ -44,11 +45,18 @@ def main() -> int:
     parser.add_argument("--sample", type=int, default=0, help="answers: only the first N questions (never counts as a gate)")
     parser.add_argument("--query", default="", help="search: question")
     parser.add_argument("--principal", action="append", default=[], help="search: caller permission (repeatable)")
+    parser.add_argument("--owner", help="define: who answers for the documents")
+    parser.add_argument("--audience", help="define: who asks")
     args = parser.parse_args()
     try:
         kb = KnowledgeBase(ROOT)
         if args.command == "init":
             _print({**kb.init(), "next": "coloque os documentos em knowledge/, confirme o rag_spec no chat e rode index"})
+            return 0
+        if args.command == "define":
+            if args.owner is None and args.audience is None:
+                raise KnowledgeBaseError("define needs --owner or --audience")
+            _print(kb.define(args.owner, args.audience))
             return 0
         if args.command == "index":
             _print(kb.index())

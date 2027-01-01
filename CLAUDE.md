@@ -292,7 +292,7 @@ Use:
 - Gate de retrieval: `python scripts/run_evals.py retrieval` (recall@6 >= 0,85, MRR, nDCG).
 - Base de conhecimento do projeto (`config/rag_policy.json`,
   `docs/specifications/rag_knowledge_base.md`): `python scripts/synapse_rag.py
-  init|media|index|questions|evaluate|answers|confirm|search|status` com os parametros dos
+  init|define|media|index|questions|evaluate|answers|confirm|search|status` com os parametros dos
   livros base lidos de `rag_scalability_policy.json` e `quality_gates.yaml`
   (nunca repetidos). `confirm --approver` e do dono do conhecimento e troca o
   alias do indice. Agentes: `python scripts/synapse_agents.py check|confirm`
@@ -316,13 +316,16 @@ Use:
   `--approver` por conta propria. SDK: `pip install -r requirements-llm.txt`.
 - Chatbot do projeto (`config/chatbot_policy.json`,
   `docs/specifications/chatbot_workflow.md`): `python scripts/synapse_chatbot.py
-  init|conversations|chat|evaluate|confirm|handoffs|status`. So responde com o
+  init|define|conversations|chat|evaluate|confirm|handoffs|status`. So responde com o
   indice aprovado e cita fontes; roteia cada mensagem (resposta, esclarecimento,
   pessoa, fora do escopo); handoff mascarado para fila local; chat de teste no
   terminal. Gates em `quality_gates.yaml#chatbot`; `confirm --approver` e do
   dono do atendimento. Canal (site, WhatsApp, Teams/Slack, e-mail) e destino do
   handoff sao escolhidos com o usuario ao iniciar cada projeto: o ADR traz as
   opcoes em `chatbot_channels`; nunca fixe um canal.
+  A tripulacao para antes de avaliar e pergunta dono, escopo, publico e quem ve os numeros:
+  pergunte no chat e grave com `define`. Avaliacao que falha diz a pergunta, o motivo e, se for o
+  caso, sugere uma confianca minima segura; `define --clarify-below` so depois da decisao do dono.
 - Numeros aprovados no chatbot (`chatbot_policy.json#numbers`,
   `analytics_policy.json#number_questions`): com o painel aprovado, o chatbot responde
   "quanto vendemos em outubro?" com KPI, grafico ou previsao do painel, origem e avisos. Vem

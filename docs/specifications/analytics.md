@@ -47,6 +47,9 @@ exemplo por KPIs e graficos das colunas reais de `datasets/curated`
 
 - total e media dos valores, numero de registros, entidades distintas e colunas
   de sim ou nao; linha dos ultimos 12 meses e barras por categoria.
+- Em dados de venda (`draft.business_names`), os nomes sugeridos sao de negocio: "Vendas", "Unidades
+  vendidas", "Numero de pedidos". Compras, devolucoes, descontos e custos nunca viram "Vendas". Sao
+  sugestoes: o dono do negocio confirma.
 - O nome da coluna decide entre soma (`valor`, `quantidade`) e media (`preco`,
   `taxa`); sem indicio, usa media. Cada KPI traz o motivo em `why`.
 - Datasets com os mesmos registros entram uma vez so; o que ficou de fora sai com

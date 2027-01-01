@@ -1291,6 +1291,20 @@
         "config/analytics_policy.json",
         "evals/number_conversations.jsonl"
       ]
+    },
+    {
+      "id": "guided-journey",
+      "decision": "The chatbot crew asks owner, scope, audience and who may see numbers before it evaluates; a failed evaluation names the question and the reason and suggests a minimum confidence only when off-topic questions stay refused, applied only by the service owner; the ML crew publishes the approved output to the curated layer; KPI drafts of sales data get business names the business owner confirms.",
+      "basis": "own decision confirmed by the user on 2027-01-01, after two rehearsals stopped at the chatbot evaluation until a person edited the spec",
+      "applied_in": [
+        "scripts/synapse_lib/chatbot/calibration.py",
+        "scripts/synapse_lib/chatbot/service.py",
+        "scripts/synapse_lib/crews/chatbot.py",
+        "scripts/synapse_lib/crews/coordinator.py",
+        "scripts/synapse_lib/analytics/drafts.py",
+        "config/chatbot_policy.json",
+        "config/analytics_policy.json"
+      ]
     }
   ]
 }

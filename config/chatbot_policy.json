@@ -48,6 +48,12 @@
   "confidence": {
     "clarify_below_default_from": "config/rag_scalability_policy.json#retrieval.rerank_only_when_confidence_below",
     "clarify_below_by_embedder": {"hashing": 0.25},
+    "suggestion": {
+      "rule": "when the evaluation fails because of the minimum confidence, it suggests a value only if no other reference conversation starts to fail and none of the extra off-topic questions starts to be answered; otherwise it says what would go wrong; the service owner decides (synapse_chatbot.py define --clarify-below) and the gates do not change",
+      "decided_with_user": "2027-01-01",
+      "margin": 0.01,
+      "off_topic_questions": ["Qual a previsao do tempo para o fim de semana?", "Quem foi o primeiro presidente do Brasil?", "Como cozinhar arroz integral?", "Qual a raiz quadrada de 144?", "Me recomende uma serie para assistir", "Onde fica a torre Eiffel?", "Como aprender a tocar violao?", "Qual time ganhou o campeonato no domingo?", "Quantos planetas tem o sistema solar?", "Escreva um poema sobre o mar", "Como tirar mancha de vinho da roupa?", "Qual o melhor exercicio para perder peso?", "Traduza bom dia para o ingles", "Qual a cotacao do dolar agora?", "Quem escreveu Dom Casmurro?", "Como trocar o pneu do carro?", "Qual a distancia da Terra a Lua?", "Posso plantar tomate em vaso?", "Que horas sao em Toquio?", "Como renovar o passaporte?"]
+    },
     "min_shared_words_by_embedder": {"hashing": 1},
     "shared_words_rule": "the offline embedder compares letters, not meaning: an answer also needs at least this many important words of the message (no stopwords) in the retrieved passages; measured on 2026-12-31 in the rehearsal (25 questions on topic, 20 off topic): off-topic answers fell from 16 to 4 and no on-topic answer was lost; requiring 1 in 5 words blocked nothing more and lost one; embedders that compare meaning do not use it",
     "rule": "the confidence is the top dense score of the retrieval; the scale depends on the embedder, so the spec may set clarify_below_confidence and the evaluation reports the lowest in-scope and the highest off-topic score to calibrate it",

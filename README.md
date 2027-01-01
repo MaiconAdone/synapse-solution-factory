@@ -623,6 +623,7 @@ aprovacao do dono do conhecimento e do responsavel pelas ferramentas.
 
 ```powershell
 python .\scripts\synapse_rag.py init
+python .\scripts\synapse_rag.py define --owner "<dono dos documentos>" --audience "<quem pergunta>"
 python .\scripts\synapse_rag.py media     # imagem, PDF escaneado e audio (opcional: requirements-multimodal.txt)
 python .\scripts\synapse_rag.py index
 python .\scripts\synapse_rag.py questions
@@ -638,6 +639,7 @@ indice aprovado, encaminha para pessoas numa fila local e e testado no terminal.
 
 ```powershell
 python .\scripts\synapse_chatbot.py init
+python .\scripts\synapse_chatbot.py define --owner "<dono>" --scope "<o que cobre>" --audience "<quem usa>"
 python .\scripts\synapse_chatbot.py conversations
 python .\scripts\synapse_chatbot.py chat
 python .\scripts\synapse_chatbot.py evaluate

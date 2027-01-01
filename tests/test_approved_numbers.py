@@ -54,7 +54,7 @@ def test_the_answer_says_where_the_number_came_from(tmp_path):
 def test_an_edited_dashboard_stops_answering_until_it_is_approved_again(tmp_path):
     numbers = approved(tmp_path)
     path = tmp_path / "analytics" / "kpis.json"
-    path.write_text(path.read_text(encoding="utf-8").replace("Total de valor", "Faturamento bruto"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace('"Vendas"', '"Faturamento bruto"'), encoding="utf-8")
     reply = numbers.answer("Quanto vendemos em outubro?")
     assert reply["status"] == "not_approved" and not any(c.isdigit() for c in reply["text"])
 
@@ -133,7 +133,7 @@ def test_evaluation_measures_numbers_and_the_approval_follows_the_dashboard(tmp_
     assert not [r for r in record["reasons"] if "number" in r]
     assert project.evaluation() is not None
     path = work / "analytics" / "kpis.json"
-    path.write_text(path.read_text(encoding="utf-8").replace("Total de valor", "Faturamento bruto"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace('"Vendas"', '"Faturamento bruto"'), encoding="utf-8")
     assert project.evaluation() is None  # the business owner changed the KPIs: evaluate and approve again
 
 

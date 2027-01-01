@@ -31,4 +31,4 @@ Responsavel (owner_role): llm-engineering.
 
 Perguntas tipicas para o usuario:
 - Quem e o dono do atendimento, o que o chatbot cobre, quem usa, quais temas ficam fora e quais exigem uma pessoa?
-- Se houver painel aprovado: o chatbot responde com os numeros dele, e quais pessoas internas podem perguntar?
+- Se houver painel aprovado: o chatbot responde com os numeros dele, e quais pessoas internas podem perguntar? Grave as respostas da empresa com python scripts/synapse_chatbot.py define; nunca responda por ela.

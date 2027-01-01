@@ -83,6 +83,31 @@ def _label(name: str) -> str:
     return re.sub(r"[_\s]+", " ", name).strip()
 
 
+def _plural(word: str) -> str:
+    for end, plural in (("ao", "oes"), ("al", "ais"), ("el", "eis"), ("m", "ns"), ("r", "res"), ("z", "zes")):
+        if word.endswith(end):
+            return word[: -len(end)] + plural
+    return word if word.endswith("s") else word + "s"
+
+
+def _business_names(dataset: str, info: dict[str, Any], names: dict[str, Any]) -> dict[str, str]:
+    """Names a manager would use; technical names stay only where the dataset does not say what it is."""
+    words = [w for w in _label(dataset).lower().split() if w not in names["technical_words"]] or [_label(dataset)]
+    items = [w for w in words if w in names["item_words"]]
+    rest = [w for w in words if w not in names["item_words"]]
+    rows = f"itens de {' '.join(rest)}" if items and rest else " ".join(words)
+    row = f"item de {' '.join(rest)}" if items and rest else re.sub(r"s$", "", words[0]) if len(words) == 1 else "registro"
+    found = {"rows": rows, "row": row}
+    tokens = _tokens(dataset)
+    if tokens & set(names["sale_words"]) and not tokens & set(names["not_sale_words"]):
+        for key, allowed in (("value", "value_words"), ("quantity", "quantity_words")):
+            needed = {"valor", "receita", "faturamento", "venda", "vendas", "total", "amount", "revenue", "sales"} if key == "value" else {"quantidade", "qtd", "qtde", "quantity"}
+            column = next((c for c in info["sums"] if _tokens(c) <= set(names[allowed]) and _tokens(c) & needed), None)
+            if column:
+                found[key] = column
+    return found
+
+
 def _profile(table: CuratedTable, rules: dict[str, Any]) -> dict[str, Any]:
     """Role of each column: ids, periods, measures (sum or avg), yes/no and categories."""
     found: dict[str, Any] = {"rows": len(table.rows), "key": None, "ids": [], "periods": [], "sums": [], "avgs": [], "flags": [], "categories": []}
@@ -121,9 +146,11 @@ def _profile(table: CuratedTable, rules: dict[str, Any]) -> dict[str, Any]:
     return found
 
 
-def _draft_dataset(name: str, table: CuratedTable, info: dict[str, Any], rules: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
+def _draft_dataset(name: str, table: CuratedTable, info: dict[str, Any], rules: dict[str, Any], alone: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
     money = set(rules["money_words"])
-    title = _label(name)
+    names = rules["business_names"]
+    business = _business_names(name, info, names)
+    title = business["rows"]
     kpis: list[dict[str, Any]] = []
 
     def unit(column: str) -> str:
@@ -137,12 +164,13 @@ def _draft_dataset(name: str, table: CuratedTable, info: dict[str, Any], rules: 
 
     lead: dict[str, Any] | None = None
     for column in info["sums"][:2]:
-        spec = add(f"{column}_total", f"Total de {_label(column)}", {"agg": "sum", "column": column}, unit(column), f"soma, pelo nome da coluna {column}")
+        known = next((names[key] for key in ("value", "quantity") if business.get(key) == column), None)
+        spec = add(f"{column}_total", known or f"Total de {_label(column)}", {"agg": "sum", "column": column}, unit(column), f"soma, pelo nome da coluna {column}")
         lead = lead or spec
-    count = add("registros", f"Registros de {title}", {"agg": "count"}, "integer", "uma linha por registro" + (f", chave {info['key']}" if info["key"] else ""))
+    count = add("registros", f"Numero de {title}", {"agg": "count"}, "integer", "uma linha por registro" + (f", chave {info['key']}" if info["key"] else ""))
     if info["sums"]:
         column = info["sums"][0]
-        add(f"{column}_medio", f"Media de {_label(column)} por registro", {"agg": "avg", "column": column}, unit(column), "total dividido pelo numero de registros")
+        add(f"{column}_medio", f"Valor medio por {business['row']}" if business.get("value") == column else f"Media de {_label(column)} por registro", {"agg": "avg", "column": column}, unit(column), "total dividido pelo numero de registros")
     for column, yes in info["flags"][:1]:
         if yes is None:
             spec = add(f"{column}_taxa", f"Taxa de {_label(column)}", {"agg": "avg", "column": column}, "percent", f"coluna 0/1 {column}")
@@ -151,7 +179,7 @@ def _draft_dataset(name: str, table: CuratedTable, info: dict[str, Any], rules: 
                        filters=[{"column": column, "op": "in", "value": [yes]}])
         lead = lead or spec
     for column in info["ids"][:1]:
-        add(f"{column}_distintos", f"{_label(re.sub(r'(^id_|_id$)', '', column)).capitalize()}: quantidade distinta", {"agg": "count_distinct", "column": column},
+        add(f"{column}_distintos", f"Numero de {_plural(_label(re.sub(r'(^id_|_id$)', '', column)))}", {"agg": "count_distinct", "column": column},
             "integer", f"valores diferentes de {column}")
     for column in info["avgs"][:1 if info["sums"] else 2]:
         spec = add(f"{column}_media", f"Media de {_label(column)}", {"agg": "avg", "column": column}, unit(column),
@@ -165,14 +193,16 @@ def _draft_dataset(name: str, table: CuratedTable, info: dict[str, Any], rules: 
     over_time = lead if info["sums"] else count  # a yes/no or average by date of another event would mislead
     review = "(revise a mensagem com o dono)"
     charts: list[dict[str, Any]] = []
+    where = "" if alone else f" em {title}"
     for column in info["periods"]:
+        when = f" de {_label(column)}" if len(info["periods"]) > 1 else ""
         if len({str(row[column])[:7] for row in table.rows if row[column] is not None}) >= rules["min_periods"]:
-            charts.append({"id": f"{over_time['id']}_por_mes", "type": "line", "title": f"{over_time['title']} por mes de {_label(column)} em {title} {review}", "x": column,
+            charts.append({"id": f"{over_time['id']}_por_mes", "type": "line", "title": f"{over_time['title']} por mes{when}{where} {review}", "x": column,
                            "x_grain": "month", "sort": "natural", "natural_order": True, "last_n": rules["last_periods"], **plot(over_time)})
             break
     for column, size in info["categories"][: rules["bars_per_dataset"]]:
         top = {"top_n": rules["top_n"]} if size > rules["preferred_category_values"] else {}
-        charts.append({"id": re.sub(r"\W+", "_", f"{lead['id']}_por_{column}"), "type": "bar", "title": f"{lead['title']} por {_label(column)} em {title} {review}",
+        charts.append({"id": re.sub(r"\W+", "_", f"{lead['id']}_por_{column}"), "type": "bar", "title": f"{lead['title']} por {_label(column)}{where} {review}",
                        "x": column, "sort": "desc", **top, **plot(lead)})
     return kpis[: rules["kpis_per_dataset"]], charts, lead["id"]
 
@@ -211,7 +241,7 @@ def propose(root: Path, policy: dict[str, Any]) -> dict[str, Any]:
     charts: list[dict[str, Any]] = []
     leads: list[str] = []
     for name, table, info in kept:
-        new_kpis, new_charts, lead = _draft_dataset(name, table, info, rules)
+        new_kpis, new_charts, lead = _draft_dataset(name, table, info, rules, alone=len(kept) == 1)
         kpis += new_kpis
         charts += new_charts
         leads.append(lead)

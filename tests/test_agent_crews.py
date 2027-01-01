@@ -53,7 +53,7 @@ def test_policy_is_valid_and_claude_code_subagents_are_in_sync():
     assert claude_agents.stale(ROOT, POLICY) == [], "run: python scripts/synapse_crew.py agents --sync"
     assert POLICY["order"] == ["data_engineering", "analytics", "ml", "ai", "chatbot"]
     files = claude_agents.expected(POLICY)
-    assert len(files) == 41 and not any("approval" in path for path in files)  # human checkpoints are not subagents
+    assert len(files) == 42 and not any("approval" in path for path in files)  # human checkpoints are not subagents
     modeler = files[".claude/agents/crews/data_engineering/de-dimensional-modeler.md"]
     assert "model: sonnet" in modeler and "synapse_de.py design" in modeler
     assert "synapse_de.py confirm" not in files[".claude/agents/crews/data_engineering/de-builder.md"]
@@ -184,7 +184,7 @@ def test_subagent_sync_writes_and_prunes_generated_files(tmp_path):
     stray.write_text("old", encoding="utf-8")
     assert ".claude/agents/crews/data_engineering/old-agent.md" in claude_agents.stale(tmp_path, POLICY)
     written = claude_agents.sync(tmp_path, POLICY)
-    assert len(written) == 41 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
+    assert len(written) == 42 and not stray.exists() and claude_agents.stale(tmp_path, POLICY) == []
     assert claude_agents.sync(tmp_path, POLICY) == []  # idempotent
 
 
@@ -403,11 +403,12 @@ def test_chatbot_crew_builds_on_the_knowledge_base_and_stops_for_both_owners(tmp
     first = coordinator.run("chatbot", work, {}, by="Ana")
     steps = first["steps"]
     assert first["outcome"] == "awaiting_approval", first["results"]
-    assert steps["cb-retrieval-evaluator"] == steps["cb-conversation-designer"] == steps["cb-conversation-writer"] == "done"
+    assert steps["cb-retrieval-evaluator"] == "done"
+    assert steps["cb-conversation-designer"] == "needs_input" and steps["cb-conversation-writer"] == "blocked"  # asks before it evaluates
     assert steps["cb-knowledge-approval"] == "awaiting_approval" and steps["cb-dialog-evaluator"] == "blocked"
-    assert [c[2] for c in runner.calls if c[1] == "scripts/synapse_chatbot.py"] == ["init", "conversations"]
+    assert [c[2] for c in runner.calls if c[1] == "scripts/synapse_chatbot.py"] == ["init"]
     design = next(r for r in first["results"] if r["specialist"] == "cb-conversation-designer")["analysis"]
-    assert "30 min" in " ".join(design["summary"]) and any("owner" in d for d in design["decisions"])
+    assert "30 min" in " ".join(design["summary"]) and design["decisions"][0] == "Quem e o dono do atendimento?"
 
     def confirm(script: str) -> None:
         done = subprocess.run([sys.executable, f"scripts/{script}", "confirm", "--approver", "Dona Joana"], cwd=work,
@@ -415,6 +416,12 @@ def test_chatbot_crew_builds_on_the_knowledge_base_and_stops_for_both_owners(tmp
         assert done.returncode == 0, done.stdout + done.stderr
 
     confirm("synapse_rag.py")
+    waiting = coordinator.run("chatbot", work, {}, by="Ana")
+    assert waiting["outcome"] == "partial" and waiting["next"]["specialist"] == "cb-conversation-designer"
+    assert waiting["next"]["command"].startswith("python scripts/synapse_chatbot.py define --owner") and "--numbers" not in waiting["next"]["command"]
+    define = subprocess.run([sys.executable, "scripts/synapse_chatbot.py", "define", "--owner", "Dona Joana", "--scope", "politicas", "--audience", "clientes"],
+                            cwd=work, capture_output=True, text=True, check=False)
+    assert define.returncode == 0 and json.loads(define.stdout)["missing"] == [], define.stdout + define.stderr
     second = coordinator.run("chatbot", work, {}, by="Ana")
     assert second["steps"]["cb-dialog-evaluator"] == "done" and second["steps"]["cb-chatbot-approval"] == "awaiting_approval"
     dialog = next(r for r in second["results"] if r["specialist"] == "cb-dialog-evaluator")["analysis"]
