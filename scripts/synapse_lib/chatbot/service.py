@@ -212,7 +212,7 @@ class ChatbotProject:
         retriever = self.kb.pipeline(self.kb.serving(), gateway=self._gateway() if needs_model else None)
         name = "extractive" if extractive else spec.get("answerer") or self.policy["answerers"]["default"]
         if name == "extractive":
-            answerer: Any = ExtractiveAnswerer(self.policy["messages"]["answer_intro"])
+            answerer: Any = ExtractiveAnswerer(self.policy["messages"]["answer_intro"], stopwords=set(self.kb.stopwords()))
         elif name == "llm":
             answerer = self.llm_answerer(self._gateway())
         else:

@@ -57,18 +57,46 @@ class Answerer(Protocol):
 
 
 class ExtractiveAnswerer:
-    """Offline answer: the top passages with their sources (no model call)."""
+    """Offline answer: the section of the top passages that speaks of the question, with its source (no model call)."""
 
     name = "extractive"
 
-    def __init__(self, intro: str, passages: int = 2) -> None:
+    def __init__(self, intro: str, passages: int = 2, stopwords: set[str] | None = None, max_chars: int = 500) -> None:
         self.intro = intro
         self.passages = passages
+        self.stopwords = stopwords or set()
+        self.max_chars = max_chars
 
     def answer(self, question: str, hits: list[dict[str, Any]]) -> dict[str, Any]:
-        chosen = hits[: self.passages]
-        lines = [self.intro] + [f"- {' '.join(h['text'].split())[:280]} [fonte: {h.get('label') or h['source']}]" for h in chosen]
-        return {"outcome": "answered", "text": "\n".join(lines), "sources": [h["source"] for h in chosen]}
+        wanted = self._words(question)
+        found = [(hit, *max(((len(wanted & self._words(f"{title} {body}")), title, body) for title, body in sections(hit["text"])),
+                            key=lambda item: (item[0], len(wanted & self._words(item[1]))))) for hit in hits[: self.passages]]  # a tie goes to the heading
+        # the first passage always stays; the next ones only when they say at least as much about the question
+        chosen = [item for index, item in enumerate(found) if index == 0 or item[1] >= found[0][1]]
+        lines = [self.intro] + [f"- {f'{title}: ' if title else ''}{shorten(body, self.max_chars)} [fonte: {hit.get('label') or hit['source']}]"
+                                for hit, _shared, title, body in chosen]
+        return {"outcome": "answered", "text": "\n".join(lines), "sources": [item[0]["source"] for item in chosen]}
+
+    def _words(self, text: str) -> set[str]:
+        """Word beginnings without accents, so atendem finds atendidos."""
+        return {fold(token)[:5] for token in content_tokens(text, self.stopwords)}
+
+
+def sections(text: str) -> list[tuple[str, str]]:
+    """(heading, text) of a passage; a passage without headings is one section."""
+    parts = re.split(r"(?m)^#{1,6}[ \t]+(.+?)[ \t]*$", text)
+    pairs = [("", parts[0]), *zip(parts[1::2], parts[2::2], strict=True)]
+    found = [(title.strip(), " ".join(body.split())) for title, body in pairs if body.strip()]
+    return found or [("", " ".join(text.split()))]
+
+
+def shorten(text: str, limit: int) -> str:
+    """Cut at the end of a sentence, or of a word, never in the middle of one."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[: end + 1] if end > limit // 3 else cut.rsplit(" ", 1)[0] + "..."
 
 
 class LlmAnswerer:

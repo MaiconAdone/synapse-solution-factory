@@ -13,12 +13,24 @@ from typing import Any
 from scripts.synapse_lib.analytics.kpis import format_value
 
 
+LABEL_CHARS = 30  # longest category name drawn beside a bar
+
+
+def _bar_labels(names: list[str]) -> list[str]:
+    """Names that fit beside the bars: 'group: action' keeps the group, the others are cut at the end."""
+    if max(map(len, names)) > LABEL_CHARS:
+        names = [name.split(": ", 1)[0] for name in names]
+    return [name if len(name) <= LABEL_CHARS else name[: LABEL_CHARS - 3].rstrip() + "..." for name in names]
+
+
 def _bar_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str], horizontal: bool) -> str:
     if not series:
         return "<p class='empty'>Sem dados</p>"
     peak = max(value for _, value in series) or 1.0
-    width, row_h, label_w = 520, 36, 110
+    width, row_h = 520, 36
     if horizontal:
+        labels = _bar_labels([label for label, _ in series])
+        label_w = max(110, 20 + 8 * max(map(len, labels)))
         height = row_h * len(series) + 10
         parts = []
         for index, (label, value) in enumerate(series):
@@ -26,7 +38,7 @@ def _bar_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str]
             bar = (width - label_w - 120) * value / peak
             color = style["accent"] if index == 0 else style["neutral"]
             parts.append(
-                f"<text x='{label_w - 8}' y='{y + 22}' text-anchor='end' class='axis'>{escape(label)}</text>"
+                f"<text x='{label_w - 8}' y='{y + 22}' text-anchor='end' class='axis'><title>{escape(label)}</title>{escape(labels[index])}</text>"
                 f"<rect x='{label_w}' y='{y + 4}' width='{bar:.1f}' height='{row_h - 10}' fill='{color}' rx='2'/>"
                 f"<text x='{label_w + bar + 6:.1f}' y='{y + 22}' class='value'>{escape(format_value(value, unit))}</text>"
             )

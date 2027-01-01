@@ -297,7 +297,8 @@ ENGINES: dict[str, Engine] = {
     ),
     "mysql": Engine(
         "mysql", "format", lambda name: f"`{name}`", _connect_mysql,
-        ("SET SESSION TRANSACTION READ ONLY",), (),
+        # a streamed read waits while each batch is written to the target; the default (60 s) drops the connection
+        ("SET SESSION TRANSACTION READ ONLY", "SET SESSION net_write_timeout = 3600"), (),
         lambda table, n: f"SELECT * FROM {table} LIMIT {int(n)}",
         "SELECT table_schema, table_name, table_type FROM information_schema.tables "
         "WHERE table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')",

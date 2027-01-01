@@ -61,8 +61,8 @@
     "dimension_max_distinct": 200,
     "measure_min_distinct": 50,
     "dimension_min_distinct": 4,
-    "code_name_hints": ["cd_", "cod", "code", "flag", "filial", "loja", "regional", "diretoria", "safra", "n_", "nr_", "num_", "matricula", "cep", "ano", "mes"],
-    "measure_name_hints": ["vl_", "valor", "qtd", "quant", "total", "preco", "saldo", "amount", "qty", "custo", "receita", "peso"],
+    "code_name_hints": ["cd_", "cod", "code", "flag", "filial", "loja", "regional", "diretoria", "safra", "n_", "nr_", "nro_", "num_", "matricula", "cep", "ano", "mes"],
+    "measure_name_hints": ["vl_", "valor", "qtd", "quant", "total", "tot_", "preco", "saldo", "amount", "qty", "custo", "receita", "peso"],
     "dead_column_share_for_pruning": 0.2
   },
   "modeling": {
@@ -137,6 +137,10 @@
     "max_duration_seconds": 7200,
     "batch_rows": 50000,
     "llm_token_budget_profile": "advanced"
+  },
+  "serving_checks": {
+    "concentration": {"top_rows": 10, "share": 0.5, "min_rows": 1000},
+    "rule": "when up to top_rows rows hold at least share of the total of a measure, the publisher asks the owner whether they are typing errors before any KPI uses the total; nothing is removed"
   },
   "ddl_guard": {
     "allowed_verbs": ["CREATE SCHEMA", "CREATE TABLE", "CREATE INDEX", "CREATE VIEW", "INSERT", "DELETE", "SELECT"],

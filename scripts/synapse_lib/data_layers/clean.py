@@ -14,7 +14,7 @@ import unicodedata
 from typing import Any
 
 from scripts.synapse_lib.data_layers.store import DatasetStore
-from scripts.synapse_lib.data_quality.profiler import _parse_date, _parse_number
+from scripts.synapse_lib.data_quality.profiler import _parse_date, _parse_number, is_no_date
 
 MASKED = "<masked>"
 
@@ -85,14 +85,14 @@ def clean_rows(header: list[str], rows: list[list[Any]], parse_rate: float = 0.9
                 row[index] = None if parsed is None else (int(parsed) if integral else parsed)
             actions.append({"step": "cast_numeric_text", "issue": "numeric_stored_as_text", "column": name, "invalid_to_null": invalid})
             continue
-        dates = [_parse_date(value) for value in values]
-        if sum(d is not None for d in dates) / len(values) >= parse_rate:
+        dates = [_parse_date(value) for value in values if not is_no_date(value)]
+        if dates and sum(d is not None for d in dates) / len(dates) >= parse_rate:
             invalid = 0
             for row in table:
                 if row[index] is None:
                     continue
                 moment = _parse_date(row[index])
-                invalid += moment is None
+                invalid += moment is None and not is_no_date(row[index])
                 row[index] = None if moment is None else moment.date().isoformat()
             actions.append({"step": "parse_date_text", "issue": "date_stored_as_text", "column": name, "invalid_to_null": invalid})
             continue

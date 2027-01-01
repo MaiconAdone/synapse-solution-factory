@@ -72,12 +72,13 @@ def chunk_text(
     """Split on paragraph/heading boundaries, pack to ~chunk_size words, keep overlap.
 
     Word count approximates tokens; the id is stable for identical content so
-    incremental ingestion can skip unchanged chunks.
+    incremental ingestion can skip unchanged chunks. Each heading and paragraph starts a
+    line of the chunk, so an answer can quote one section; the id ignores line breaks.
     """
     if chunk_size_tokens <= 0 or chunk_overlap_tokens < 0 or chunk_overlap_tokens >= chunk_size_tokens:
         raise ValueError("require chunk_size_tokens > chunk_overlap_tokens >= 0")
-    blocks = [block.strip() for block in re.split(r"\n\s*\n|\n(?=#)", text) if block.strip()]
-    words_per_block = [block.split() for block in blocks]
+    blocks = [block.strip() for block in re.split(r"\n\s*\n|\n(?=#)", re.sub(r"(?m)^(#{1,6}[ \t].*)$", r"\1\n", text)) if block.strip()]
+    words_per_block = [["\n" + words[0], *words[1:]] for words in (block.split() for block in blocks)]
 
     packed: list[list[str]] = []
     current: list[str] = []
@@ -98,8 +99,8 @@ def chunk_text(
     base = dict(metadata or {})
     chunks = []
     for index, words in enumerate(packed):
-        body = " ".join(words)
-        digest = content_hash(body)
+        body = " ".join(words).replace(" \n", "\n").strip()
+        digest = content_hash(" ".join(body.split()))
         chunk_id = hashlib.sha1(f"{source_id}|{index}|{digest}".encode("utf-8")).hexdigest()[:16]
         chunks.append(
             Chunk(

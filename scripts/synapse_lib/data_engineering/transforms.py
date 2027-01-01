@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from scripts.synapse_lib.data_quality.profiler import _parse_date
+from scripts.synapse_lib.data_quality.profiler import _parse_date, is_no_date
 
 
 class TransformFailed(ValueError):
@@ -65,6 +65,8 @@ def apply(column: dict[str, Any], value: Any) -> Any:
             return _naive_utc(value)
         if isinstance(value, date):
             return datetime(value.year, value.month, value.day)
+        if is_no_date(value):
+            return None
         parsed = _parse_date(value)
         if parsed is None:
             raise TransformFailed("parse_date", column["name"])

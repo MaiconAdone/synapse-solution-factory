@@ -232,3 +232,21 @@ def test_exact_sensitive_names_and_option_validation():
     assert connector._sensitive.search("SEGURADO") and not connector._sensitive.search("SEGURADORA")
     problems = validate_sources({"sources": [{"id": "s", "engine": "sqlite", "path": "x.db", "allowed_tables": ["t"], "optional_columns": "x"}]}, ACCESS)
     assert any("optional_columns" in p for p in problems)
+
+
+def test_a_timeout_on_a_big_table_splits_the_counts_instead_of_stopping(tmp_path):
+    connector = database(tmp_path)
+    whole = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    run, failed = connector.run_query, []
+
+    def slow(sql, *args, **kwargs):
+        if sql.count("COUNT(DISTINCT") > 1 or ('COUNT("valor")' in sql):
+            failed.append(sql)
+            raise TimeoutError("statement timeout")
+        return run(sql, *args, **kwargs)
+
+    connector.run_query = slow
+    split = DataQualityProfiler(connector, ROOT, now=NOW).profile_source()
+    connector.close()
+    assert failed and [t["row_count"] for t in split["tables"]] == [t["row_count"] for t in whole["tables"]]
+    assert split["tables"][0]["columns"] == whole["tables"][0]["columns"]

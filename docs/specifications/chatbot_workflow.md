@@ -22,7 +22,8 @@ Na ordem da politica:
 5. Pergunta sobre numeros, quando ligado -> responde com o painel aprovado (ver "Numeros aprovados").
 6. Confianca da recuperacao abaixo do limiar -> pede esclarecimento; a segunda
    falha seguida encaminha para pessoa.
-7. Resposta com as fontes (extrativa offline ou gerada pelo `LlmGateway`).
+7. Resposta com as fontes (extrativa offline ou gerada pelo `LlmGateway`). A extrativa cita a secao do
+   documento que fala da pergunta, sem cortar frase; o segundo trecho so aparece se falar dela tanto quanto o primeiro.
 
 ## Numeros aprovados
 

@@ -10,8 +10,9 @@
     "max_tool_runs": 12,
     "max_llm_calls": 8,
     "max_llm_tokens": 24000,
-    "max_minutes": 90,
-    "tool_timeout_seconds": 3600
+    "max_minutes": 180,
+    "tool_timeout_seconds": 9000,
+    "tool_timeout_rule": "above max_duration_seconds of config/data_engineering_policy.json, with time for the 12 gates"
   },
   "autonomy": {
     "auto": ["read", "draft", "dev_build"],

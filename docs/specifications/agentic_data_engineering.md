@@ -132,7 +132,8 @@ real fica para depois que a fabrica estiver completa.
 `config/data_engineering_policy.json`:
 - 5 milhoes de linhas de origem por execucao (`max_source_rows_per_run`), tabelas por
   execucao, duracao maxima e tamanho do lote;
-- quarentena maxima de 2% (conferida a partir de 10 mil linhas; acima dela a carga para);
+- quarentena maxima de 2% (conferida a partir de 10 mil linhas; acima dela a carga para e diz a
+  regra e a coluna que mais recusaram linhas, sem mostrar valores);
 - orcamento de tokens por execucao;
 - `python scripts/synapse_de.py halt` grava a parada em `artifacts/data_engineering/HALT`
   (e no esquema meta); o construtor checa a parada no inicio e depois de cada lote;
@@ -148,6 +149,10 @@ real fica para depois que a fabrica estiver completa.
   (maiusculas/espacos), deduplicacao, PII mascarada ou separada, colunas 100% vazias ou
   constantes podadas so com confirmacao. Cada regra vem do QA (`action` de cada problema).
   Linha que falha vai para `quarantine` com regra e motivo.
+  Data zerada (`0000-00-00`, `00/00/0000`) quer dizer "sem data" e vira vazio; data impossivel
+  continua na quarentena. Texto so vira numero ou data se as excecoes do perfil couberem no limite
+  de quarentena: codigo como `123-SP` em parte das linhas continua texto
+  (em coluna com nome de codigo, como filial, basta uma excecao).
 - Gold: Star Schema.
 
 ## 9. Star Schema (8a)
@@ -183,7 +188,8 @@ codigos e nomes das dimensoes e medidas. So roda com modelo confirmado e portoes
 Nao ha tratamento estatistico, porque os dados ja passaram pela Silver e os KPIs precisam ser
 iguais ao DW: linhas e totais sao comparados e, se nao baterem, o dataset nao e liberado.
 Acima do limite da camada curada (200 mil linhas), publica os meses completos mais recentes
-que cabem e informa o periodo. A tripulacao roda o `serve` depois do build; a pessoa continua
+que cabem e informa o periodo. Se ate 10 linhas concentram metade do total de uma medida, avisa o
+dono (provavel erro de digitacao na origem); nada e removido. A tripulacao roda o `serve` depois do build; a pessoa continua
 aprovando os KPIs. Rode de novo depois de cada carga, ou com `--env staging|prod`.
 
 O `serve` tambem grava `dw_<fato>_por_cliente`: uma linha por cliente, com total comprado, numero

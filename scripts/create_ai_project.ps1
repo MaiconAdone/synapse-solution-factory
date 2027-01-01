@@ -137,7 +137,8 @@ function Copy-Template {
         "History",
         "data_models",
         "brand",
-        "crews"
+        "crews",
+        "demo"
     )
     $SkipFiles = @(
         # Local configs of the Synapse (client sources and targets) never go to a project.
@@ -147,6 +148,12 @@ function Copy-Template {
         "synapse_crew.py",
         "crews_policy.json",
         "agent_crews.md",
+        # The demonstration and the kickoff questionnaire are used before a project exists.
+        "synapse_demo.py",
+        "synapse_kickoff.py",
+        "demo_policy.json",
+        "demo.md",
+        "kickoff_questionnaire.md",
         "CLAUDE.md",
         "Dockerfile",
         "docker-compose.yml",
@@ -215,10 +222,11 @@ function Configure-RuntimeManifest {
     $RuntimeManifest = Get-Content $RuntimeManifestPath -Raw | ConvertFrom-Json
     # Agent crews stay in the Synapse; projects do not carry them.
     $RuntimeManifest.PSObject.Properties.Remove("agent_crews")
+    $RuntimeManifest.PSObject.Properties.Remove("demonstration")
     $QaPolicyPath = Join-Path $Destino "config\qa_policy.json"
     if (Test-Path $QaPolicyPath) {
         $QaPolicyText = [System.IO.File]::ReadAllText($QaPolicyPath)
-        $QaPolicyText = $QaPolicyText -replace '\s*"scripts/synapse_lib/crews",', ''
+        $QaPolicyText = $QaPolicyText -replace '\s*"scripts/synapse_lib/(crews|demo)",', ''
         [System.IO.File]::WriteAllText($QaPolicyPath, $QaPolicyText, [System.Text.UTF8Encoding]::new($false))
     }
     $RuntimeManifest.project.name = $NomeProjeto

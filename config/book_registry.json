@@ -1305,6 +1305,20 @@
         "config/chatbot_policy.json",
         "config/analytics_policy.json"
       ]
+    },
+    {
+      "id": "demonstration",
+      "decision": "A fictional distributor goes through the whole journey with one command, on invented data in the test database, and its numbers are compared with the generated data; it removes only its own marked schemas and approves with a demo label. The offline answer quotes the section of the document that speaks of the question.",
+      "basis": "own decision confirmed by the user on 2027-01-01: there is no real project yet and the Synapse needs something to show",
+      "applied_in": [
+        "config/demo_policy.json",
+        "scripts/synapse_demo.py",
+        "scripts/synapse_kickoff.py",
+        "scripts/synapse_lib/demo/journey.py",
+        "scripts/synapse_lib/demo/data.py",
+        "scripts/synapse_lib/chatbot/engine.py",
+        "scripts/synapse_lib/rag_retrieval.py"
+      ]
     }
   ]
 }

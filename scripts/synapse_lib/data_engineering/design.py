@@ -33,8 +33,11 @@ def _id_like(name: str, hints: list[str]) -> bool:
     return lowered == "id" or lowered.endswith("_id") or any(lowered.startswith(h) or lowered.endswith(h) for h in hints)
 
 
-def _table_model(table: dict[str, Any]) -> dict[str, Any]:
+def _table_model(table: dict[str, Any], max_exceptions: float = 1.0, code_hints: list[str] | None = None) -> dict[str, Any]:
+    """max_exceptions: share of values a conversion may reject; above it the column stays text. In a column named like a
+    code (filial, cod_) one exception is enough: 123-SP is a valid code, not a wrong number."""
     issues: dict[str, list[str]] = {}
+    exceptions = {(i["column"], i["code"]): 1.0 - float(i["metric"]) for i in table.get("issues", []) if i.get("column") and i.get("metric") is not None}
     for issue in table.get("issues", []):
         if issue.get("column"):
             issues.setdefault(issue["column"], []).append(issue["code"])
@@ -53,6 +56,8 @@ def _table_model(table: dict[str, Any]) -> dict[str, Any]:
         for code in codes:
             if code in ISSUE_TRANSFORMS and not stats.get("sensitive"):
                 transform, reason = ISSUE_TRANSFORMS[code]
+                if transform in {"cast_numeric", "parse_date"} and exceptions.get((name, code), 0.0) > (0.0 if any(h in target for h in code_hints or []) else max_exceptions):
+                    continue
                 transforms.append({"name": transform, "reason": reason})
                 kind = {"cast_numeric": "numeric", "parse_date": "timestamp"}.get(transform, kind)
         if stats.get("sensitive"):  # arrives masked from the read-only connector: keep as text, never cast
@@ -156,7 +161,7 @@ def _is_measure(column: dict[str, Any], limits: dict[str, Any], id_hints: list[s
         return False
     if any(hint in name for hint in limits["measure_name_hints"]):
         return True
-    if any(name.startswith(hint) or hint in name for hint in limits["code_name_hints"]):
+    if any(hint in name or hint in column["name"] for hint in limits["code_name_hints"]):
         return False
     return (column.get("sample_distinct") or 0) >= limits["measure_min_distinct"]
 
@@ -219,7 +224,7 @@ def propose_model(project: str, source: dict[str, Any], target_id: str, report: 
                   id_hints: list[str], tables: list[str] | None = None) -> dict[str, Any]:
     chosen = [t for t in report.get("tables", []) if t.get("row_count") and (not tables or t["table"] in tables)]
     chosen = chosen[: policy["limits"]["max_tables_per_run"]]
-    models = [_table_model(t) for t in chosen]
+    models = [_table_model(t, float(policy["limits"]["max_quarantine_rate"]), policy["advisor_thresholds"]["code_name_hints"]) for t in chosen]
     historical = {name.lower() for name in source.get("historical_tables", [])}
     for model in models:
         model["historical"] = model["source_table"].lower() in historical

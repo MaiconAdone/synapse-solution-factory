@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,13 @@ def _json(path: Path) -> dict[str, Any] | None:
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def _moment(text: Any) -> float:
+    try:
+        return datetime.fromisoformat(str(text)).timestamp()
+    except ValueError:
+        return 0.0
 
 
 class Workspace:
@@ -67,14 +75,27 @@ class Workspace:
 
     def validation(self) -> dict[str, Any] | None:
         record = _json(self.validation_path)
-        return record if record and record.get("spec_hash") == self.spec_hash() else None
+        if not record or record.get("spec_hash") != self.spec_hash():
+            return None
+        loaded = self.data_loaded_at()
+        return record if loaded is None or _moment(record.get("validated_at")) >= loaded else None
+
+    def data_loaded_at(self) -> float | None:
+        """When the newest dataset used by the KPIs and charts was written: older numbers, pages and kits are stale."""
+        kpis, dashboard = self.specs()
+        used = {item.get("dataset") for item in [*(kpis or {}).get("kpis", []), *(dashboard or {}).get("charts", [])]}
+        pointers = (self.curated_dir / str(name) / "current.json" for name in used if name)
+        return max((path.stat().st_mtime for path in pointers if path.exists()), default=None)
 
     def approval(self) -> dict[str, Any] | None:
         record = _json(self.approval_path)
         return record if record and record.get("spec_hash") == self.spec_hash() else None
 
-    def _newer_than_approval(self, path: Path) -> bool:
-        return path.exists() and self.approval() is not None and path.stat().st_mtime >= self.approval_path.stat().st_mtime
+    def _current(self, path: Path) -> bool:
+        """Written after the approval and after the last load of the data."""
+        if not path.exists() or self.approval() is None:
+            return False
+        return path.stat().st_mtime >= max(self.approval_path.stat().st_mtime, self.data_loaded_at() or 0.0)
 
     def halted(self) -> bool:
         return False
@@ -91,9 +112,9 @@ class Workspace:
         if kind == "kpis_confirmed":
             return self.approval() is not None
         if kind == "dashboard_html":
-            return self._newer_than_approval(self.html_path)
+            return self._current(self.html_path)
         if kind == "powerbi_kit":
-            return self._newer_than_approval(self.kit_dir / "expected_kpis.json")
+            return self._current(self.kit_dir / "expected_kpis.json")
         if kind == "delivered":
             return self.evidence("dashboard_html") and self.evidence("powerbi_kit")
         raise ValueError(f"unknown evidence {kind}")

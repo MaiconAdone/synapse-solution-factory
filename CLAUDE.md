@@ -108,6 +108,12 @@ rodam sozinhos; confirmar modelo (dados ou ML), KPIs, indice de conhecimento, fe
 mostram o comando para a pessoa aprovar. Relatorio e trace em `artifacts/crews/`.
 As tripulacoes ficam no Synapse; os projetos gerados nao as carregam.
 
+Demonstracao (`config/demo_policy.json`, `docs/specifications/demo.md`): `python scripts/synapse_demo.py
+create` roda a jornada inteira com uma distribuidora ficticia no banco de testes e grava painel, chatbot e
+roteiro de 15 minutos; `drop` apaga so os schemas `demo_*` dela. Nunca use dados de cliente. Para iniciar um
+projeto real, o usuario preenche `templates/business/kickoff_questionnaire.md` e `python
+scripts/synapse_kickoff.py <arquivo>` diz o que falta perguntar e mostra o comando de criacao.
+
 Arquivos oficiais:
 
 - `config/roles.json`: papeis responsaveis pelas etapas dos workflows (quem

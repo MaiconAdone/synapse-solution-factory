@@ -100,6 +100,7 @@
         "scripts/synapse_lib/universes.py",
         "scripts/synapse_lib/module_wiring.py",
         "scripts/synapse_lib/crews",
+        "scripts/synapse_lib/demo",
         "scripts/synapse_lib/analytics",
         "scripts/synapse_lib/ml_workflow",
         "scripts/synapse_lib/knowledge_base",

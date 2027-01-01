@@ -75,7 +75,7 @@ def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple
                            "also_called": ["clientes por segmento"],
                            "dataset": name, "x": "segment_name", "y": {"agg": "count"}, "sort": "desc", "unit": "integer", "source": "ml_segments"})
             for column in (features or {}).get(name, [])[:2]:
-                charts.append({"id": f"{name}_{column}_por_segmento", "type": "bar", "title": f"Media de {column} por segmento (revise a mensagem)",
+                charts.append({"id": f"{name}_{column}_por_segmento", "type": "bar", "title": f"Media de {column.replace('_', ' ')} por segmento (revise a mensagem)",
                                "dataset": name, "x": "segment_name", "y": {"agg": "avg", "column": column}, "sort": "desc", "unit": "number",
                                "source": "ml_segments"})
         elif item["kind"] == "forecast":

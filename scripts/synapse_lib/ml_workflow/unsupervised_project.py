@@ -262,7 +262,7 @@ class UnsupervisedMixin:
 
             def added(index: int) -> list[Any]:
                 label = assignments.get(str(index))
-                return [] if label is None else [label, names.get(str(label), "ruido" if label == -1 else "")]
+                return [] if label is None else [label, names.get(str(label), "Sem grupo definido" if label == -1 else "")]
         else:
             name, extra = f"{spec['dataset']}_anomalies", ["anomaly_score", "is_anomaly"]
 

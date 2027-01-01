@@ -1,0 +1,49 @@
+{
+  "schema": "synapse-demo.v1",
+  "purpose": "Ready-to-show demonstration: a fictional distributor with invented data goes through the whole journey (database, quality, model, KPIs, forecast, segments, chatbot) with one command.",
+  "spec_path": "docs/specifications/demo.md",
+  "project": {"name": "demo_synapse_distribuidora", "marker": ".synapse_demo.json", "company": "Distribuidora Horizonte (fictícia)"},
+  "database": {
+    "engine": "sqlserver",
+    "host": "localhost",
+    "port": 1433,
+    "database": "synapse_ensaio",
+    "user_env": "SYN_ENSAIO_USER",
+    "password_env": "SYN_ENSAIO_PASSWORD",
+    "trust_server_certificate": true
+  },
+  "source_schema": "demo_fonte",
+  "marker_table": "SYNAPSE_DEMO",
+  "data_model": "demo",
+  "rules": [
+    "only invented data; never a client database",
+    "removal only of demo_fonte and of the schemas of the demo data model, and only when the marker table written by the demo is there",
+    "an existing project folder is renamed, never deleted",
+    "approvals are recorded with the demo label, never with the name of a person; nothing is promoted to production",
+    "no paid model is called"
+  ],
+  "data": {"seed": 7, "months": 47, "customers": 240, "sellers": 15, "products": 60, "repeated_orders": 4, "orders_without_customer": 5, "repeated_customers": 3},
+  "briefing": {
+    "modules": "data_engineering,analytics,ml,chatbot",
+    "goal": "Ver as vendas em um painel, prever os próximos meses, agrupar clientes e responder dúvidas da equipe",
+    "problem": "A distribuidora depende de planilhas e das mesmas pessoas para saber quanto vendeu e quais são as regras",
+    "metric": "Perguntas respondidas sem acionar uma pessoa",
+    "sources": "SQL Server com pedidos e itens (dados inventados) e documentos de politica comercial",
+    "risk": "baixo"
+  },
+  "approver": "Demonstracao (dados inventados)",
+  "owner_answers": {
+    "forecast": {"decision": "compras e metas dos proximos 3 meses", "success_metric": "erro medio de ate 15%", "acceptable_error": 0.15},
+    "segments": {
+      "decision": "acao comercial por grupo de clientes",
+      "success_metric": "grupos aprovados pelo comercial",
+      "names": {"inactive": "Parados: campanha de retorno", "top": "Grandes compradores: atendimento dedicado", "regular": "Regulares: manter contato"}
+    },
+    "knowledge": {"audience": "equipe interna"},
+    "chatbot": {"scope": "politica comercial e numeros da distribuidora", "audience": "equipe interna", "out_of_scope": "vagas de emprego", "numbers": "gestao", "clarify_below": "0.22"}
+  },
+  "questions": {
+    "gestao": ["Quanto vendemos em {mes}?", "E em {mes_anterior}?", "Compare {mes} com {mes_anterior}", "Vendas por canal", "Qual a previsão de vendas para os próximos meses?"],
+    "equipe": ["A partir de quanto o frete é grátis?", "Recebi um produto avariado, o que faço?", "Quanto vendemos em {mes}?", "Quem ganhou a copa?"]
+  }
+}

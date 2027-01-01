@@ -1,0 +1,12 @@
+{"id": "q001", "question": "Qual o prazo de entrega para o interior?", "relevant_sources": ["knowledge/prazo_entrega.md"], "status": "reviewed"}
+{"id": "q002", "question": "O que acontece se a entrega atrasar?", "relevant_sources": ["knowledge/prazo_entrega.md"], "status": "reviewed"}
+{"id": "q003", "question": "A partir de quanto o frete é grátis?", "relevant_sources": ["knowledge/frete.md"], "status": "reviewed"}
+{"id": "q004", "question": "Quais estados vocês atendem?", "relevant_sources": ["knowledge/frete.md"], "status": "reviewed"}
+{"id": "q005", "question": "Quantos dias tenho para pedir a troca?", "relevant_sources": ["knowledge/trocas.md"], "status": "reviewed"}
+{"id": "q006", "question": "Recebi um produto avariado, o que faço?", "relevant_sources": ["knowledge/trocas.md"], "status": "reviewed"}
+{"id": "q007", "question": "Quais são as formas de pagamento?", "relevant_sources": ["knowledge/pagamento.md"], "status": "reviewed"}
+{"id": "q008", "question": "O que preciso para pagar com boleto a prazo?", "relevant_sources": ["knowledge/pagamento.md"], "status": "reviewed"}
+{"id": "q009", "question": "Até quando posso cancelar o pedido?", "relevant_sources": ["knowledge/cancelamento.md"], "status": "reviewed"}
+{"id": "q010", "question": "Em quanto tempo o dinheiro é devolvido?", "relevant_sources": ["knowledge/cancelamento.md"], "status": "reviewed"}
+{"id": "q011", "question": "Quanto custa para mandar entregar?", "relevant_sources": ["knowledge/frete.md"], "status": "reviewed"}
+{"id": "q012", "question": "Dá para dividir no cartão?", "relevant_sources": ["knowledge/pagamento.md"], "status": "reviewed"}

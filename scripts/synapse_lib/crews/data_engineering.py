@@ -254,6 +254,10 @@ def _build(ws: Workspace) -> dict[str, Any]:
     failed = [g for g in validation.get("gates", []) if not g.get("passed")]
     lines = [f"Ultima construcao em dev {validation.get('run_id')}: {'passou' if validation.get('passed') else 'falhou'} nos portoes "
              f"({len(validation.get('gates', [])) - len(failed)}/{len(validation.get('gates', []))})."]
+    stopped = next((str(g.get("detail")).removeprefix("run not built: ") for g in failed if str(g.get("detail")).startswith("run not built: ")), None)
+    if stopped:  # one cause, not one line per gate
+        return {"summary": [*lines, f"A carga parou: {stopped}"], "decisions": ["Resolver a causa da parada e construir de novo."],
+                "facts": {"run_id": validation.get("run_id"), "passed": False, "failed_gates": [g.get("gate") for g in failed]}}
     lines += [f"falhou {g.get('gate')}: {g.get('detail')}" for g in failed[:6]]
     return {"summary": lines, "facts": {"run_id": validation.get("run_id"), "passed": validation.get("passed"),
                                         "failed_gates": [g.get("gate") for g in failed]},
@@ -268,7 +272,8 @@ def _served(ws: Workspace) -> dict[str, Any]:
     period, totals = receipt["period"], receipt["totals"]
     lines = [f"{receipt['dataset']} publicado em datasets/curated (versao {receipt['version']}), igual ao DW: " + ", ".join(f"{k} {v:,.2f}" for k, v in totals.items()) + ".",
              f"colunas: {', '.join(receipt['columns'])}"]
-    decisions = []
+    decisions = [f"{c['rows']} linha(s) concentram {c['share']:.0%} do total de {name}: confirmar com o dono se sao erro de digitacao na origem antes de usar esse total."
+                 for name, c in (receipt.get("concentrated") or {}).items()]
     if not period["complete"]:
         lines.append(f"periodo: desde {period['since']}, {period['rows_served']} de {period['rows_in_warehouse']} linhas (limite da camada curada).")
         decisions.append(f"Os KPIs vao cobrir so desde {period['since']}: confirmar o periodo com o dono do negocio.")

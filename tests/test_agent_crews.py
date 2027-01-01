@@ -250,6 +250,16 @@ def test_analytics_crew_validates_waits_for_the_owner_and_delivers(tmp_path):
     review = next(r for r in second["results"] if r["specialist"] == "an-reviewer")["analysis"]
     assert review["facts"]["ready_for_uat"] is True and "UAT" in review["decisions"][0]
 
+    # a new load of the same dataset makes the validation, the page and the kit stale; the approval of the definitions stays
+    from scripts.synapse_lib.analytics.evaluation import _rows
+    from scripts.synapse_lib.data_layers.store import DatasetStore
+
+    version = DatasetStore(work).write_rows("curated", "vendas", ["id", "cliente_id", "regiao", "canal", "valor", "mes"], _rows()[:-1])["version"]
+    before = len(runner.calls)
+    reloaded = coordinator.run("analytics", work, {}, by="Ana")
+    assert reloaded["outcome"] == "complete" and [c[2] for c in runner.calls[before:]] == ["validate", "dashboard", "powerbi"]
+    assert version in (work / "artifacts" / "analytics" / "dashboard.html").read_text(encoding="utf-8")
+
     # editing a KPI after the approval returns it to draft: validate again and ask the owner again
     kpis_path = work / "analytics" / "kpis.json"
     kpis = json.loads(kpis_path.read_text(encoding="utf-8"))

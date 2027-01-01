@@ -104,9 +104,10 @@ class ReadOnlyConnector:
         self.limits = self.policy["limits"]
         # policy patterns plus the source's own personal-data columns (names, plates, ids...)
         patterns = [*self.policy["masking"]["sensitive_column_patterns"], *self.source.get("sensitive_columns", [])]
-        # "=NAME" matches the whole column name only (e.g. =SEGURADO must not mask SEGURADORA)
+        # "=NAME" matches the whole column name only (e.g. =SEGURADO must not mask SEGURADORA); "^NAME" matches its start
+        self._masked_columns: dict[str, bool] = {}
         self._sensitive = re.compile(
-            "|".join(f"^{re.escape(p[1:])}$" if p.startswith("=") else re.escape(p) for p in patterns), re.IGNORECASE
+            "|".join(f"^{re.escape(p[1:])}$" if p.startswith("=") else f"^{re.escape(p[1:])}" if p.startswith("^") else re.escape(p) for p in patterns), re.IGNORECASE
         )
         self._connection: Any = None
 
@@ -212,8 +213,7 @@ class ReadOnlyConnector:
                 total += len(fetched)
                 yield names, [self._mask(names, list(row)) for row in fetched]
         finally:
-            cursor.close()
-            connection.rollback()  # read-only: nothing is ever committed
+            self._finish(cursor, connection)
             self._audit("stream", sql, QueryResult([], [[]] * total, total >= max_rows, round((time.monotonic() - started) * 1000, 3)))
 
     def close(self) -> None:
@@ -232,6 +232,14 @@ class ReadOnlyConnector:
             cursor.close()
         return self._connection
 
+    def _finish(self, cursor: Any, connection: Any) -> None:
+        """Read-only: nothing is ever committed. A lost connection (timeout) must not hide the error of the query."""
+        try:
+            cursor.close()
+            connection.rollback()
+        except Exception:  # noqa: BLE001 - driver errors differ per engine; the next query opens another connection
+            self._connection = None
+
     def _execute(self, sql: str, params: dict[str, Any], kind: str, mask: bool = True, max_rows: int | None = None) -> QueryResult:
         bound_sql, bound = bind_parameters(sql, params, self.engine.paramstyle)
         connection = self._open()
@@ -246,8 +254,7 @@ class ReadOnlyConnector:
             maximum = int(max_rows or self.limits["max_rows"])
             fetched = cursor.fetchmany(maximum + 1)
         finally:
-            cursor.close()
-            connection.rollback()  # read-only: nothing is ever committed
+            self._finish(cursor, connection)
         truncated = len(fetched) > maximum
         rows = [list(row) for row in fetched[:maximum]]
         if mask:
@@ -257,8 +264,11 @@ class ReadOnlyConnector:
         return result
 
     def _mask(self, columns: list[str], row: list[Any]) -> list[Any]:
+        for column in columns:
+            if column not in self._masked_columns:  # the name decides, so each column is tested once, not once per value
+                self._masked_columns[column] = bool(self._sensitive.search(column))
         return [
-            "<masked>" if self._sensitive.search(column) else redact(value) if isinstance(value, str) else value
+            "<masked>" if self._masked_columns[column] else redact(value) if isinstance(value, str) else value
             for column, value in zip(columns, row)
         ]
 

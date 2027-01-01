@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,16 @@ def _norm(value: Any) -> str:
     if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
         return f"{float(value):.6f}"
     return str(value)
+
+
+def typed_again(column: dict[str, Any], value: Any) -> Any:
+    """Bronze keeps text. A column that was a number in the source is read back as that number: 1.234 is not 1,234."""
+    if column["type"] != "numeric" or not isinstance(value, str) or any(t["name"] == "cast_numeric" for t in column.get("transforms", [])):
+        return value
+    try:
+        return Decimal(value)
+    except InvalidOperation:
+        return value
 
 
 def runs(target: Target) -> list[dict[str, Any]]:
@@ -263,8 +273,17 @@ class GateRunner:
             live_names = [c["name"] for c in live]
             extra = [name for name, _ in vault.silver_extra(self.model, table, live_names)]
             silver_names = ", ".join(f'"{name}"' for name in live_names + extra)
+            # one query for all the sampled rows: silver has no index on the hash, and each lookup would read millions of rows
+            digests = sorted({row[-1] for row in rows})
+            marks = ", ".join(p for _ in digests)
+            kept: dict[str, Any] = {}
+            aside: set[str] = set()
+            if digests:
+                where = f'WHERE "_batch_id" = {p} AND "_row_hash" IN ({marks})'
+                kept = {r[-1]: r[:-1] for r in self.target.query(f'SELECT {silver_names}, "_row_hash" FROM {self.target.q("silver", table["name"])} {where}', [record["run_id"], *digests])}
+                aside = {r[0] for r in self.target.query(f'SELECT "_row_hash" FROM {self.target.q("quarantine", table["name"])} {where}', [record["run_id"], *digests])}
             for row in rows:
-                values = {c["source"]: row[i] for i, c in enumerate(columns)}
+                values = {c["source"]: typed_again(c, row[i]) for i, c in enumerate(columns)}
                 digest = row[-1]
                 checked += 1
                 if inc and row[len(columns)] == "D":  # source delete: the key is flagged in silver by this run
@@ -277,18 +296,16 @@ class GateRunner:
                     expected = [_norm(self.target.dialect.adapt(c["type"], v)) for c, v in zip(live, out)]
                     expected += vault.extra_values(self.model, table, live_names, dict(zip(live_names, out)))
                 except TransformFailed:
-                    found = self.count(f'SELECT COUNT(*) FROM {self.target.q("quarantine", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]])
-                    mismatched += 0 if found else 1
+                    mismatched += 0 if digest in aside else 1
                     continue
-                stored = self.target.query(f'SELECT {silver_names} FROM {self.target.q("silver", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]])
-                if not stored and (inc or table.get("unique_key")):  # null or duplicate key: quarantined by the load
-                    if self.count(f'SELECT COUNT(*) FROM {self.target.q("quarantine", table["name"])} WHERE "_row_hash" = {p} AND "_batch_id" = {p}', [digest, record["run_id"]]):
-                        continue
-                if not stored or [_norm(v) for v in stored[0]] != expected:
+                stored = kept.get(digest)
+                if stored is None and (inc or table.get("unique_key")) and digest in aside:  # null or duplicate key: quarantined by the load
+                    continue
+                if stored is None or [_norm(v) for v in stored] != expected:
                     mismatched += 1
-                    if stored and not first_bad:
+                    if stored is not None and not first_bad:
                         replay_names = live_names + extra
-                        first_bad = next((replay_names[i] for i, (a, b) in enumerate(zip([_norm(v) for v in stored[0]], expected)) if a != b), "")
+                        first_bad = next((replay_names[i] for i, (a, b) in enumerate(zip([_norm(v) for v in stored], expected)) if a != b), "")
         return mismatched == 0, f"{checked} bronze rows replayed, {mismatched} mismatch(es)" + (f"; first column: {first_bad}" if first_bad else "")
 
     def limits_and_justification(self, record: dict[str, Any]) -> tuple[bool, str]:

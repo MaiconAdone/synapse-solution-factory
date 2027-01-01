@@ -56,7 +56,7 @@ Ordem: Engenharia de Dados (ativa, piloto) -> Analise e Visualizacao (ativa)
 | Engenheiro de metricas | calcula e reconcilia cada KPI com SQL; atualidade | `synapse_analytics.py validate` | leitura |
 | Designer de visualizacao | revisa graficos pelas regras de Wilke/Knaflic | le a validacao | leitura |
 | Aprovacao dos KPIs e do painel | ponto de controle do dono do negocio | `synapse_analytics.py confirm` | aprovacao |
-| Construtor do painel | painel HTML local e autocontido | `synapse_analytics.py dashboard` | rascunho |
+| Construtor do painel | painel HTML local e autocontido; refeito, com a validacao, depois de cada carga nova | `synapse_analytics.py dashboard` | rascunho |
 | Especialista Power BI | kit Power BI (dados, modelo, DAX, valores esperados) | `synapse_analytics.py powerbi` | rascunho |
 | Revisor | confere validacao, aprovacao e entregas; prepara o UAT | le os artefatos | leitura |
 

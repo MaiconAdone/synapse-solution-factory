@@ -44,7 +44,9 @@ replica or warehouse, never on the transactional primary.
 
 Parameters are always bound (`:nome` converted to each driver's paramstyle), never
 concatenated. Rows are capped (`max_rows`), samples are capped (`sample_rows`) and
-queries have a timeout.
+queries have a timeout. When the statistics of a wide, big table exceed it, the profile
+splits the counts by column; what still does not fit is described by the sample only. MySQL
+sessions also raise `net_write_timeout`, so a streamed load survives a slow target.
 
 ## Masking and audit
 
@@ -86,7 +88,8 @@ python scripts/synapse_data.py query    --source <id> --sql "SELECT ..."
 
 - `sensitive_columns`: extra column names or fragments masked for this source,
   on top of the policy patterns (e.g. person names, vehicle plates, student ids).
-  `=NAME` matches the whole column name only (`=SEGURADO` does not mask `SEGURADORA`).
+  `=NAME` matches the whole column name only (`=SEGURADO` does not mask `SEGURADORA`);
+  `^NAME` matches the start (`^tel_` masks `TEL_01`, not `hotel_id`).
 - `optional_columns`, `historical_tables` and `pii_scan_exclude`: data QA calibration, see
   `docs/specifications/data_quality.md`.
 - `trust_server_certificate` (SQL Server): accept a self-signed certificate on

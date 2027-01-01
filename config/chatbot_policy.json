@@ -70,7 +70,7 @@
   },
   "answerers": {
     "default": "extractive",
-    "extractive": {"kind": "local", "note": "offline: quotes the top retrieved passages with their sources; good for tests, evals and UAT of the routing"},
+    "extractive": {"kind": "local", "note": "offline: quotes the section of the retrieved passages that speaks of the question, with its source; good for tests, evals and UAT of the routing"},
     "llm": {"kind": "gateway", "via": "scripts/synapse_lib/llm_gateway.py", "task_type": "rag_answering", "profile": "rag_grounded", "prompt": "prompts/chatbot_assistant.md", "note": "generated answers with citations through the LlmGateway (guardrails, budget, cache, trace); confirm needs the faithfulness measured by synapse_rag.py answers"}
   },
   "conversations": {

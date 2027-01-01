@@ -29,6 +29,7 @@ NO_DISTINCT_TYPES = ("text", "ntext", "clob", "blob", "image", "xml", "json", "b
 FRESHNESS_NAMES = re.compile(r"(^data|^dt_|_data$|_date$|_at$|^date|created|updated|atualiz|cadastro|timestamp|emissao|venda)", re.IGNORECASE)
 REDACTION_TOKENS = ("<email>", "<cpf>", "<secret>")
 BR_DATE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
+NO_DATE = re.compile(r"^\s*(0{4}-00-00|00/00/0{4})([ T][0:.]*)?\s*$")  # how old systems and MySQL write "no date"
 
 
 def load_policy(root: Path) -> dict[str, Any]:
@@ -106,6 +107,11 @@ def _parse_number(value: Any) -> float | None:
         return float(str(value).strip().replace(",", "."))
     except ValueError:
         return None
+
+
+def is_no_date(value: Any) -> bool:
+    """A zeroed date (0000-00-00, 00/00/0000) means empty, not an invalid date."""
+    return isinstance(value, str) and bool(NO_DATE.match(value))
 
 
 def _parse_date(value: Any) -> datetime | None:
@@ -352,7 +358,8 @@ class DataQualityProfiler:
             report.issues.append(self._issue("pii_in_free_text", table, name, "free text contains e-mail/CPF/secrets (masked in this report)"))
             return
         numeric_rate = sum(_parse_number(text) is not None for text in texts) / len(texts)
-        date_rate = sum(_parse_date(text) is not None for text in texts) / len(texts)
+        dated = [text for text in texts if not is_no_date(text)]
+        date_rate = sum(_parse_date(text) is not None for text in dated) / len(dated) if dated else 0.0
         if numeric_rate >= self.limits["numeric_text_parse_rate"]:
             stats["parsed_as"] = "numeric"
             report.issues.append(self._issue("numeric_stored_as_text", table, name, f"{numeric_rate:.0%} of the values are numbers stored as text", numeric_rate))
@@ -416,8 +423,12 @@ class DataQualityProfiler:
     def _aggregates(self, quoted: str, columns: list[dict[str, Any]]) -> dict[str, int]:
         if not columns:
             return {}
+        return self._measure_columns(quoted, list(enumerate(columns)))
+
+    def _measure_columns(self, quoted: str, columns: list[tuple[int, dict[str, Any]]]) -> dict[str, int]:
+        """Counts of the columns in one query; a query too heavy for the time limit is split in two, down to one column."""
         parts = []
-        for position, column in enumerate(columns):
+        for position, column in columns:
             name = self.engine.quote(column["column"])
             parts.append(f"COUNT({name}) AS nn_{position}")
             if not any(token in column.get("type", "").lower() for token in NO_DISTINCT_TYPES):
@@ -426,7 +437,20 @@ class DataQualityProfiler:
             result = self.connector.run_query(f"SELECT {', '.join(parts)} FROM {quoted}")
         except QueryRejected:
             return {}  # e.g. a column named like a SQL keyword; distribution checks still run on the sample
+        except Exception:  # noqa: BLE001 - driver errors differ per engine (timeout on a big table)
+            self._reconnect()
+            if len(columns) == 1:
+                return {}  # this column is described by the sample only
+            half = len(columns) // 2
+            return {**self._measure_columns(quoted, columns[:half]), **self._measure_columns(quoted, columns[half:])}
         return {column.lower(): int(value) for column, value in zip(result.columns, result.rows[0])} if result.rows else {}
+
+    def _reconnect(self) -> None:
+        """A timeout can leave the connection unusable; the next query opens another one."""
+        try:
+            self.connector.close()
+        except Exception:  # noqa: BLE001 - the connection is already broken
+            self.connector._connection = None
 
     def _declared_key(self, table: str) -> list[str]:
         """Key said by the owner (primary_keys) or by the primary key of the database."""
@@ -451,7 +475,13 @@ class DataQualityProfiler:
             f"LEFT JOIN {self.engine.quote_table(parent)} p ON c.{quote(fk)} = p.{quote(pk)} "
             f"WHERE c.{quote(fk)} IS NOT NULL AND p.{quote(pk)} IS NULL"
         )
-        orphans = int(self.connector.run_query(sql).rows[0][0])
+        try:
+            orphans = int(self.connector.run_query(sql).rows[0][0])
+        except QueryRejected:
+            raise
+        except Exception:  # noqa: BLE001 - too heavy for the time limit; the structure profile says what it could not check
+            self._reconnect()
+            return None
         if orphans > self.limits["orphan_rate_warning"]:
             return self._issue("orphan_foreign_keys", child, fk, f"{orphans} rows point to missing {parent}.{pk} ({relation['origin']})", float(orphans))
         return None

@@ -18,6 +18,8 @@ atalhos de modulos; qualquer outra combinacao vira o universo `custom`
   (Engenharia de Dados, Analise, ML e IA ativas; depois Chatbot), com orcamento,
   trilha de auditoria e roteamento de modelos por custo
   ([spec](docs/specifications/agent_crews.md)).
+- Demonstracao pronta com dados inventados (`python scripts/synapse_demo.py create`) e questionario
+  de inicio de projeto (`templates/business/kickoff_questionnaire.md`)
 - Sem backend, frontend ou chaves de API: roda como scripts locais; Claude Code
   e Codex usam a propria autenticacao.
 

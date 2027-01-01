@@ -142,6 +142,20 @@ def _write_periods(store: DatasetStore, dataset: str, summary: dict[str, Any], s
     return {"dataset": name, "version": done["version"], **info}
 
 
+def concentrated(values: list[float], rule: dict[str, Any]) -> dict[str, Any] | None:
+    """Few rows holding most of the total: usually a typing error in the source (an amount without the decimal point)."""
+    sizes = sorted((abs(v) for v in values), reverse=True)
+    total = sum(sizes)
+    if len(sizes) < int(rule["min_rows"]) or not total:
+        return None
+    held = 0.0
+    for count, size in enumerate(sizes[: int(rule["top_rows"])], start=1):
+        held += size
+        if held / total >= float(rule["share"]):
+            return {"rows": count, "share": round(held / total, 4)}
+    return None
+
+
 def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any, dataset: str | None = None) -> dict[str, Any]:
     """Write the curated dataset of a confirmed model whose last run passed the gates; raises when the totals do not match."""
     star = model.get("star")
@@ -176,8 +190,10 @@ def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any
     raw = store.write_rows("raw", dataset, columns, rows, source=source)
     done = store.write_rows("curated", dataset, columns, rows, source=source, parents=[{k: raw[k] for k in ("dataset", "layer", "version", "sha256")}],
                             transformations=[{"step": "serve_gold", "reason": "cleaned in silver and approved by the 12 gates; no statistical treatment, so the KPIs match the warehouse"}])
+    start = len(columns) - len(fact["measures"])
+    checks = {m: concentrated([float(r[start + i] or 0) for r in rows], policy["serving_checks"]["concentration"]) for i, m in enumerate(fact["measures"])}
     receipt = {"project": model["project"], "env": target.env, "run_id": validation["run_id"], "dataset": dataset, "version": done["version"], "columns": columns,
-               "totals": dict(zip(["rows", *fact["measures"]], found)), "matches_warehouse": True, "period": period, "customers": _write_customers(store, dataset, customers, source),
+               "totals": dict(zip(["rows", *fact["measures"]], found)), "matches_warehouse": True, "concentrated": {m: c for m, c in checks.items() if c}, "period": period, "customers": _write_customers(store, dataset, customers, source),
                "periods": _write_periods(store, dataset, periods, source), "at": datetime.now(timezone.utc).isoformat()}
     path = receipt_path(root, policy, model["project"])
     path.parent.mkdir(parents=True, exist_ok=True)

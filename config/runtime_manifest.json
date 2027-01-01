@@ -122,6 +122,16 @@
     "active": ["data_engineering", "analytics", "ml", "ai", "chatbot"],
     "generated_projects_carry_it": false
   },
+  "demonstration": {
+    "enabled": true,
+    "policy": "config/demo_policy.json",
+    "spec_path": "docs/specifications/demo.md",
+    "package": "scripts/synapse_lib/demo",
+    "cli": "python scripts/synapse_demo.py create|drop",
+    "kickoff": "python scripts/synapse_kickoff.py <templates/business/kickoff_questionnaire.md filled>",
+    "rule": "invented data only; removes only its own marked schemas; approvals carry the demo label, never a person; no production and no paid model",
+    "generated_projects_carry_it": false
+  },
   "solution_modules": {
     "enabled": true,
     "registry": "config/universes.json",

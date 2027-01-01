@@ -218,6 +218,7 @@ class Builder:
             stats["bronze"] += len(bronze)
             stats["silver"] += len(silver)
             stats["quarantine"] += len(quarantine)
+            self._count_reasons(stats, quarantine)
             record["rows_read"] += len(rows)
             self._check_batch(stats, table, clock0)
         self._check_rate(stats, table)
@@ -238,7 +239,17 @@ class Builder:
         if incremental.is_incremental(table) and stats["read"] < int(self.policy["incremental"]["quarantine_min_rows"]):
             return
         if stats["read"] and stats["quarantine"] / stats["read"] > limit:
-            raise BuildStopped(f"quarantine rate {stats['quarantine'] / stats['read']:.2%} above {limit:.0%} in {table['name']}")
+            reasons = sorted(stats.get("reasons", {}).items(), key=lambda item: -item[1])[:3]
+            why = "; ".join(f"{count} rows: {reason}" for reason, count in reasons)
+            raise BuildStopped(f"quarantine rate {stats['quarantine'] / stats['read']:.2%} above {limit:.0%} in {table['name']}" + (f" ({why})" if why else ""))
+
+    @staticmethod
+    def _count_reasons(stats: dict[str, Any], quarantine: list[list[Any]]) -> None:
+        """Why rows were set aside, by rule and column (never values)."""
+        reasons = stats.setdefault("reasons", {})
+        for item in quarantine:
+            reason = f"{item[2]} on {item[3]}"
+            reasons[reason] = reasons.get(reason, 0) + 1
 
     def _load_incremental(self, source: Any, table: dict[str, Any], run_id: str, record: dict[str, Any], clock0: float,
                           load_ts: datetime) -> dict[str, Any]:
@@ -319,6 +330,7 @@ class Builder:
             stats["bronze"] += len(bronze)
             stats["silver"] += len(upserts)
             stats["quarantine"] += len(quarantine)
+            self._count_reasons(stats, quarantine)
             record["rows_read"] += len(rows)
             self._check_batch(stats, table, clock0)
         sliced = mode == "watermark" and stats["read"] >= remaining

@@ -8,6 +8,8 @@
   Tripulacoes ativas: Engenharia de Dados, Analise e Visualizacao, ML, IA e Chatbot
   (`python scripts/synapse_crew.py plan|run --crew data_engineering|analytics|ml|ai|chatbot`);
   aprovacoes nunca sao feitas pela tripulacao.
+- Demonstracao com dados inventados: `python scripts/synapse_demo.py create|drop`
+  (`docs/specifications/demo.md`); inicio de projeto real: `python scripts/synapse_kickoff.py <questionario>`.
 - Acoes destrutivas ou externas seguem a matriz de autonomia de `config/harness_engineering_policy.json`.
 - Envie apenas arquivos e trechos relevantes. Comprima contexto grande antes do modelo.
 - Limite respostas locais normalmente a 512 tokens e contexto a 4096 tokens.
