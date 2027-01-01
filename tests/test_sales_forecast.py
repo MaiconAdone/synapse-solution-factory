@@ -270,3 +270,10 @@ def test_weekly_history_needs_fifty_weeks(tmp_path):
     ml.init("vendas_por_semana", "total_vendido")
     with pytest.raises(UnsupervisedError, match="at least 50"):
         ml.train()
+
+
+def test_the_month_closes_at_local_midnight():
+    from datetime import datetime, timezone
+
+    moment = datetime(2026, 7, 1, 0, 30, tzinfo=timezone.utc)
+    assert serving._local_day(moment.isoformat()) == moment.astimezone().date()

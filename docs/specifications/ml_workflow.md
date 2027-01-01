@@ -119,7 +119,11 @@ Parametros em `config/ml_policy.json#forecasting`; codigo em `scripts/synapse_li
 - Faixa provavel: feita para conter cerca de 80% dos casos, pelos erros desses testes; a cobertura e medida deixando um momento de fora.
 - Avisos do QA: ganho em poucos momentos, previsao sempre acima ou abaixo, faixa estreita, menos de dois anos de historico.
 - `export` grava `<dataset>_forecast` e rascunha o KPI e o grafico (realizado, previsto e faixa).
-- Dado novo derruba a aprovacao: a cada periodo fechado, `serve`, `train` e nova aprovacao do dono.
+- Dado novo derruba a aprovacao: a cada periodo fechado, `serve`, `train` e nova aprovacao do dono. A rotina diaria
+  (`synapse_ops.py run --trigger scheduled`) faz os dois primeiros e para na aprovacao.
+- Acompanhamento (`#forecasting.tracking`): cada previsao aprovada fica em `artifacts/ml/forecast_history.jsonl`; `track` compara
+  com os periodos fechados, e o `export` leva o erro medio e o acerto da faixa ao painel. Cada periodo e julgado pela
+  previsao aprovada mais recente que o anunciou. O dono define `acceptable_error` (0.15 = 15%); sem ele, so a faixa gera alerta.
 - Limites: total da empresa; promocoes, precos e entrada ou saida de clientes grandes nao entram.
 
 ## Integracao

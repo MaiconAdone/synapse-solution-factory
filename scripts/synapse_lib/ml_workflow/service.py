@@ -23,6 +23,7 @@ from scripts.synapse_lib.ml_workflow.association_project import AssociationMixin
 from scripts.synapse_lib.column_names import code_columns, is_sensitive
 from scripts.synapse_lib.ml_workflow.forecasting_project import ForecastMixin, frequency_of, parse_period
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError
+from scripts.synapse_lib.ml_workflow.forecast_tracking import TrackingMixin, acceptable_error
 from scripts.synapse_lib.ml_workflow.unsupervised_project import OWNER_KEYS, UnsupervisedMixin
 from scripts.synapse_lib.model_service import ModelService, ModelServiceError
 from scripts.synapse_lib.qa.ml_qa import run_ml_qa
@@ -61,7 +62,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-class MlProject(UnsupervisedMixin, AssociationMixin, ForecastMixin):
+class MlProject(UnsupervisedMixin, AssociationMixin, ForecastMixin, TrackingMixin):
     """ML workflow inside one project folder, with that folder's own policies."""
 
     def __init__(self, root: Path) -> None:
@@ -420,6 +421,8 @@ class MlProject(UnsupervisedMixin, AssociationMixin, ForecastMixin):
             missing = self.owner_check(spec, evaluation)
             if missing:
                 raise MlError("the owner's part is missing: " + "; ".join(missing))
+        if spec.get("frequency"):
+            acceptable_error(spec)  # a wrong limit is refused before anything is registered
         registered = ModelService(self.root).register(candidate["artifact"], evaluation["chosen"]["metrics"], {
             "approved_by": approver, "spec_hash": evaluation["spec_hash"], "dataset": spec["dataset"],
             "dataset_version": evaluation["dataset"]["version"],
@@ -430,6 +433,8 @@ class MlProject(UnsupervisedMixin, AssociationMixin, ForecastMixin):
         if spec["problem_type"] in self.policy["unsupervised"]["tasks"]:  # what the owner decided, frozen with the approval
             record["owner_decisions"] = {key: spec[key] for key in OWNER_KEYS if key in spec}
         self._write(self.approval_path, record)
+        if spec.get("frequency"):
+            self.remember_forecast(spec, evaluation, record)
         return record
 
     def _approved(self) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:

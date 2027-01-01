@@ -153,7 +153,7 @@ def _framing(ws: Workspace) -> dict[str, Any]:
         lines = [f"Problema: prever `{spec['target']}` dos proximos {spec['horizon']} {unit} no dataset {spec['dataset']}.",
                  f"Candidatos: {', '.join(spec['algorithms'])}; testados em ate {spec['split']['max_folds']} momentos do passado, so com o que se sabia em cada um.",
                  "Referencia: o melhor entre repetir o ultimo valor e repetir o mesmo periodo do ano anterior."]
-        decisions.append(f"Confirmar com o dono o horizonte ({spec['horizon']} {unit}) e o erro aceitavel.")
+        decisions.append(f"Confirmar com o dono o horizonte ({spec['horizon']} {unit}) e o erro medio aceitavel (acceptable_error, 0.15 = 15%): acima dele o Synapse avisa.")
         return {"summary": lines, "facts": {"problem_type": "forecasting", "missing": missing}, "decisions": decisions}
     if spec["problem_type"] in ws.project.policy["unsupervised"]["tasks"]:
         lines = [f"Problema: {spec['problem_type']} (sem alvo) no dataset {spec['dataset']}; metrica principal {spec['primary_metric']}.",
@@ -282,7 +282,7 @@ def _review(ws: Workspace) -> dict[str, Any]:
             decisions.insert(0, "Exportar segmentos, anomalias ou regras para a camada curada (synapse_ml.py export) e usar nos KPIs.")
         if spec.get("frequency"):
             decisions = ["Exportar a previsao para o painel (synapse_ml.py export).",
-                         "A cada periodo fechado: publicar o DW (synapse_de.py serve), treinar de novo e pedir nova aprovacao da previsao.",
+                         "Agendar a rotina diaria (synapse_ops.py schedule): quando o periodo fecha, ela publica o DW, compara previsto e vendido e prepara a nova previsao para o dono aprovar.",
                          "Fazer o UAT com o dono do modelo e registrar o aceite (synapse_qa.py)."]
         if spec.get("problem_type") == "association":
             decisions[2] = f"Checar as regras em cada carga nova: {ws.project.association_policy['monitor_command']}"

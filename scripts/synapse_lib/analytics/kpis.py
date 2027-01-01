@@ -155,7 +155,7 @@ def compute_series(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str
 
 def compute_forecast(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str, float, float, float]]:
     """(period, forecast, low, high) of the periods ahead; [] when the chart has no forecast."""
-    names = chart.get("forecast")
+    names = chart.get("forecast") or chart.get("check")
     if not names:
         return []
     x, value, low, high = (table.column(c) for c in (chart["x"], names["value"], names["low"], names["high"]))

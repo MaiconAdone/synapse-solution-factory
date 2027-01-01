@@ -153,6 +153,7 @@
   "operations": {
     "policy_file": "config/operations_policy.json",
     "monitor": "scripts/synapse_lib/operations/monitor.py",
+    "forecast_followup": "scripts/synapse_lib/operations/forecast_followup.py",
     "cli": "scripts/synapse_ops.py",
     "eval_command": "python scripts/run_evals.py operations"
   },

@@ -14,6 +14,7 @@ from scripts.synapse_lib.analytics.dashboard import render_dashboard
 from scripts.synapse_lib.analytics.design import lint_chart
 from scripts.synapse_lib.analytics.drafts import data_problems
 from scripts.synapse_lib.analytics.kpis import AnalyticsError, CuratedTable, compute_forecast, compute_kpi, compute_series, is_fresh, load_policy
+from scripts.synapse_lib.analytics.ml_segments import expired_forecast
 from scripts.synapse_lib.analytics.powerbi import export_kit
 from scripts.synapse_lib.data_layers.store import DatasetStore
 
@@ -27,6 +28,7 @@ class AnalyticsProject:
         self.dashboard_doc = dashboard if dashboard is not None else self._load(files["dashboard"], files["dashboard_template"])
         self.store = DatasetStore(self.root)
         self._tables: dict[str, CuratedTable] = {}
+        self._notes: dict[str, str | None] = {}
 
     def _load(self, relative: str, template: str) -> dict[str, Any]:
         path = self.root / relative
@@ -65,13 +67,15 @@ class AnalyticsProject:
         if problems:
             raise AnalyticsError("; ".join(problems))
         kpis = [compute_kpi(self.table(spec["dataset"]), spec) for spec in self.kpis_doc["kpis"]]
+        for kpi in kpis:
+            kpi["note"] = self.forecast_note(kpi["dataset"])
         shown = {k["id"]: k for k in kpis}
         charts, issues = [], []
         for chart in self.dashboard_doc.get("charts", []):
             table = self.table(chart["dataset"])
             series = compute_series(table, chart)
             issues += lint_chart(chart, len(series), self.policy)
-            charts.append({"spec": chart, "series": series, "forecast": compute_forecast(table, chart), "dataset": table.dataset, "version": table.manifest["version"]})
+            charts.append({"spec": chart, "series": series, "forecast": compute_forecast(table, chart), "note": self.forecast_note(chart["dataset"]), "dataset": table.dataset, "version": table.manifest["version"]})
         fresh = {name: is_fresh(table.manifest, int(self.policy["freshness_max_days"])) for name, table in self._tables.items()}
         return {
             "kpis": [shown[k] for k in self.dashboard_doc.get("kpis", [])] or kpis,
@@ -81,6 +85,11 @@ class AnalyticsProject:
             "freshness": fresh,
             "passed": all(k["reconciled"] for k in kpis) and not issues and all(fresh.values()),
         }
+
+    def forecast_note(self, dataset: str) -> str | None:
+        if dataset not in self._notes:
+            self._notes[dataset] = expired_forecast(DatasetStore(self.root), dataset)
+        return self._notes[dataset]
 
     def spec_hash(self) -> str:
         """Hash of the KPI and dashboard definitions (instructions ignored): approvals are tied to it."""
@@ -100,6 +109,7 @@ class AnalyticsProject:
             "charts": [{"id": c["spec"].get("id"), "type": c["spec"].get("type"), "title": c["spec"].get("title"), "dataset": c["dataset"],
                         "version": c["version"], "points": len(c["series"])} for c in result["charts"]],
             "design_issues": result["design_issues"],
+            "warnings": sorted({c["note"] for c in result["charts"] if c.get("note")}),
             "freshness": result["freshness"],
         }
 

@@ -93,10 +93,40 @@ def _line_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str
     )
 
 
+def _warning(note: str | None) -> str:
+    return f"<p class='warnings'>{escape(note)}</p>" if note else ""
+
+
+def _check_chart(series: list[tuple[str, float]], unit: str, style: dict[str, str], announced: list[tuple[str, float, float, float]]) -> str:
+    """One column per closed period: the announced range, a dash where the forecast was and a dot where sales ended."""
+    planned = {f[0]: f for f in announced}
+    points = [(name, value, planned[name]) for name, value in series if name in planned]
+    if not points:
+        return "<p class='empty'>Sem dados</p>"
+    width, height, pad = 520, 260, 44
+    low, high = min(min(v, f[2]) for _, v, f in points), max(max(v, f[3]) for _, v, f in points)
+    span, step = (high - low) or 1.0, (width - 2 * pad) / len(points)
+    xs = [pad + (i + 0.5) * step for i in range(len(points))]
+    half = min(18.0, step / 3)
+
+    def at(value: float) -> float:
+        return height - pad - (value - low) / span * (height - 2 * pad)
+
+    marks = "".join(
+        f"<rect x='{x - half:.1f}' y='{at(f[3]):.1f}' width='{2 * half:.1f}' height='{max(at(f[2]) - at(f[3]), 1):.1f}' fill='{style['accent']}' fill-opacity='0.18' rx='2'/>"
+        f"<line x1='{x - half:.1f}' x2='{x + half:.1f}' y1='{at(f[1]):.1f}' y2='{at(f[1]):.1f}' stroke='{style['accent']}' stroke-width='3' stroke-dasharray='6 5'/>"
+        f"<circle cx='{x:.1f}' cy='{at(v):.1f}' r='5' fill='{style['accent'] if f[2] <= v <= f[3] else '#b45309'}'/>"
+        for x, (_, v, f) in zip(xs, points))
+    top = min(at(points[-1][1]), at(points[-1][2][3])) - 10
+    return (f"<svg viewBox='0 0 {width} {height}' width='100%'>{marks}"
+            f"<text x='{min(xs[-1] + 40, width - 4):.1f}' y='{max(top, 16):.1f}' text-anchor='end' class='value'>{escape(format_value(points[-1][1], unit))}</text>"
+            f"{_period_labels(xs, [name for name, _, _ in points], height - 12)}</svg>")
+
+
 def render_dashboard(spec: dict[str, Any], kpis: list[dict[str, Any]], charts: list[dict[str, Any]], style: dict[str, str], issues: list[dict[str, str]]) -> str:
     tiles = "".join(
         f"<div class='tile'><div class='label'>{escape(k['title'])}</div><div class='kpi'>{escape(format_value(k['value'], k['format']))}</div>"
-        f"<div class='meta'>{'validado na fonte' if k['reconciled'] else 'NAO reconciliado'} - {escape(k['dataset'])}@{escape(k['version'])}</div></div>"
+        f"<div class='meta'>{'validado na fonte' if k['reconciled'] else 'NAO reconciliado'} - {escape(k['dataset'])}@{escape(k['version'])}</div>{_warning(k.get('note'))}</div>"
         for k in kpis
     )
     blocks = []
@@ -104,15 +134,17 @@ def render_dashboard(spec: dict[str, Any], kpis: list[dict[str, Any]], charts: l
         unit = chart["spec"].get("unit", "number")
         kind = chart["spec"]["type"]
         ahead = chart.get("forecast") or []
-        svg = _line_chart(chart["series"], unit, style, ahead) if kind == "line" else _bar_chart(chart["series"], unit, style, horizontal=kind == "bar")
+        check = bool(chart["spec"].get("check"))
+        svg = _check_chart(chart["series"], unit, style, ahead) if check else _line_chart(chart["series"], unit, style, ahead) if kind == "line" else _bar_chart(chart["series"], unit, style, horizontal=kind == "bar")
         summary = "; ".join(f"{label}: {format_value(value, unit)}" for label, value in chart["series"][-12:])
         legend = ""
         if ahead:
             summary += "; previsto: " + "; ".join(f"{p}: {format_value(v, unit)} (de {format_value(lo, unit)} a {format_value(hi, unit)})" for p, v, lo, hi in ahead)
-            legend = "<p class='meta'>Linha cheia: realizado. Tracejada: previsto. Area clara: faixa provavel, cerca de 8 em cada 10 casos.</p>"
+            legend = ("<p class='meta'>Ponto: vendido (laranja quando saiu da faixa). Traco: previsto. Area clara: faixa provavel.</p>" if check else
+                      "<p class='meta'>Linha cheia: realizado. Tracejada: previsto. Area clara: faixa provavel, cerca de 8 em cada 10 casos.</p>")
         blocks.append(
             f"<section class='chart'><h2>{escape(chart['spec']['title'])}</h2>"
-            f"<div role='img' aria-label='{escape(summary, quote=True)}'>{svg}</div>{legend}"
+            f"<div role='img' aria-label='{escape(summary, quote=True)}'>{svg}</div>{legend}{_warning(chart.get('note'))}"
             f"<p class='meta'>Fonte: {escape(chart['dataset'])}@{escape(chart['version'])}</p></section>"
         )
     warnings = "".join(f"<li>{escape(item['chart'])}: {escape(item['code'])} - {escape(item['detail'])}</li>" for item in issues)

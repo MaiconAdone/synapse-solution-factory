@@ -106,6 +106,16 @@
     "interval": 0.8,
     "qa": {"min_share_of_moments_better": 0.5, "max_bias": 0.1, "min_interval_coverage": 0.6},
     "export": "<dataset>_forecast: history, forecast and range, for the dashboard",
+    "tracking": {
+      "misses_in_a_row": 2,
+      "error_window": {"month": 3, "week": 4},
+      "min_periods_for_error": 2,
+      "grace_days": {"month": 10, "week": 5},
+      "history": "artifacts/ml/forecast_history.jsonl",
+      "report": "artifacts/ml/forecast_tracking.json",
+      "command": "python scripts/synapse_ml.py track",
+      "rule": "each approved forecast is compared with the closed periods; alert when sales leave the range in 2 periods in a row or when the average error passes the owner's acceptable_error; an expired forecast stays on the dashboard with a warning; the daily routine prepares the next one and stops at the owner's approval"
+    },
     "refresh": "each closed period: synapse_de.py serve, then train; the new forecast needs the owner's approval again"
   },
   "monitoring": {

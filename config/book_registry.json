@@ -1252,6 +1252,18 @@
         "config/ml_policy.json",
         "config/data_engineering_policy.json"
       ]
+    },
+    {
+      "id": "forecast-follow-up",
+      "decision": "Every approved sales forecast is kept and compared with each closed period. Alert when sales leave the range in 2 periods in a row or when the average error passes the limit set by the owner; an expired forecast stays on the dashboard with a warning. The daily routine prepares the next forecast and stops at the owner's approval.",
+      "basis": "own decision confirmed by the user on 2026-12-31; no book in the registry covers forecasting",
+      "applied_in": [
+        "scripts/synapse_lib/ml_workflow/forecast_tracking.py",
+        "scripts/synapse_lib/operations/forecast_followup.py",
+        "scripts/synapse_lib/analytics/ml_segments.py",
+        "config/ml_policy.json",
+        "config/operations_policy.json"
+      ]
     }
   ]
 }

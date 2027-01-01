@@ -11,6 +11,7 @@
     python scripts/synapse_ml.py monitor    # referencia de drift (artifacts/ml/reference.jsonl)
     python scripts/synapse_ml.py monitor --dataset <curado novo>   # associacao: as regras aprovadas ainda valem?
     python scripts/synapse_ml.py export     # segmentos ou anomalias aprovados -> nova versao na camada curada
+    python scripts/synapse_ml.py track      # previsao: o que foi previsto x o que aconteceu nos periodos fechados
     python scripts/synapse_ml.py status
 """
 
@@ -36,7 +37,7 @@ def _print(payload) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Synapse predictive ML workflow.")
-    parser.add_argument("command", choices=("init", "train", "confirm", "card", "monitor", "export", "status"))
+    parser.add_argument("command", choices=("init", "train", "confirm", "card", "monitor", "export", "track", "status"))
     parser.add_argument("--dataset", default="", help="init: curated dataset name; monitor (association): newer curated dataset to check")
     parser.add_argument("--label", default="", help="init: target column (anomaly: optional column of known incidents)")
     parser.add_argument("--task", default="", help="init: supervised (default), clustering, anomaly, association or forecasting")
@@ -79,6 +80,10 @@ def main() -> int:
         if args.command == "export":
             _print(project.export())
             return 0
+        if args.command == "track":
+            result = project.track()
+            _print(result)
+            return 1 if any(a["kind"] != "forecast_expired" for a in result["alerts"]) else 0
         evaluation, approval = (project.evaluation(), project.approval()) if project.spec_path.exists() else (None, None)
         _print({"spec": project.spec_path.exists(), "evaluated": bool(evaluation), "passed": bool(evaluation and evaluation["passed"]),
                 "approved": bool(approval), "model_id": (approval or {}).get("model_id")})

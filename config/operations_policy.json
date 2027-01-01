@@ -6,6 +6,7 @@
   "reference_implementation": {
     "monitor": "scripts/synapse_lib/operations/monitor.py",
     "schedule": "scripts/synapse_lib/operations/schedule.py",
+    "forecast_followup": "scripts/synapse_lib/operations/forecast_followup.py",
     "evaluation": "scripts/synapse_lib/operations/evaluation.py",
     "cli": "scripts/synapse_ops.py",
     "eval_cases": "evals/operations_cases.jsonl"
@@ -34,7 +35,14 @@
     "readiness_drop": "high",
     "table_missing": "critical",
     "drift": "high",
-    "source_unreachable": "critical"
+    "source_unreachable": "critical",
+    "forecast_outside_range": "high",
+    "forecast_error_above_limit": "high",
+    "forecast_refused": "high",
+    "forecast_expired": "medium",
+    "forecast_series_changed": "medium",
+    "forecast_refresh_failed": "medium",
+    "forecast_followup_failed": "medium"
   },
   "improvement_loop": {
     "capture_severities": ["critical", "high"],
@@ -49,5 +57,9 @@
   },
   "schedule_defaults": {"frequency": "DAILY", "time": "06:00", "task_prefix": "Synapse QA de dados"},
   "exit_codes": {"ok": 0, "alerts_below_critical": 0, "critical_alert": 1},
-  "rule": "Monitoring is read-only and never fixes data by itself; alerts and retraining requests wait for a human."
+  "forecast_followup": {
+    "triggers": ["manual", "scheduled"],
+    "rule": "only when a month or week closed: republish the approved warehouse to datasets/curated, compare the approved forecast with what happened (config/ml_policy.json#forecasting.tracking), train a candidate and stop at the owner's approval"
+  },
+  "rule": "Monitoring is read-only on the company's data and never fixes data by itself; alerts, retraining requests and new forecasts wait for a human."
 }

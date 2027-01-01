@@ -9,12 +9,13 @@ approves again (synapse_analytics.py confirm).
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.data_layers.store import DatasetStore
 
-STEPS = {"ml_clustering": "segments", "ml_anomaly": "anomalies", "ml_association": "rules", "ml_forecasting": "forecast"}
+STEPS = {"ml_clustering": "segments", "ml_anomaly": "anomalies", "ml_association": "rules", "ml_forecasting": "forecast", "ml_forecast_check": "forecast_check"}
 
 
 def ml_datasets(root: Path, layer: str = "curated") -> list[dict[str, Any]]:
@@ -39,6 +40,27 @@ def ml_datasets(root: Path, layer: str = "curated") -> list[dict[str, Any]]:
     return found
 
 
+def expired_forecast(store: DatasetStore, dataset: str, today: date | None = None, layer: str = "curated") -> str | None:
+    """Warning for a dashboard that still shows a forecast whose first period already closed; None while it is valid."""
+    manifest = store.manifest(layer, dataset)
+    step = next((t for t in manifest.get("transformations", []) if t.get("step") == "ml_forecasting"), None)
+    if step is None:
+        return None
+    header, rows, _ = store.read(layer, dataset)
+    known = max((str(r[header.index("periodo")]) for r in rows if r[header.index("realizado")] not in (None, "")), default="")
+    parent = (manifest.get("parents") or [{}])[0].get("dataset", "")
+    closed = known
+    if parent and store.current_version(layer, parent):
+        names, body, _ = store.read(layer, parent)
+        column = names.index("periodo") if "periodo" in names else 0
+        closed = max((str(r[column]) for r in body), default=known)
+    if closed > known:
+        return f"Previsao vencida: {closed} ja fechou e a nova previsao espera a aprovacao do dono."
+    if step.get("valid_until") and (today or date.today()).isoformat() > step["valid_until"]:
+        return f"Previsao vencida: sem vendas novas desde {known}."
+    return None
+
+
 def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """KPI and chart drafts for every ML dataset; features maps dataset -> numeric columns to profile."""
     kpis: list[dict[str, Any]] = []
@@ -61,6 +83,14 @@ def proposals(root: Path, features: dict[str, list[str]] | None = None) -> tuple
             charts.append({"id": f"{name}_por_periodo", "type": "line", "title": "Vendas realizadas e previstas, com a faixa provavel (revise a mensagem com o dono)",
                            "dataset": name, "x": "periodo", "y": {"agg": "sum", "column": "realizado"}, "sort": "natural", "last_n": 12, "unit": "currency_brl",
                            "forecast": {"value": "previsto", "low": "minimo", "high": "maximo"}, "source": "ml_forecast"})
+        elif item["kind"] == "forecast_check":
+            kpis.append({"id": f"{name}_erro_medio", "title": "Erro medio da previsao nos periodos fechados", "dataset": name,
+                         "measure": {"agg": "avg", "column": "erro"}, "format": "percent", "source": "ml_forecast", "target": None})
+            kpis.append({"id": f"{name}_na_faixa", "title": "Periodos fechados dentro da faixa prevista", "dataset": name,
+                         "measure": {"agg": "avg", "column": "na_faixa"}, "format": "percent", "source": "ml_forecast", "target": None})
+            charts.append({"id": f"{name}_por_periodo", "type": "line", "title": "Previsto e vendido em cada periodo fechado (revise a mensagem com o dono)",
+                           "dataset": name, "x": "periodo", "y": {"agg": "sum", "column": "realizado"}, "sort": "natural", "last_n": 12, "unit": "currency_brl",
+                           "check": {"value": "previsto", "low": "minimo", "high": "maximo"}, "source": "ml_forecast"})
         elif item["kind"] == "rules":
             kpis.append({"id": f"{name}_regras", "title": "Regras de associacao aprovadas", "dataset": name,
                          "measure": {"agg": "count"}, "format": "integer", "source": "ml_rules", "target": None})

@@ -104,7 +104,8 @@ class DataOpsMonitor:
                     last = record
         return last
 
-    def run(self, sources: list[str], drift_pairs: list[dict[str, Any]] | None = None, trigger: str = "manual") -> dict[str, Any]:
+    def run(self, sources: list[str], drift_pairs: list[dict[str, Any]] | None = None, trigger: str = "manual",
+            forecast: dict[str, Any] | None = None) -> dict[str, Any]:
         started = datetime.now(timezone.utc).isoformat()
         alerts: list[dict[str, Any]] = []
         results: list[dict[str, Any]] = []
@@ -129,6 +130,9 @@ class DataOpsMonitor:
             if report.get("status") == "drift":
                 alerts.append({"source": pair.get("name", pair["reference"]), "table": None, "kind": "drift",
                                "severity": self.policy["alert_severity"]["drift"], "detail": f"drift between {pair['reference']} and {pair['current']}", "metric": None})
+        for item in (forecast or {}).get("new_alerts", []):
+            alerts.append({"source": (forecast or {}).get("dataset", "forecast"), "table": None, "kind": item["kind"],
+                           "severity": self.policy["alert_severity"][item["kind"]], "detail": item["detail"], "metric": None})
         for item in alerts:
             self._append(self.alerts_path, {**item, "trigger": trigger, "raised_at": started})
         captured = self._capture(alerts)
@@ -137,6 +141,8 @@ class DataOpsMonitor:
             "alerts": alerts, "critical": sum(1 for a in alerts if a["severity"] == "critical"),
             "improvement_loop_cases": captured, "passed": not any(a["severity"] == "critical" for a in alerts),
         }
+        if forecast:
+            status["forecast"] = {k: forecast.get(k) for k in ("status", "dataset", "last_closed_period", "average_error", "inside_range", "checks", "prepared", "dashboard")}
         self.status_path.parent.mkdir(parents=True, exist_ok=True)
         self.status_path.write_text(json.dumps(status, indent=2, ensure_ascii=False), encoding="utf-8")
         return status

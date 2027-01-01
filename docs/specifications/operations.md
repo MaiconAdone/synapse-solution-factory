@@ -25,6 +25,19 @@ Fonte unica: `config/operations_policy.json`. Configuracao do projeto:
 
 Na primeira execucao (linha de base) so alertas `critical` sao emitidos.
 
+## Previsao de vendas aprovada
+
+Na execucao agendada ou manual, so quando um mes ou uma semana fechou:
+
+1. Publica de novo o DW aprovado na camada curada (`serve`, com a conferencia de totais).
+2. Compara a previsao aprovada com o que aconteceu (`config/ml_policy.json#forecasting.tracking`).
+3. Alerta quando as vendas saem da faixa em 2 periodos seguidos ou quando o erro medio dos ultimos
+   periodos (3 meses ou 4 semanas) passa do limite do dono (`acceptable_error` em `ml/model_spec.json`).
+4. Treina a proxima previsao e para na aprovacao do dono. Se ela nao passar nos portoes, alerta.
+5. Redesenha o painel ja aprovado; previsao vencida continua nele, com aviso.
+
+Cada alerta sai uma vez por periodo. Previsto x vendido: `python scripts/synapse_ml.py track`.
+
 ## Comandos
 
 ```powershell
@@ -36,4 +49,4 @@ python scripts/synapse_ops.py schedule --frequency DAILY --time 06:00
 python scripts/run_evals.py operations
 ```
 
-O monitor so le: nunca corrige dados nem retreina modelos sozinho.
+O monitor so le a fonte: nunca corrige dados nem poe um modelo em uso sozinho.

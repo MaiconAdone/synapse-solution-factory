@@ -107,6 +107,11 @@ def _date(key: Any) -> str | None:
     return f"{text[:4]}-{text[4:6]}-{text[6:]}" if len(text) == 8 else None
 
 
+def _local_day(moment: str) -> date:
+    """The day where the company is: in UTC a month would close hours before its last sales."""
+    return datetime.fromisoformat(moment).astimezone().date()
+
+
 def receipt_path(root: Path, policy: dict[str, Any], project: str) -> Path:
     return root / policy["outputs"]["served"] / f"{project}.json"
 
@@ -163,7 +168,7 @@ def serve(root: Path, policy: dict[str, Any], model: dict[str, Any], target: Any
     if wrong:
         raise ValueError("dataset not released, it does not match the warehouse: " + "; ".join(wrong))
     customers = summarize(target, model, policy["customer_summary"], int(store.policy["extraction"]["max_rows"]))
-    periods = summarize_periods(target, model, policy, date.fromisoformat(str(validation["validated_at"])[:10]))
+    periods = summarize_periods(target, model, policy, _local_day(str(validation["validated_at"])))
     period = {"since": _date(since) if since else None, "rows_in_warehouse": total, "rows_served": len(rows), "complete": since is None}
     source = {"source_id": model["target"], "engine": target.dialect.name, "data_model": model["project"], "model_hash": model_hash(model),
               "env": target.env, "table": target.q("gold", fact["name"]).replace('"', ""), "truncated": False, "masked_columns": [], "period": period,

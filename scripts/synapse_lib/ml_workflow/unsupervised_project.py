@@ -12,7 +12,7 @@ from typing import Any
 from scripts.synapse_lib.column_names import behavior, code_columns, is_sensitive
 from scripts.synapse_lib.ml_workflow.unsupervised import UnsupervisedError, cluster, detect
 
-OWNER_KEYS = ("segment_names", "segment_names_previous", "owner_review", "approved_rules")  # filled by the owner after train; outside the spec hash
+OWNER_KEYS = ("segment_names", "segment_names_previous", "owner_review", "approved_rules", "acceptable_error")  # filled by the owner after train; outside the spec hash
 
 
 def _number(value: Any) -> float | None:
@@ -242,7 +242,10 @@ class UnsupervisedMixin:
         """Write the approved segments, anomaly scores or association rules as a new curated dataset, with lineage."""
         spec, evaluation, approval = self._approved()  # type: ignore[attr-defined]
         if spec.get("frequency"):
-            return self._with_analytics(self.export_forecast(spec, evaluation, approval), [])  # type: ignore[attr-defined]
+            result = self.export_forecast(spec, evaluation, approval)  # type: ignore[attr-defined]
+            if self.tracking:  # type: ignore[attr-defined]
+                result["checks_dataset"] = self.write_checks(spec, self.track()["checks"])  # type: ignore[attr-defined]
+            return self._with_analytics(result, [])
         if spec["problem_type"] not in self.policy["unsupervised"]["tasks"]:
             raise UnsupervisedError("export is for forecasts and models without a target (clustering, anomaly, association)")
         if spec["problem_type"] == "association":

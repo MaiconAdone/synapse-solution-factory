@@ -64,8 +64,8 @@ class ForecastMixin:
             "frequency": frequency, "season_length": rules["season_length"], "horizon": rules["horizon"],
             "algorithms": self.policy["forecasting"]["candidates"], "primary_metric": self.policy["primary_metric"]["forecasting"],
             "split": {"method": "rolling_origin", "min_train": rules["min_train"], "max_folds": rules["max_folds"], "step": rules.get("fold_step", rules["horizon"])},
-            "decision": None, "success_metric": None, "owner": None,
-            "instructions": "Rascunho. Confirme com o dono: a decisao que a previsao apoia, o erro aceitavel (success_metric), quem responde por ela (owner) "
+            "decision": None, "success_metric": None, "acceptable_error": None, "owner": None,
+            "instructions": "Rascunho. Confirme com o dono: a decisao que a previsao apoia, o erro medio aceitavel (success_metric e, em fracao, acceptable_error: 0.15 = 15%), quem responde por ela (owner) "
                             "e quantos periodos prever (horizon).",
         }
         self._write(self.spec_path, spec)  # type: ignore[attr-defined]
@@ -190,6 +190,7 @@ class ForecastMixin:
         written = self.store.write_rows(layer, f"{spec['dataset'][:54]}_forecast", ["periodo", "realizado", "previsto", "minimo", "maximo"], rows,
                                         parents=[{"layer": layer, "dataset": spec["dataset"], "version": version}],
                                         transformations=[{"step": "ml_forecasting", "model_id": approval["model_id"], "approved_by": approval["confirmed_by"],
-                                                          "frequency": spec["frequency"]}])
+                                                          "frequency": spec["frequency"],
+                                                          "valid_until": self.valid_until(spec, evaluation)}])  # type: ignore[attr-defined]
         return {"dataset": written["dataset"], "layer": layer, "version": written["version"], "rows": written["rows"],
                 "columns_added": ["previsto", "minimo", "maximo"], "model_id": approval["model_id"]}

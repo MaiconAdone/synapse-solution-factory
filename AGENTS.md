@@ -95,7 +95,7 @@
 - ML (`config/ml_policy.json`, `python scripts/synapse_ml.py`): supervisionado com
   baseline no holdout, ou sem alvo (`init --task clustering|anomaly|association`) com silhueta,
   estabilidade e revisao do dono, ou previsao de vendas (`--task forecasting`) testada em varios
-  momentos do passado; `confirm --approver` e do dono do modelo.
+  momentos do passado e acompanhada pela rotina diaria (`synapse_ml.py track`); `confirm --approver` e do dono do modelo.
 - QA segue `config/qa_policy.json` (`python scripts/synapse_qa.py`): plano e
   criterios confirmados no chat, defeitos, UAT antes de prod, lint/tipos/cobertura.
 - CI/CD local sem nuvem/Docker segue `config/cicd_policy.json`

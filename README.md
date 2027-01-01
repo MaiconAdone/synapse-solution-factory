@@ -605,6 +605,8 @@ Sem alvo: segmentacao (`--task clustering`), anomalias (`--task anomaly`) e iten
 que aparecem juntos (`--task association`), com
 `export` dos segmentos para a camada curada. Previsao de vendas (`--task forecasting`)
 por mes ou semana, testada em varios momentos do passado, com faixa provavel no painel.
+A rotina diaria compara previsto e vendido quando o periodo fecha (`synapse_ml.py track`), alerta e prepara a
+proxima previsao para o dono aprovar.
 
 ```powershell
 python .\scripts\synapse_ml.py init --dataset clientes --label churn
