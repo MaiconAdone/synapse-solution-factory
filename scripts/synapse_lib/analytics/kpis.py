@@ -159,7 +159,12 @@ def compute_forecast(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[s
     if not names:
         return []
     x, value, low, high = (table.column(c) for c in (chart["x"], names["value"], names["low"], names["high"]))
-    return sorted((str(r[x]), float(r[value]), float(r[low]), float(r[high])) for r in table.rows if r[value] is not None)
+    ahead = []
+    for row in table.rows:
+        mid, bottom, top = row[value], row[low], row[high]
+        if mid is not None and bottom is not None and top is not None:
+            ahead.append((str(row[x]), float(mid), float(bottom), float(top)))
+    return sorted(ahead)
 
 
 def is_fresh(manifest: dict[str, Any], max_days: int, now: datetime | None = None) -> bool:
