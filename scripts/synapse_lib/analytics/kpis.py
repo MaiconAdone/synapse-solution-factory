@@ -19,6 +19,29 @@ from scripts.synapse_lib.data_quality.profiler import _parse_number
 
 SQL_AGG = {"sum": "SUM({c})", "count": "COUNT(*)", "count_distinct": "COUNT(DISTINCT {c})", "avg": "AVG({c})", "min": "MIN({c})", "max": "MAX({c})"}
 
+WEIGHT_RULE = "over a dataset summarized per month, count and avg need measure.weight (the column with the number of records)"
+
+
+def sql_expression(measure: dict[str, Any]) -> str:
+    """SQL of a measure. With a weight, each row stands for many records: count adds them and avg divides the total by them."""
+    weight = measure.get("weight")
+    if weight and measure["agg"] == "count":
+        return f'SUM("{weight}")'
+    if weight and measure["agg"] == "avg":
+        return f'SUM("{measure["column"]}") / NULLIF(SUM("{weight}"), 0)'
+    return SQL_AGG[measure["agg"]].format(c=f'"{measure.get("column")}"')
+
+
+def measure_value(rows: list[dict[str, Any]], measure: dict[str, Any]) -> float | None:
+    agg, column, weight = measure["agg"], str(measure.get("column") or ""), measure.get("weight")
+    if weight and agg in {"count", "avg"}:
+        records = sum(float(row[weight] or 0) for row in rows)
+        if agg == "count":
+            return records
+        present = [float(row[column]) for row in rows if row[column] is not None]
+        return sum(present) / records if present and records else None
+    return _aggregate([row[column] for row in rows] if column and agg != "count" else rows, agg)
+
 
 class AnalyticsError(ValueError):
     pass
@@ -108,13 +131,15 @@ def compute_kpi(table: CuratedTable, spec: dict[str, Any]) -> dict[str, Any]:
     agg = measure["agg"]
     if agg not in SQL_AGG:
         raise AnalyticsError(f"unsupported aggregation {agg}")
-    column = table.column(measure["column"]) if agg != "count" else None
+    for name in (measure.get("column") if agg != "count" else None, measure.get("weight")):
+        if name:
+            table.column(name)
     for flt in filters:
         table.column(flt["column"])
     selected = [row for row in table.rows if all(_matches(row, flt, table.numeric) for flt in filters)]
-    value = _aggregate([row[column] for row in selected] if column else selected, agg)
+    value = measure_value(selected, measure)
     where, params = _where(filters, table.numeric)
-    expression = SQL_AGG[agg].format(c=f'"{column}"')
+    expression = sql_expression(measure)
     connection = table.sqlite()
     try:
         sql_value = connection.execute(f"SELECT {expression} FROM t{where}", params).fetchone()[0]
@@ -130,6 +155,8 @@ def compute_series(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str
     x = table.column(chart["x"])
     agg = chart["y"]["agg"]
     column = table.column(chart["y"]["column"]) if agg != "count" else None
+    if chart["y"].get("weight"):
+        table.column(chart["y"]["weight"])
     groups: dict[str, list[Any]] = {}
     for row in table.rows:
         if chart.get("forecast") and column and row[column] is None:
@@ -141,8 +168,8 @@ def compute_series(table: CuratedTable, chart: dict[str, Any]) -> list[tuple[str
                 if not key:
                     continue
                 key = key[:7]
-            groups.setdefault(key, []).append(row[column] if column else row)
-    series = [(key, float(_aggregate(values, agg) or 0.0)) for key, values in groups.items()]
+            groups.setdefault(key, []).append(row)
+    series = [(key, float(measure_value(values, chart["y"]) or 0.0)) for key, values in groups.items()]
     order = chart.get("sort", "desc")
     if order in {"desc", "asc"}:
         series.sort(key=lambda item: item[1], reverse=order == "desc")

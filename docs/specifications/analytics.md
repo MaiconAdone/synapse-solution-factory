@@ -19,6 +19,13 @@ Fonte unica: `config/analytics_policy.json`. Universo registrado em
    cada numero) e `powerbi/` (dados, `model.json`, `measures.dax`,
    `expected_kpis.json`, README para reconciliar o relatorio no Power BI Desktop).
 
+## Resumo por mes (fatos muito grandes)
+
+Em `dw_<fato>_resumo` cada linha vale por muitos registros. Contagem e media levam `weight` na medida
+(a coluna com o numero de registros): `{"agg": "avg", "column": "valor", "weight": "registros"}`. Sem ele,
+`validate` recusa o KPI e diz qual coluna usar; minimo, maximo e valores distintos de uma medida nao
+existem no resumo. O rascunho, o painel, o chatbot e as medidas DAX do kit ja usam o peso.
+
 ## Regras de design (lint)
 
 Titulo com a mensagem (minimo 4 palavras), barras a partir de zero, barras

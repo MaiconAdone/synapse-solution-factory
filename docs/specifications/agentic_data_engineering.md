@@ -188,9 +188,15 @@ codigos e nomes das dimensoes e medidas. So roda com modelo confirmado e portoes
 Nao ha tratamento estatistico, porque os dados ja passaram pela Silver e os KPIs precisam ser
 iguais ao DW: linhas e totais sao comparados e, se nao baterem, o dataset nao e liberado.
 Acima do limite da camada curada (200 mil linhas), publica os meses completos mais recentes
-que cabem e informa o periodo. Se ate 10 linhas concentram metade do total de uma medida, avisa o
+que cabem e informa o periodo; para os indicadores, grava tambem `dw_<fato>_resumo` (abaixo). Se ate 10 linhas concentram metade do total de uma medida, avisa o
 dono (provavel erro de digitacao na origem); nada e removido. A tripulacao roda o `serve` depois do build; a pessoa continua
 aprovando os KPIs. Rode de novo depois de cada carga, ou com `--env staging|prod`.
+
+Fato acima do limite ganha `dw_<fato>_resumo`: todo o historico por mes e categoria, com o total de
+cada medida e o numero de registros, igual ao DW. As dimensoes entram da menor para a maior enquanto
+o resumo couber em 100 mil linhas; as que ficam fora sao informadas ao dono. O rascunho de KPIs usa o
+resumo, e nao os meses recentes. Quando nem o ultimo mes cabe linha a linha, so o resumo e gravado:
+ha painel, mas modelos que precisam das linhas pedem um mart (`config/data_engineering_policy.json#month_summary`).
 
 O `serve` tambem grava `dw_<fato>_por_cliente`: uma linha por cliente, com total comprado, numero
 de pedidos, valor medio por pedido e dias desde a ultima compra, sobre todo o historico do DW. Os

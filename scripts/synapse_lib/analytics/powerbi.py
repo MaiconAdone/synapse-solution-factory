@@ -26,7 +26,13 @@ def dax_measure(spec: dict[str, Any], table: CuratedTable) -> str:
     name = spec["title"].replace("]", ")")
     measure, ref = spec["measure"], f"'{table.dataset}'"
     agg = measure["agg"]
-    base = f"COUNTROWS({ref})" if agg == "count" else f"{DAX_AGG[agg]}({ref}[{measure['column']}])"
+    weight = measure.get("weight")
+    if weight and agg == "count":
+        base = f"SUM({ref}[{weight}])"
+    elif weight and agg == "avg":
+        base = f"DIVIDE(SUM({ref}[{measure['column']}]), SUM({ref}[{weight}]))"
+    else:
+        base = f"COUNTROWS({ref})" if agg == "count" else f"{DAX_AGG[agg]}({ref}[{measure['column']}])"
     conditions = []
     for flt in spec.get("filters", []):
         column, numeric = f"{ref}[{flt['column']}]", flt["column"] in table.numeric

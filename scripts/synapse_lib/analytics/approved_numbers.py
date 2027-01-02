@@ -16,7 +16,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from scripts.synapse_lib.analytics.kpis import SQL_AGG, CuratedTable, _where, format_value, load_policy
+from scripts.synapse_lib.analytics.kpis import CuratedTable, _where, format_value, load_policy, sql_expression
 from scripts.synapse_lib.analytics.service import AnalyticsProject
 
 MONTHS = ("janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
@@ -141,7 +141,7 @@ class ApprovedNumbers:
             where, params = _where(chart.get("filters", []), table.numeric)
             x = f'"{table.column(chart["x"])}"'
             group = f"substr({x}, 1, 7)" if chart.get("x_grain") == "month" else x
-            expression = SQL_AGG[chart["y"]["agg"]].format(c=f'"{chart["y"].get("column")}"')
+            expression = sql_expression(chart["y"])
             connection = table.sqlite()
             try:
                 rows = connection.execute(f"SELECT {group}, {expression} FROM t{where} GROUP BY 1", params).fetchall()

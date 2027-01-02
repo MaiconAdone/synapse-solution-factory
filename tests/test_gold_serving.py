@@ -57,8 +57,8 @@ def test_larger_fact_is_served_by_whole_months_and_says_so(tmp_path):
     assert min(r["data_pedido"] for r in rows) >= period["since"]
 
 
-def test_limit_smaller_than_one_month_is_refused(tmp_path):
-    _, model, target = warehouse(tmp_path, limit=50)
+def test_limit_smaller_than_the_months_is_refused(tmp_path):
+    _, model, target = warehouse(tmp_path, limit=2)  # the history has more months than that
     with pytest.raises(ValueError, match="alone passes the limit"):
         serving.serve(tmp_path, POLICY, model, target)
 

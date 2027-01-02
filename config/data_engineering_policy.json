@@ -138,6 +138,10 @@
     "batch_rows": 50000,
     "llm_token_budget_profile": "advanced"
   },
+  "month_summary": {
+    "max_rows": 100000,
+    "rule": "a fact above the row limit of the curated layer is also published as dw_<fact>_resumo: the whole history per month and category, with the total of each measure and the number of records. Dimensions enter from the smallest to the largest while the rows fit; the ones left out are reported. Counts and averages over it need the number of records as weight."
+  },
   "serving_checks": {
     "concentration": {"top_rows": 10, "share": 0.5, "min_rows": 1000},
     "rule": "when up to top_rows rows hold at least share of the total of a measure, the publisher asks the owner whether they are typing errors before any KPI uses the total; nothing is removed"

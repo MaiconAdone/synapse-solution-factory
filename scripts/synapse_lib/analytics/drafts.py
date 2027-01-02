@@ -65,7 +65,17 @@ def data_problems(root: Path, policy: dict[str, Any], kpis: dict[str, Any], dash
             missing.setdefault(dataset, []).append(name)
             continue
         columns = manifests[dataset].get("columns", [])
-        used = [spec.get("x"), spec["measure"].get("column"), *(f.get("column") for f in spec.get("filters", []))]
+        summary = (manifests[dataset].get("source") or {}).get("summary")
+        if summary:
+            weights, measure = summary["weights"], spec["measure"]
+            agg, wanted = measure.get("agg"), summary["count"] if measure.get("agg") == "count" else weights.get(measure.get("column"))
+            if agg == "avg" and wanted is None:
+                problems.append(f"{name}: {dataset} e um resumo por mes; media so existe para {', '.join(weights)}")
+            elif agg in {"count", "avg"} and measure.get("weight") != wanted:
+                problems.append(f"{name}: {dataset} e um resumo por mes; use \"weight\": \"{wanted}\" na medida, ou o numero sai errado")
+            elif agg in {"min", "max", "count_distinct"} and measure.get("column") in weights:
+                problems.append(f"{name}: {dataset} e um resumo por mes; {agg} de {measure['column']} nao existe nele")
+        used = [spec.get("x"), spec["measure"].get("weight"), spec["measure"].get("column"), *(f.get("column") for f in spec.get("filters", []))]
         problems += [f"{name}: a coluna {c} nao existe em {dataset} (colunas: {', '.join(columns)})" for c in dict.fromkeys(used) if c and c not in columns]
     available = ", ".join(manifests) or "nenhum"
     problems = [f"o dataset {d or '(vazio)'} nao existe na camada curada; usado por {', '.join(ids)} (curados: {available})" for d, ids in missing.items()] + problems
@@ -110,12 +120,20 @@ def _business_names(dataset: str, info: dict[str, Any], names: dict[str, Any]) -
 
 def _profile(table: CuratedTable, rules: dict[str, Any]) -> dict[str, Any]:
     """Role of each column: ids, periods, measures (sum or avg), yes/no and categories."""
-    found: dict[str, Any] = {"rows": len(table.rows), "key": None, "ids": [], "periods": [], "sums": [], "avgs": [], "flags": [], "categories": []}
+    summary = (table.manifest.get("source") or {}).get("summary") or {}
+    weights = summary.get("weights", {})
+    found: dict[str, Any] = {"rows": len(table.rows), "weights": weights, "count": summary.get("count"), "key": None, "ids": [], "periods": [], "sums": [], "avgs": [], "flags": [], "categories": []}
     for name in table.header:
         values = [row[name] for row in table.rows if row[name] is not None]
         distinct = set(values)
         tokens = _tokens(name)
         if name.endswith(tuple(rules["ignored_suffixes"])) or MASK in distinct:
+            continue
+        if summary and name in {summary["count"], *weights.values()}:
+            continue  # number of records: the weight of counts and averages, not a measure
+        if summary and name in table.numeric and name not in weights:
+            if 2 <= len(distinct) <= rules["max_category_values"]:  # a code: in a summary only the measures of the fact are amounts
+                found["categories"].append((name, len(distinct)))
             continue
         if tokens & set(rules["id_words"]):
             if len(distinct) == found["rows"] and found["key"] is None:
@@ -162,27 +180,33 @@ def _draft_dataset(name: str, table: CuratedTable, info: dict[str, Any], rules: 
         kpis.append(spec)
         return spec
 
+    def counted() -> dict[str, Any]:
+        return {"agg": "count", **({"weight": info["count"]} if info["count"] else {})}
+
+    def average(column: str) -> dict[str, Any]:
+        return {"agg": "avg", "column": column, **({"weight": info["weights"][column]} if column in info["weights"] else {})}
+
     lead: dict[str, Any] | None = None
     for column in info["sums"][:2]:
         known = next((names[key] for key in ("value", "quantity") if business.get(key) == column), None)
         spec = add(f"{column}_total", known or f"Total de {_label(column)}", {"agg": "sum", "column": column}, unit(column), f"soma, pelo nome da coluna {column}")
         lead = lead or spec
-    count = add("registros", f"Numero de {title}", {"agg": "count"}, "integer", "uma linha por registro" + (f", chave {info['key']}" if info["key"] else ""))
+    count = add("registros", f"Numero de {title}", counted(), "integer", "soma dos registros do resumo por mes" if info["count"] else "uma linha por registro" + (f", chave {info['key']}" if info["key"] else ""))
     if info["sums"]:
         column = info["sums"][0]
-        add(f"{column}_medio", f"Valor medio por {business['row']}" if business.get("value") == column else f"Media de {_label(column)} por registro", {"agg": "avg", "column": column}, unit(column), "total dividido pelo numero de registros")
+        add(f"{column}_medio", f"Valor medio por {business['row']}" if business.get("value") == column else f"Media de {_label(column)} por registro", average(column), unit(column), "total dividido pelo numero de registros")
     for column, yes in info["flags"][:1]:
         if yes is None:
             spec = add(f"{column}_taxa", f"Taxa de {_label(column)}", {"agg": "avg", "column": column}, "percent", f"coluna 0/1 {column}")
         else:
-            spec = add(f"{column}_{yes}", f"Registros com {_label(column)} = {yes}", {"agg": "count"}, "integer", f"coluna de sim ou nao {column}",
+            spec = add(f"{column}_{yes}", f"Registros com {_label(column)} = {yes}", counted(), "integer", f"coluna de sim ou nao {column}",
                        filters=[{"column": column, "op": "in", "value": [yes]}])
         lead = lead or spec
     for column in info["ids"][:1]:
         add(f"{column}_distintos", f"Numero de {_plural(_label(re.sub(r'(^id_|_id$)', '', column)))}", {"agg": "count_distinct", "column": column},
             "integer", f"valores diferentes de {column}")
     for column in info["avgs"][:1 if info["sums"] else 2]:
-        spec = add(f"{column}_media", f"Media de {_label(column)}", {"agg": "avg", "column": column}, unit(column),
+        spec = add(f"{column}_media", f"Media de {_label(column)}", average(column), unit(column),
                    f"media, porque o nome {column} nao indica um valor que se soma")
         lead = lead or spec
     lead = lead or count
@@ -207,17 +231,41 @@ def _draft_dataset(name: str, table: CuratedTable, info: dict[str, Any], rules: 
     return kpis[: rules["kpis_per_dataset"]], charts, lead["id"]
 
 
+def _replaced(name: str, manifests: dict[str, dict[str, Any]]) -> str | None:
+    """Lines or summary per month of the same fact: only one feeds the KPIs, the one that has the whole history."""
+    steps = {str(t.get("step", "")) for t in manifests[name].get("transformations", [])}
+    if "serve_gold" in steps:
+        summary = manifests.get(f"{name[:52]}_resumo")
+        if summary and not _lines_win(manifests[name], summary):
+            return f"linha a linha so cabem os meses mais recentes; os indicadores usam {name[:52]}_resumo, com todo o historico"
+    if "serve_summary" in steps:
+        for other, lines in manifests.items():
+            if f"{other[:52]}_resumo" == name and _lines_win(lines, manifests[name]):
+                return f"resumo antigo: {other} ja tem todo o historico, linha a linha"
+    return None
+
+
+def _lines_win(lines: dict[str, Any], summary: dict[str, Any]) -> bool:
+    complete = ((lines.get("source") or {}).get("period") or {}).get("complete", True)
+    return bool(complete) and str(lines.get("created_at")) > str(summary.get("created_at"))
+
+
 def propose(root: Path, policy: dict[str, Any]) -> dict[str, Any]:
     """KPIs, charts and what was left out (with the reason) for the curated datasets of the project."""
     rules = policy["draft"]
     store = DatasetStore(root)
     skipped: dict[str, str] = {}
     usable: list[tuple[str, CuratedTable, dict[str, Any]]] = []
-    for name, manifest in curated_manifests(root).items():
+    manifests = curated_manifests(root)
+    for name, manifest in manifests.items():
         if any(str(t.get("step", "")).startswith("ml_") for t in manifest.get("transformations", [])):
             continue  # segments, anomalies and rules have their own drafts (ml_segments.py)
         if any(t.get("step") == "serve_periods" for t in manifest.get("transformations", [])):
             skipped[name] = "vendas por periodo para a previsao; os totais ja estao no dataset de vendas"
+            continue
+        replaced = _replaced(name, manifests)
+        if replaced:
+            skipped[name] = replaced
             continue
         if any(t.get("step") == "serve_customers" for t in manifest.get("transformations", [])):
             skipped[name] = "resumo por cliente para segmentacao; os totais ja estao no dataset de vendas"

@@ -32,6 +32,7 @@
   },
   "data_rule": "KPIs and charts read only the curated layer (datasets/curated); every number on screen carries the dataset version it came from.",
   "aggregations": ["sum", "count", "count_distinct", "avg", "min", "max"],
+  "weight_rule": "over a dataset summarized per month and category (dw_<fact>_resumo), count and avg carry weight (the column with the number of records); validate refuses them without it, and min, max or distinct count of a measure",
   "filter_operators": ["=", "!=", ">", ">=", "<", "<=", "in"],
   "formats": ["number", "integer", "currency_brl", "percent"],
   "reconciliation": {
@@ -56,7 +57,7 @@
     "sum_words": ["valor", "receita", "faturamento", "venda", "vendas", "custo", "despesa", "lucro", "quantidade", "qtd", "qtde", "total", "desconto", "frete", "imposto", "volume", "amount", "revenue", "sales", "cost", "quantity"],
     "average_words": ["preco", "unitario", "medio", "media", "taxa", "percentual", "pct", "margem", "nota", "score", "idade", "saldo", "estoque", "limite", "price", "average", "rate", "balance", "stock"],
     "money_words": ["valor", "receita", "faturamento", "custo", "despesa", "lucro", "desconto", "frete", "imposto", "preco", "salario", "saldo", "ticket", "amount", "revenue", "price", "cost"],
-    "business_names": {"rule": "names are suggestions for the business owner: the value of a sales dataset is called sales; any other dataset keeps the name of its columns", "sale_words": ["venda", "vendas", "pedido", "pedidos", "sale", "sales", "order", "orders"], "not_sale_words": ["compra", "compras", "fornecedor", "orcamento", "orcamentos", "devolucao", "devolucoes", "cancelado", "cancelados", "cancelamento", "purchase", "return", "returns"], "value_words": ["valor", "total", "venda", "vendas", "item", "itens", "pedido", "receita", "faturamento", "amount", "revenue", "sales"], "quantity_words": ["quantidade", "qtd", "qtde", "quantity", "vendida", "total", "item", "itens"], "item_words": ["item", "itens", "items"], "technical_words": ["dw", "fato", "fact", "stg", "curated"], "value": "Vendas", "quantity": "Unidades vendidas"},
+    "business_names": {"rule": "names are suggestions for the business owner: the value of a sales dataset is called sales; any other dataset keeps the name of its columns", "sale_words": ["venda", "vendas", "pedido", "pedidos", "sale", "sales", "order", "orders"], "not_sale_words": ["compra", "compras", "fornecedor", "orcamento", "orcamentos", "devolucao", "devolucoes", "cancelado", "cancelados", "cancelamento", "purchase", "return", "returns"], "value_words": ["valor", "total", "venda", "vendas", "item", "itens", "pedido", "receita", "faturamento", "amount", "revenue", "sales"], "quantity_words": ["quantidade", "qtd", "qtde", "quantity", "vendida", "total", "item", "itens"], "item_words": ["item", "itens", "items"], "technical_words": ["resumo", "dw", "fato", "fact", "stg", "curated"], "value": "Vendas", "quantity": "Unidades vendidas"},
     "yes_words": ["sim", "s", "yes", "y", "true", "verdadeiro"],
     "no_words": ["nao", "n\u00e3o", "n", "no", "false", "falso"],
     "ignored_suffixes": ["_was_missing", "_is_outlier_iqr", "_is_outlier_zscore"]

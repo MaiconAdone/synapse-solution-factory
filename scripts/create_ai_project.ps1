@@ -2859,6 +2859,7 @@ function Run-ProjectValidation {
         "scripts\synapse_lib\data_engineering\customer_summary.py",
         "scripts\synapse_lib\column_names.py",
         "scripts\synapse_lib\data_engineering\period_summary.py",
+        "scripts\synapse_lib\data_engineering\month_summary.py",
         "scripts\synapse_lib\ml_workflow\forecasting.py",
         "scripts\synapse_lib\ml_workflow\forecasting_project.py",
         "scripts\synapse_lib\ml_workflow\forecast_tracking.py",

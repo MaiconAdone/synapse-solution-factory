@@ -20,6 +20,10 @@ class PostgresDialect:
     param = "%s"
     if_not_exists = True
     types = {"text": "TEXT", "numeric": "NUMERIC", "integer": "BIGINT", "timestamp": "TIMESTAMP", "date": "DATE", "key": "VARCHAR(64)"}
+
+    def whole(self, expression: str) -> str:
+        """Integer part of a positive number."""
+        return f"FLOOR({expression})"
     _object = re.compile(r'"([a-z0-9_]+)"\."([A-Za-z0-9_]+)"')
 
     def qualify(self, schema: str, table: str) -> str:
@@ -77,6 +81,9 @@ class SqliteDialect(PostgresDialect):
     name = "sqlite"
     param = "?"
     types = {"text": "TEXT", "numeric": "REAL", "integer": "INTEGER", "timestamp": "TEXT", "date": "TEXT", "key": "TEXT"}
+
+    def whole(self, expression: str) -> str:
+        return f"CAST({expression} AS INTEGER)"  # FLOOR is optional in SQLite
     _object = re.compile(r'"([a-z0-9_]+?)__([A-Za-z0-9_]+)"')
 
     def qualify(self, schema: str, table: str) -> str:

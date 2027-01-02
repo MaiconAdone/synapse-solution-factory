@@ -274,9 +274,17 @@ def _served(ws: Workspace) -> dict[str, Any]:
              f"colunas: {', '.join(receipt['columns'])}"]
     decisions = [f"{c['rows']} linha(s) concentram {c['share']:.0%} do total de {name}: confirmar com o dono se sao erro de digitacao na origem antes de usar esse total."
                  for name, c in (receipt.get("concentrated") or {}).items()]
+    summary = receipt.get("summary") or {}
+    if summary.get("dataset"):
+        lines.append(f"{summary['dataset']}: todo o historico ({summary['records']} linhas do DW, de {summary['first']} a {summary['last']}) em {summary['rows']} linhas por mes e categoria, igual ao DW (para indicadores e painel).")
+        if summary["left_out"]:
+            decisions.append(f"Fora do resumo por terem valores demais: {', '.join(summary['left_out'])}. Confirmar com o dono se alguma precisa aparecer no painel.")
+        if receipt.get("lines_refused"):
+            lines.append("sem dataset linha a linha: um mes sozinho passa do limite da camada curada; modelos que precisam das linhas pedem um mart.")
     if not period["complete"]:
         lines.append(f"periodo: desde {period['since']}, {period['rows_served']} de {period['rows_in_warehouse']} linhas (limite da camada curada).")
-        decisions.append(f"Os KPIs vao cobrir so desde {period['since']}: confirmar o periodo com o dono do negocio.")
+        if not summary.get("dataset"):
+            decisions.append(f"Os KPIs vao cobrir so desde {period['since']}: confirmar o periodo com o dono do negocio.")
     customers = receipt.get("customers") or {}
     if customers.get("dataset"):
         lines.append(f"{customers['dataset']}: {customers['customers']} clientes, um por linha, com todo o historico ate {customers['last_sale']} (para segmentar clientes).")

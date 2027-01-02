@@ -42,7 +42,7 @@ def default_params(workdir: Path, params: dict[str, str]) -> dict[str, str]:
         elif task == "forecasting" and periods:
             names = [periods[-1]["dataset"]]  # the latest: weekly becomes monthly when the history grows
         else:
-            names = [d["dataset"] for d in found if not d["per_customer"] and not d["per_period"]]
+            names = [d["dataset"] for d in found if not d["per_customer"] and not d["per_period"] and not d["summary"]]
         if len(names) == 1:
             defaults["dataset"] = names[0]
     return defaults
@@ -66,6 +66,7 @@ class Workspace:
                     continue
                 found.append({"dataset": folder.name, "version": manifest["version"], "rows": manifest.get("rows"),
                               "columns": manifest.get("columns"), "created_at": manifest.get("created_at"), "per_customer": bool(behavior(manifest)), "per_period": bool(series(manifest)),
+                              "summary": bool((manifest.get("source") or {}).get("summary")),
                               "published": [(t.get("model_id"), parent.get("version")) for t in manifest.get("transformations") or [] for parent in manifest.get("parents") or []],
                               "model_output": any(str(t.get("step", "")).startswith("ml_") for t in manifest.get("transformations") or [])})
         return found
