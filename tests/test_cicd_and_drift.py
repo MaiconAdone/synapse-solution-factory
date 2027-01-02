@@ -40,6 +40,8 @@ class FakeExecutor:
             failed = mode in self.fail or (in_release and self.smoke_fail)
             payload = {"metrics": self.metrics.get(mode, {"pass_rate": 1.0})}
             return CommandResult(1 if failed else 0, json.dumps(payload))
+        if "pip_audit" in joined:
+            return CommandResult(0, json.dumps({"dependencies": [{"name": "numpy", "version": "2.2.1", "vulns": []}]}))
         stage = "tests" if "pytest" in joined else "validate" if "audit_harness" in joined else "other"
         return CommandResult(1 if stage in self.fail else 0, "")
 
@@ -64,7 +66,7 @@ def pipeline(root, **kwargs):
 def test_ci_runs_stages_in_order_and_builds_a_hashed_bundle(tmp_path):
     root = project(tmp_path)
     run = pipeline(root).run_ci()
-    assert run["passed"] and [step["id"] for step in run["steps"]] == ["validate", "lint", "types", "tests", "coverage", "evals", "build"]
+    assert run["passed"] and [step["id"] for step in run["steps"]] == ["validate", "lint", "types", "dependencies", "tests", "coverage", "evals", "build"]
     manifest = json.loads((root / "artifacts/builds" / run["version"] / "build_manifest.json").read_text(encoding="utf-8"))
     assert manifest["ci_passed"] and "config/cicd_policy.json" in manifest["files"]
     assert set(manifest["gates"]) == set(POLICY["evals_by_universe"]["ia"])
@@ -75,7 +77,7 @@ def test_ci_runs_stages_in_order_and_builds_a_hashed_bundle(tmp_path):
 def test_failures_stop_the_pipeline_and_skip_later_stages(tmp_path):
     root = project(tmp_path)
     tests_failed = pipeline(root, fail={"tests"}).run_ci()
-    assert not tests_failed["passed"] and [s["status"] for s in tests_failed["steps"]] == ["passed", "passed", "skipped", "failed", "skipped", "skipped", "skipped"]
+    assert not tests_failed["passed"] and [s["status"] for s in tests_failed["steps"]] == ["passed", "passed", "skipped", "passed", "failed", "skipped", "skipped", "skipped"]
     eval_failed = pipeline(root, fail={"graph"}).run_ci()
     evals = next(step for step in eval_failed["steps"] if step["id"] == "evals")
     assert evals["status"] == "failed" and evals["detail"]["failed"] == ["graph"] and eval_failed["version"] is None

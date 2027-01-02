@@ -22,6 +22,7 @@
     {"id": "validate", "command": ["{python}", "scripts/audit_harness.py", "--universe", "{universe}"]},
     {"id": "lint", "command": ["{python}", "-m", "ruff", "check", "."]},
     {"id": "types", "command": ["{python}", "-m", "mypy", "--explicit-package-bases", "--ignore-missing-imports", "--follow-imports=silent", "{typed_modules}"]},
+    {"id": "dependencies"},
     {"id": "tests", "command": ["{python}", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp", "artifacts/cicd/pytest-tmp", "tests"],
      "coverage_args": ["--cov={coverage_target}", "--cov-report=json:artifacts/cicd/coverage.json"]},
     {"id": "coverage"},
@@ -56,7 +57,17 @@
   "promotion": {
     "dev": {"from": "build", "requires": ["ci_passed"]},
     "staging": {"from": "dev", "requires": ["ci_passed", "no_regression"]},
-    "prod": {"from": "staging", "requires": ["ci_passed", "no_regression", "named_approver", "qa_release_checks"]}
+    "prod": {"from": "staging", "requires": ["ci_passed", "no_regression", "named_approver", "qa_release_checks", "dependencies_checked"]}
+  },
+  "dependency_audit": {
+    "tool": "pip-audit",
+    "command": "python scripts/synapse_ci.py dependencies",
+    "requirements": ["requirements.txt", "requirements-lake.txt", "requirements-llm.txt", "requirements-multimodal.txt"],
+    "timeout_seconds": 15,
+    "rule": "known vulnerability with a fixed version blocks; without a fix it is a warning; no network = not checked (ci goes on with the notice, prod is blocked)",
+    "sent_outside": "library names and versions only",
+    "exceptions_format": {"id": "CVE-...", "package": "<name>", "reason": "<why it does not apply>", "approver": "<prod approver>", "expires": "YYYY-MM-DD"},
+    "exceptions": []
   },
   "approvers": {
     "prod": ["Maicon Adone"]

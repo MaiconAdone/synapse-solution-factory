@@ -6,6 +6,7 @@
     python scripts/synapse_ci.py promote --env prod --approver "Maicon Adone"   # version from staging
     python scripts/synapse_ci.py rollback --env prod --reason "<texto>" --actor "<nome>"
     python scripts/synapse_ci.py status
+    python scripts/synapse_ci.py dependencies                 # known vulnerabilities of the libraries
     python scripts/synapse_ci.py drift --reference <treino.csv> --current <producao.csv>
     python scripts/synapse_ci.py install-hook [--init-git]
     python scripts/synapse_ci.py serve --env prod [--port 8000]
@@ -48,6 +49,7 @@ def main() -> int:
     rollback.add_argument("--reason", required=True)
     rollback.add_argument("--actor", required=True)
     sub.add_parser("status")
+    sub.add_parser("dependencies")
     drift = sub.add_parser("drift")
     drift.add_argument("--reference", required=True)
     drift.add_argument("--current", required=True)
@@ -78,6 +80,10 @@ def main() -> int:
             _print(report)
             return 1 if report["status"] == "drift" else 0
         pipeline = CicdPipeline(ROOT)
+        if args.command == "dependencies":
+            step = pipeline.dependency_step()
+            _print({"status": step.status, **step.detail})
+            return {"passed": 0, "failed": 1}.get(step.status, 3)
         if args.command == "plan":
             _print(pipeline.plan())
             return 0

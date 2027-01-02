@@ -1,6 +1,6 @@
 """Local CI/CD engine (config/cicd_policy.json): no cloud, no containers.
 
-CI: validate (harness audit) -> tests (pytest) -> evals of the universe (gates of
+CI: validate (harness audit) -> lint -> types -> dependencies (known vulnerabilities) -> tests (pytest) -> evals of the universe (gates of
 evals/quality_gates.yaml) -> build of a versioned bundle with a SHA-256 manifest.
 
 CD: promote dev -> staging -> prod. Each promotion checks the policy
@@ -143,6 +143,8 @@ class CicdPipeline:
                 continue
             if stage["id"] == "evals":
                 result, gates = self._run_evals(universe)
+            elif stage["id"] == "dependencies":
+                result = self.dependency_step()
             elif stage["id"] == "coverage":
                 result = self._coverage_step()
             elif stage["id"] == "build":
@@ -200,6 +202,19 @@ class CicdPipeline:
         if result.returncode != 0:
             detail["output_tail"] = (result.stdout + result.stderr)[-1500:]
         return StepResult(stage["id"], "passed" if result.returncode == 0 else "failed", self._elapsed(started), detail)
+
+    def dependency_step(self) -> StepResult:
+        from scripts.synapse_lib.dependency_audit import DependencyAuditError, audit  # noqa: PLC0415
+
+        rules = self.policy.get("dependency_audit")
+        if not rules:
+            return StepResult("dependencies", "skipped", detail={"reason": "dependency_audit not configured"})
+        started = self.clock()
+        try:
+            detail = audit(self.root, rules, self.policy["approvers"]["prod"], self.executor, self.python)
+        except DependencyAuditError as error:
+            detail = {"status": "failed", "error": str(error)}
+        return StepResult("dependencies", detail.pop("status"), self._elapsed(started), detail)
 
     def _coverage_step(self) -> StepResult:
         if not self.coverage_target():
@@ -313,6 +328,10 @@ class CicdPipeline:
             from scripts.synapse_lib.qa.workspace import QaWorkspace  # noqa: PLC0415
 
             checks.update(QaWorkspace(self.root).release_checks(version))
+        if "dependencies_checked" in rules["requires"] and all(checks.values()):
+            dependencies = self.dependency_step()  # again at release time: new flaws appear after the build
+            checks["dependencies_checked"] = dependencies.status == "passed"
+            record["dependencies"] = dependencies.detail
         record["checks"] = checks
         if not all(checks.values()):
             record.update({"status": "blocked", "finished_at": _now()})
@@ -438,6 +457,14 @@ def render_report(run: dict[str, Any]) -> str:
     if run.get("steps"):
         lines += ["", "| Etapa | Status | ms |", "|-------|--------|----|"]
         lines += [f"| {step['id']} | {step['status']} | {step['duration_ms']} |" for step in run["steps"]]
+    dependencies = next((step["detail"] for step in run.get("steps", []) if step["id"] == "dependencies"), run.get("dependencies"))
+    if dependencies:
+        lines += ["", "## Bibliotecas", ""]
+        lines += [f"- {dependencies[key]}" for key in ("reason", "error") if dependencies.get(key)]
+        for key, label in (("blocking", "bloqueia"), ("warnings", "aviso, ainda sem correcao"), ("accepted", "risco aceito")):
+            lines += [f"- {label}: {item['package']} {item['version']} {item['ids'][0]} -> corrigida em {', '.join(item['fix_versions']) or 'nenhuma versao'}" for item in dependencies.get(key, [])]
+        if dependencies.get("libraries_checked"):
+            lines.append(f"- bibliotecas verificadas: {dependencies['libraries_checked']}")
     if run.get("checks"):
         lines += ["", "## Checks", ""] + [f"- {name}: {value}" for name, value in run["checks"].items()]
     if run.get("regressions"):

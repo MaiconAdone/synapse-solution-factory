@@ -18,6 +18,7 @@ No cloud account, container runtime or external CI service is required.
 | Stage | What runs |
 |-------|-----------|
 | validate | `python scripts/audit_harness.py --universe <universe>` |
+| dependencies | `pip-audit` on the installed libraries and on the `requirements*.txt` files (known vulnerabilities) |
 | tests | `python -m pytest -q tests` with a project-local temp dir (`artifacts/cicd/pytest-tmp`), so admin and non-admin runs never share temp folders |
 | evals | `python scripts/run_evals.py <mode>` for each mode of the universe |
 | build | versioned bundle in `artifacts/builds/<version>/` with `build_manifest.json` (SHA-256 per file, gate metrics, git commit) |
@@ -25,6 +26,20 @@ No cloud account, container runtime or external CI service is required.
 Eval gates per universe: ML `ml`; IA/Chatbolt `rag`, `retrieval`, `graph`,
 `agent`, `fine_tuning`; Hybrid all of them. `voice` and `agentic_coding` run when
 their case files exist (contract check without measured results).
+
+### Library vulnerabilities
+
+`python scripts/synapse_ci.py dependencies` runs the check alone
+(`scripts/synapse_lib/dependency_audit.py`, rules in `dependency_audit` of the policy).
+Only library names and versions are sent to the public database.
+
+- A known vulnerability that already has a fixed version blocks the CI: update the library.
+- Without a fixed version it is a warning in the report.
+- A risk that does not apply is accepted in `dependency_audit.exceptions` with id, package,
+  reason, prod approver and expiry date; after that date it blocks again.
+- Without network the step is `skipped` ("NOT checked"): the CI goes on, prod promotion does not.
+
+Prod promotion repeats the check, because new vulnerabilities appear after the build.
 
 ## CD
 
@@ -35,7 +50,7 @@ Environments are local folders: `artifacts/releases/<env>/<version>/` plus a
 |-----------|----------|
 | build -> dev | CI passed |
 | dev -> staging | CI passed, same version in dev, no regression against staging |
-| staging -> prod | CI passed, same version in staging, no regression against prod, named approver (`Maicon Adone`) |
+| staging -> prod | CI passed, same version in staging, no regression against prod, named approver (`Maicon Adone`), libraries checked without blocking vulnerabilities |
 
 `--version` is optional: without it `promote` takes the version currently in the
 previous environment (the last passing build for dev), e.g.

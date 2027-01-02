@@ -237,6 +237,7 @@
     "pipeline": "scripts/synapse_lib/cicd.py",
     "cli": "scripts/synapse_ci.py",
     "drift_monitor": "scripts/synapse_lib/drift.py",
+    "dependency_audit": "scripts/synapse_lib/dependency_audit.py",
     "environments": ["dev", "staging", "prod"],
     "pre_push_hook": true,
     "requires_cloud_or_containers": false

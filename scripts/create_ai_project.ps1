@@ -2877,6 +2877,7 @@ function Run-ProjectValidation {
         "config\cicd_policy.json",
         "scripts\synapse_ci.py",
         "scripts\synapse_lib\cicd.py",
+        "scripts\synapse_lib\dependency_audit.py",
         "scripts\synapse_lib\drift.py",
         "scripts\synapse_lib\business_transformation.py",
         "evals\business_transformation_cases.jsonl",

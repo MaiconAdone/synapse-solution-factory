@@ -150,7 +150,7 @@ def test_coverage_ratchet(tmp_path):
 
 def test_cicd_runs_quality_stages_and_blocks_prod_on_qa(tmp_path):
     assert [stage["id"] for stage in json.loads((ROOT / "config/cicd_policy.json").read_text(encoding="utf-8-sig"))["stages"]] == [
-        "validate", "lint", "types", "tests", "coverage", "evals", "build"]
+        "validate", "lint", "types", "dependencies", "tests", "coverage", "evals", "build"]
     assert CicdPipeline(ROOT).coverage_target() == "scripts/synapse_lib"
     project = tmp_path / "proj"
     (project / "config").mkdir(parents=True)

@@ -528,6 +528,9 @@ Antes de chamar LLM:
   (smoke, sem regressao, rollback automatico). Prod so com
   `--approver "Maicon Adone"`. O hook `pre-push` e instalado por padrao nos
   projetos criados.
+- Seguranca das bibliotecas: `python scripts/synapse_ci.py dependencies` (pip-audit, etapa do CI e de novo antes de
+  prod) bloqueia falha conhecida que ja tem correcao; sem correcao so avisa. Risco aceito vai em
+  `dependency_audit.exceptions` com motivo, aprovador e validade, nunca por conta propria. So nomes e versoes saem do computador.
 - Drift (ML/Hibrido): `python scripts/synapse_ci.py drift --reference ... --current ...`
   (PSI >= 0.2) abre pedido de retreino pendente de aprovacao e caso no loop de
   melhoria; nunca retreina sozinho.
