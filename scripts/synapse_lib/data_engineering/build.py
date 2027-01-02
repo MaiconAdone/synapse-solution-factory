@@ -86,6 +86,11 @@ class Builder:
             if changed and self.target.env != "dev":
                 raise BuildStopped(f"{layer}.{name} has another layout than the model; rebuild it in {self.target.env} with the DBA (dev rebuilds by itself)")
             replace = changed
+        if layer == "bronze" and exists:  # raw history is never rebuilt: the source gained columns, so does the table
+            have = set(self.target.columns_of(layer, name))
+            missing = [column for column in columns if column[0] not in have] if have else []
+            if missing:
+                self.target.add_columns(layer, name, missing)
         created = self.target.create_table(layer, name, columns, replace=replace)
         if exists and not keep and self.target.env != "dev":
             self.target.execute(f"DELETE FROM {self.target.q(layer, name)}")

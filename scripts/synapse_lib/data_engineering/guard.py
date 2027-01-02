@@ -2,7 +2,8 @@
 
 Writes happen only inside the project schemas of the run environment and the meta
 schema; DROP TABLE only in dev and only on objects the engine created; DROP VIEW (views
-hold no data) in any environment, also only on objects the engine created; some verbs
+hold no data) in any environment, also only on objects the engine created; ALTER TABLE
+only to add one empty column to a table the engine created; some verbs
 are forbidden everywhere. The guard reads the SQL text itself, so it does not trust the
 generator that produced it.
 """
@@ -17,6 +18,7 @@ class GuardRejected(PermissionError):
     pass
 
 
+ADD_COLUMN = re.compile(r'ALTER TABLE (?:"[^"]+"\."[^"]+"|"[^"]+"|`[^`]+`(?:\.`[^`]+`)?) ADD "[A-Za-z0-9_]+" [A-Z0-9]+(?: PRECISION)?(?:\((?:MAX|\d+(?:,\d+)?)\))?')
 QUOTED = re.compile(r'"[^"]*"|\'(?:[^\']|\'\')*\'')
 
 
@@ -44,6 +46,8 @@ class DdlGuard:
             verb = "COPY FROM STDIN"
         if verb is None:
             raise GuardRejected(f"statement not allowed: {text[:40]}")
+        if verb == "ALTER TABLE" and not ADD_COLUMN.fullmatch(text):
+            raise GuardRejected("ALTER TABLE only adds one empty column")
         if ";" in QUOTED.sub("", text).rstrip(";"):
             raise GuardRejected("multiple statements are not allowed")
         if verb == "CREATE SCHEMA":

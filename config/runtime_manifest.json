@@ -86,6 +86,7 @@
     "audit_cli": "scripts/audit_harness.py",
     "reliability_metric": "pass_hat_k",
     "runtime_guard": "scripts/synapse_lib/agent_harness.py",
+    "tool_output_guard": "scripts/synapse_lib/tool_output.py",
     "tool_registry": "config/tool_registry.json",
     "agent_eval_command": "python scripts/run_evals.py agent"
   },

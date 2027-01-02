@@ -244,6 +244,24 @@ Marcacoes (`sensitive_column`, `null_rate_optional`) nao tiram pontos; `critical
 e problemas de tabela contam inteiros; `medium` e `low` de coluna contam pela densidade.
 Dados reais: GCB 57,1 -> 92,2; SAT 49,5 -> 73,9; SANT 54,9 -> 74,6.
 
+### Mudanca na estrutura da fonte (invalidacao em cadeia)
+
+A recomendacao e o modelo guardam a estrutura (tabelas, colunas e tipos, nunca valores) em que se
+basearam. Cada perfil novo do QA e comparado com ela (`structure_watch` na politica):
+
+| Mudanca na fonte | Efeito |
+|---|---|
+| Tabela ou coluna usada pelo modelo sumiu | `confirm`, `build`, `serve`, `stream` e `promote` param; pede `design --force`, que guarda a versao anterior em `artifacts/data_engineering/models_replaced/` |
+| Coluna nova ou de outro tipo em tabela do modelo | a confirmacao vence: `promote` espera novo `confirm`; `build` em dev so avisa |
+| Qualquer mudanca, inclusive tabela nova | a recomendacao e refeita (a tripulacao roda sozinha) |
+| Tabela fora do modelo; `int` para `bigint`; texto maior | nao afeta o modelo |
+
+A Bronze guarda o historico e nunca e refeita: quando a fonte ganha coluna, a tabela ganha a mesma coluna
+vazia (`ALTER TABLE ... ADD`, a unica alteracao de tabela que o guard aceita, so em tabela do Synapse).
+
+A mudanca so aparece quando um perfil novo e gerado (`synapse_data.py quality`, `extract` ou a rotina
+diaria). O relatorio matinal lista os modelos afetados.
+
 ## 13. Comandos
 
 ```powershell

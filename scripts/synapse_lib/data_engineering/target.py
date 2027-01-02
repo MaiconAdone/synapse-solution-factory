@@ -196,6 +196,11 @@ class Target:
             self.owned.add(qualified)
         return created
 
+    def add_columns(self, layer: str, table: str, columns: list[tuple[str, str]]) -> None:
+        """Empty columns at the end of an own table; the rows already there stay as they are."""
+        for name, kind in columns:
+            self.execute(f'ALTER TABLE {self.q(layer, table)} ADD "{name}" {self.dialect.types[kind]}')
+
     def create_index(self, layer: str, table: str, column: str) -> None:
         """Index for key lookups of incremental loads; call right after the table was created."""
         digest = hashlib.sha256(f"{self.schema(layer)}.{table}.{column}".encode()).hexdigest()[:10]

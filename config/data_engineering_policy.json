@@ -149,9 +149,9 @@
   "ddl_guard": {
     "allowed_verbs": ["CREATE SCHEMA", "CREATE TABLE", "CREATE INDEX", "CREATE VIEW", "INSERT", "DELETE", "SELECT"],
     "dev_only_verbs": ["DROP TABLE"],
-    "own_object_verbs": ["DROP VIEW"],
+    "own_object_verbs": ["DROP VIEW", "ALTER TABLE"],
     "forbidden_everywhere": ["TRUNCATE", "ALTER SYSTEM", "GRANT", "REVOKE", "CREATE USER", "CREATE ROLE", "DROP SCHEMA", "DROP DATABASE", "COPY TO", "UPDATE"],
-    "rule": "writes only inside the project schemas of the run environment and the meta schema; DROP TABLE only in dev and only on objects the engine created; DROP VIEW in any environment, only on views the engine created (views hold no data)"
+    "rule": "writes only inside the project schemas of the run environment and the meta schema; DROP TABLE only in dev and only on objects the engine created; DROP VIEW in any environment, only on views the engine created (views hold no data); ALTER TABLE only adds one empty column to a table the engine created (bronze keeps its history when the source gains a column)"
   },
   "autonomy": {
     "agent_alone": ["read sources", "data QA", "advise", "design draft", "plan (dry-run)", "build dev", "validate", "doctor", "lake optimize", "lake history", "lake vacuum dry-run", "watermark show", "stream in dev"],
@@ -203,6 +203,14 @@
     "min_months": 24,
     "edge_tolerance_days": {"month": 3, "week": 2},
     "measure_words_from": "customer_summary"
+  },
+  "structure_watch": {
+    "implementation": "scripts/synapse_lib/data_engineering/structure_watch.py",
+    "compares": "tables, columns and type families of the newest quality report with those the advice and the model were based on; names only, never values",
+    "advice": "any change in the source asks for new advice (read-only, the crew runs it again)",
+    "model_breaking": "a table or column the model uses is gone: confirm, build, serve, stream and promote refuse; design --force keeps the previous version in artifacts/data_engineering/models_replaced",
+    "model_review": "a new column or another type in a table of the model: the confirmation expires, promotion waits for a new confirm and the dev build only warns",
+    "not_affected": "tables outside the model; int to bigint or a longer text; types of files, which are guessed from the content"
   },
   "morning_report": {"time": "09:00", "dir": "artifacts/data_engineering/morning", "task_prefix": "Synapse relatorio matinal"},
   "outputs": {

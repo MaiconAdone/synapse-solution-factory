@@ -11,6 +11,8 @@ trace). The gateway adds what only an execution boundary can guarantee:
   human operator calls ``approve`` (never exposed as an MCP tool);
 - idempotency is real: replaying an idempotency key returns the stored result
   without executing again;
+- what a tool returns is data, never an order: every output is labelled, scanned,
+  cleaned and cut to a size limit before the model reads it (``guard.screen_output``);
 - tools without a registered handler are refused (no invented tools).
 
 Standard library only.
@@ -69,7 +71,7 @@ class ToolGateway:
     ) -> dict[str, Any]:
         args = dict(args or {})
         if idempotency_key and idempotency_key in self._idempotent_results:
-            return {"status": "replayed", "tool": tool, "result": self._idempotent_results[idempotency_key]}
+            return self._deliver("replayed", tool, "result", self._idempotent_results[idempotency_key])
         if tool not in self.handlers:
             return {"status": REFUSED, "tool": tool, "reason": "no handler registered for this tool"}
         screened = self.guard.check_input(json.dumps(args, ensure_ascii=False, default=str))
@@ -84,7 +86,7 @@ class ToolGateway:
                 return {"status": decision.status, "tool": tool, "reason": decision.reason}
             preview = self.handlers[tool](args, True)
             self._simulated.add(signature)
-            return {"status": "simulated", "tool": tool, "preview": preview}
+            return self._deliver("simulated", tool, "preview", preview)
 
         decision = self.guard.authorize(
             tool,
@@ -102,11 +104,16 @@ class ToolGateway:
             result = self.handlers[tool](args, False)
         except Exception as error:  # noqa: BLE001 - tool failures are reported, never hidden
             outcome = self.guard.record_result(tool, ok=False)
-            return {"status": "error", "tool": tool, "error": str(error), "guard": outcome.status}
+            return {**self._deliver("error", tool, "error", str(error)), "guard": outcome.status}
         self.guard.record_result(tool, ok=True)
         if idempotency_key:
             self._idempotent_results[idempotency_key] = result
-        return {"status": "executed", "tool": tool, "result": result}
+        return self._deliver("executed", tool, "result", result)
+
+    def _deliver(self, status: str, tool: str, key: str, value: Any) -> dict[str, Any]:
+        """Only way out for tool content."""
+        safe, label = self.guard.screen_output(tool, value)
+        return {"status": status, "tool": tool, key: safe, "output": label}
 
     def request_approval(self, tool: str, args: dict[str, Any] | None = None, reason: str = "") -> dict[str, Any]:
         signature = _signature(tool, dict(args or {}))

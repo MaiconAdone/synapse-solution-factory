@@ -38,6 +38,7 @@ from scripts.synapse_lib.data_engineering import (  # noqa: E402
     load_target, morning_report, plan, propose_model, save_model, schedule_command, set_halt,
 )
 from scripts.synapse_lib.data_engineering.advisor import explain_with_llm  # noqa: E402
+from scripts.synapse_lib.data_engineering.structure_watch import accept, require_usable  # noqa: E402
 
 
 def _print(payload: Any) -> None:
@@ -160,6 +161,7 @@ def main() -> int:
     policy = load_policy(ROOT)
     quality_policy = _json("config/data_quality_policy.json")
     cicd = _json("config/cicd_policy.json")
+    reports_dir = ROOT / quality_policy["outputs"]["reports_dir"]
     try:
         if args.command == "advise":
             advice = advise(_report(args.source), _source(args.source), policy, args.low_latency)
@@ -178,8 +180,14 @@ def main() -> int:
             load_target(ROOT, args.target, policy)
             hints = _json("config/solution_recommendation_policy.json")["id_name_hints"]
             model = propose_model(args.project, _source(args.source), args.target, _report(args.source), policy, hints, args.table)
+            replaced = None
+            if existing.exists():  # --force: the confirmed choices of the previous version stay readable
+                replaced = ROOT / policy["outputs"]["dir"] / "models_replaced" / f"{args.project}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+                replaced.parent.mkdir(parents=True, exist_ok=True)
+                replaced.write_bytes(existing.read_bytes())
             path = save_model(ROOT, policy, model)
-            _print({"model": path.relative_to(ROOT).as_posix(), "status": model["status"], "tables": len(model["tables"]), "star": model["star"],
+            _print({"model": path.relative_to(ROOT).as_posix(), "status": model["status"], "previous_version": replaced.relative_to(ROOT).as_posix() if replaced else None,
+                    "tables": len(model["tables"]), "star": model["star"],
                     "unique_keys": {t["name"]: t.get("unique_key") for t in model["tables"]},
                     "marts": model["marts"], "vault": {k: model["vault"][k] for k in ("enabled", "reason")} | {"hubs": [h["name"] for h in model["vault"]["hubs"]]},
                     "next": "revise o modelo e confirme no chat grao, chaves unicas, dimensoes, poda, marts e vault; depois: synapse_de.py confirm"})
@@ -209,9 +217,10 @@ def main() -> int:
             return 0
         if args.command == "confirm":
             model = load_model(ROOT, policy, args.project)
+            accepted = accept(reports_dir, model)
             model.update({"status": "confirmed", "confirmed_by": args.approver, "confirmed_at": datetime.now(timezone.utc).isoformat()})
             save_model(ROOT, policy, model)
-            _print({"project": args.project, "status": "confirmed", "confirmed_by": args.approver})
+            _print({"project": args.project, "status": "confirmed", "confirmed_by": args.approver, "source_changes_accepted": accepted})
             return 0
         if args.command == "plan":
             model = load_model(ROOT, policy, args.project)
@@ -226,6 +235,7 @@ def main() -> int:
         if args.command in {"build", "promote"}:
             model = load_model(ROOT, policy, args.project)
             env = "dev"
+            warnings = require_usable(reports_dir, model, confirmation=args.command == "promote")
             if args.command == "promote":
                 origin = _target(policy, model, policy["promotion"][args.to]["from"])
                 try:
@@ -239,13 +249,14 @@ def main() -> int:
                                             trigger=args.command if not getattr(args, "approver", "") else f"promote by {args.approver}")
             finally:
                 target.close()
-            _print({"run": result["run"], "validation": {"passed": result["validation"]["passed"],
+            _print({"source_changes_to_review": warnings, "run": result["run"], "validation": {"passed": result["validation"]["passed"],
                     "failed": [g for g in result["validation"]["gates"] if not g["passed"]]}})
             return 0 if result["validation"]["passed"] else 1
         if args.command == "serve":
             from scripts.synapse_lib.data_engineering.serving import serve  # noqa: PLC0415
 
             model = load_model(ROOT, policy, args.project)
+            require_usable(reports_dir, model)
             target = _target(policy, model, args.env)
             try:
                 receipt = serve(ROOT, policy, model, target, args.dataset)

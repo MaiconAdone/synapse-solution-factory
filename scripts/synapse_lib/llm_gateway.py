@@ -134,7 +134,8 @@ def build_prompt(request: LlmRequest, dynamic: list[str]) -> dict[str, Any]:
     system = []
     if request.stable_context:
         system.append({"type": "text", "text": request.stable_context, "cache_control": {"type": "ephemeral"}})
-    context = "\n\n".join(f"<context>\n{chunk}\n</context>" for chunk in dynamic)
+    # a document cannot close its own block and continue as if it were the person
+    context = "\n\n".join(f"<context>\n{chunk.replace('</context>', '< /context>')}\n</context>" for chunk in dynamic)
     content = f"{context}\n\n{request.user_message}" if context else request.user_message
     if request.images:
         blocks: list[dict[str, Any]] = [{"type": "image", "source": {"type": "base64", "media_type": i["media_type"], "data": i["data"]}} for i in request.images]

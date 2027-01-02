@@ -133,8 +133,13 @@ class LakeTarget(Target):
         listing = ", ".join("'" + f.replace("'", "''") + "'" for f in files)
         hive = "true" if self.layer_of[schema] == "bronze" else "false"
         columns = ", ".join(f'"{field.name}"' for field in fields)
-        self.connection.execute(f'CREATE OR REPLACE VIEW "{schema}"."{table}" AS SELECT {columns} FROM read_parquet([{listing}], '
-                                f"hive_partitioning = {hive}, hive_types_autocast = false, union_by_name = true)")
+        reader = f"read_parquet([{listing}], hive_partitioning = {hive}, hive_types_autocast = false, union_by_name = true)"
+        present = {row[0] for row in self.connection.execute(f"DESCRIBE SELECT * FROM {reader}").fetchall()} if self.layer_of[schema] == "bronze" else None
+        if present is not None and any(field.name not in present for field in fields):  # column just added: no file has it yet
+            name = f"__{schema}__{table}"
+            self.connection.register(name, fields.empty_table())
+            reader = f'(SELECT * FROM "{name}" UNION ALL BY NAME SELECT * FROM {reader})'
+        self.connection.execute(f'CREATE OR REPLACE VIEW "{schema}"."{table}" AS SELECT {columns} FROM {reader}')
 
     def _arrow_schema(self, schema: str, table: str) -> Any:
         return self.deltalake.DeltaTable(str(self.path(schema, table))).to_pyarrow_dataset().schema
@@ -297,6 +302,15 @@ class LakeTarget(Target):
             self.insert_rows("meta", "de_objects", ["qualified", "env", "at"], [[qualified, self.env, _now()]])
             self.owned.add(qualified)
         return created
+
+    def add_columns(self, layer: str, table: str, columns: list[tuple[str, str]]) -> None:
+        schema = self.schema(layer)
+        for name, kind in columns:
+            self._guarded(f'ALTER TABLE {self.q(layer, table)} ADD "{name}" {self.dialect.types[kind]}')
+        path = self.paths.check(self.path(schema, table), "write")
+        fields = [self.deltalake.Field(name, self.deltalake.schema.PrimitiveType({"text": "string", "key": "string", "integer": "long"}[kind])) for name, kind in columns]
+        self.deltalake.DeltaTable(str(path)).alter.add_columns(fields)
+        self._register(schema, table)
 
     def ensure_schemas(self, layers: list[str] | None = None) -> None:
         for layer in layers or self.policy["core_layers"]:

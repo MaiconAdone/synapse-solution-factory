@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from scripts.synapse_lib.data_engineering.structure_watch import review_model
+
 
 def _jsonl(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
@@ -27,9 +29,15 @@ def morning_report(root: Path, policy: dict[str, Any], now: datetime | None = No
     ops_path = root / "artifacts" / "operations" / "status.json"
     ops = json.loads(ops_path.read_text(encoding="utf-8")) if ops_path.exists() else None
     models_dir = root / policy["project_files"]["models_dir"]
+    drafts_note: list[str] = []
     drafts = sorted(p.stem for p in models_dir.glob("*.json") if json.loads(p.read_text(encoding="utf-8")).get("status") != "confirmed") if models_dir.exists() else []
+    for path in sorted(models_dir.glob("*.json")) if models_dir.exists() else []:
+        changes = review_model(root / "artifacts" / "data_quality", json.loads(path.read_text(encoding="utf-8")))
+        found = [*changes["breaking"], *changes["review"]]
+        if found:
+            drafts_note.append(f"a fonte do modelo {path.stem} mudou: {'; '.join(found[:5])}")
     passed_dev = sorted({v["run_id"] for v in validations if v.get("env") == "dev" and v.get("passed")})
-    decisions = [f"confirm model {name} (grain, dimensions, pruning)" for name in drafts]
+    decisions = [f"confirm model {name} (grain, dimensions, pruning)" for name in drafts] + drafts_note
     if passed_dev:
         decisions.append(f"{len(passed_dev)} dev run(s) passed the 12 gates: promote to staging?")
     if halt:

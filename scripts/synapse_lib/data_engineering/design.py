@@ -16,6 +16,7 @@ from typing import Any
 from scripts.synapse_lib.data_engineering.advisor import report_profile
 from scripts.synapse_lib.data_engineering.incremental import propose_load
 from scripts.synapse_lib.data_engineering.modeling import propose_marts, propose_vault, validate_extensions
+from scripts.synapse_lib.data_engineering.structure_watch import structure_of
 from scripts.synapse_lib.data_engineering.target import snake
 from scripts.synapse_lib.data_quality.profiler import conventional_keys
 
@@ -245,6 +246,7 @@ def propose_model(project: str, source: dict[str, Any], target_id: str, report: 
         "source": source["id"],
         "target": target_id,
         "data_quality_report_generated_at": report.get("generated_at"),
+        "source_structure": structure_of(report, [t["table"] for t in chosen]),  # compared with every newer profile
         "status": "draft",
         "confirmed_by": None,
         "pruning_applies": "only after the model is confirmed",

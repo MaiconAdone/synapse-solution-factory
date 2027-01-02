@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.synapse_lib.data_engineering.design import model_hash
+from scripts.synapse_lib.data_engineering.structure_watch import advice_changes, redesign_command, review_model
 
 
 def _json(path: Path) -> dict[str, Any] | None:
@@ -82,6 +83,15 @@ class Workspace:
         validation = self.last_validation() or {}
         return receipt if receipt and validation.get("passed") and receipt.get("run_id") == validation.get("run_id") else None
 
+    def source_changes(self) -> dict[str, list[str]]:
+        """What changed in the source since the model was designed or confirmed."""
+        return review_model(self.reports_dir, self.model())
+
+    def missing_input(self, kind: str) -> str | None:
+        """The crew never overwrites a model a person confirmed: it asks for the new design."""
+        model = self.model()
+        return redesign_command(model) if kind == "model" and model and self.source_changes()["breaking"] else None
+
     def halted(self) -> bool:
         return self.halt_path.exists()
 
@@ -92,15 +102,15 @@ class Workspace:
         if kind == "structure_profile":
             return "structure" in (self.quality_report() or {})  # reports from before the structural profile run again
         if kind == "advice":
-            return self.advice() is not None
+            return self.advice() is not None and not advice_changes(self.quality_report(), self.advice())
         if kind == "model":
-            return self.model() is not None
+            return self.model() is not None and not self.source_changes()["breaking"]
         if kind == "model_confirmed":
-            return (self.model() or {}).get("status") == "confirmed"
+            return (self.model() or {}).get("status") == "confirmed" and not any(self.source_changes().values())
         if kind == "dev_validated":
-            return bool((self.last_validation() or {}).get("passed"))
+            return bool((self.last_validation() or {}).get("passed")) and not any(self.source_changes().values())
         if kind == "served_dataset":  # a vault without star schema has nothing to serve
-            return self.served() is not None or (self.evidence("dev_validated") and not (self.model() or {}).get("star"))
+            return (self.served() is not None and not any(self.source_changes().values())) or (self.evidence("dev_validated") and not (self.model() or {}).get("star"))
         raise ValueError(f"unknown evidence {kind}")
 
 
@@ -214,6 +224,10 @@ def _model(ws: Workspace) -> dict[str, Any]:
         "Confirmar o grao de cada fato.", "Confirmar dimensoes, poda de colunas, marts e vault (refine no chat)."]
     decisions += [f"{f.get('name')} ficou sem data: sem ela nao ha analise por periodo; conferir a tabela que tem a data." for f in facts[:5] if not f.get("date")]
     decisions += [f"Hierarquia sugerida: {h.get('child')} -> {h.get('parent')} (refine --snowflake)." for h in hierarchies[:5]]
+    changes = ws.source_changes()
+    lines[1:1] = [f"a fonte mudou: {c}" for c in [*changes["breaking"], *changes["review"]][:10]]
+    if changes["breaking"]:
+        decisions.insert(0, f"O modelo usa o que nao existe mais na fonte: desenhar de novo (a versao atual e guardada) com {redesign_command(model)}")
     return {"summary": lines, "facts": {"status": model.get("status"), "fact_tables": facts, "dimensions": dims,
                                         "marts": model.get("marts", []), "hierarchies": hierarchies}, "decisions": decisions}
 
@@ -241,6 +255,11 @@ def _approval(ws: Workspace) -> dict[str, Any]:
     model = ws.model()
     if model is None:
         return {"summary": ["Sem modelo para aprovar."], "facts": {}, "decisions": []}
+    changed = ws.source_changes()
+    if model.get("status") == "confirmed" and any(changed.values()):
+        found = [*changed["breaking"], *changed["review"]]
+        return {"summary": ["A confirmacao venceu: a estrutura da fonte mudou.", *found[:10]], "facts": {"status": "review", "source_changes": changed},
+                "decisions": ["Ver se a mudanca afeta grao, medidas ou dimensoes e confirmar o modelo de novo (coluna com outro tipo pede novo desenho)."]}
     if model.get("status") == "confirmed":
         return {"summary": [f"Modelo confirmado por {model.get('confirmed_by')}."], "facts": {"status": "confirmed"}, "decisions": []}
     return {"summary": ["Modelo em rascunho: a construcao espera a confirmacao de uma pessoa."], "facts": {"status": model.get("status")},
@@ -313,7 +332,7 @@ def _review(ws: Workspace) -> dict[str, Any]:
     model, validation = ws.model(), ws.last_validation()
     report = ws.quality_report() or {}
     critical = (report.get("summary") or {}).get("critical_issues", 0)
-    ready = bool(model and model.get("status") == "confirmed" and validation and validation.get("passed"))
+    ready = bool(model and model.get("status") == "confirmed" and validation and validation.get("passed")) and not any(ws.source_changes().values())
     lines = [f"Modelo {'confirmado' if model and model.get('status') == 'confirmed' else 'nao confirmado'}; "
              f"dev {'validado' if validation and validation.get('passed') else 'sem validacao aprovada'}; "
              f"{critical} problemas criticos de QA na fonte."]

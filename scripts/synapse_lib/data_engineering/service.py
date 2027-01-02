@@ -13,6 +13,7 @@ from scripts.synapse_lib.data_engineering.gold import gold_objects, mart_views
 from scripts.synapse_lib.data_engineering.design import model_hash, validate_model
 from scripts.synapse_lib.data_engineering.gates import GateRunner, runs
 from scripts.synapse_lib.data_engineering.guard import DdlGuard, GuardRejected
+from scripts.synapse_lib.data_engineering.structure_watch import require_usable
 from scripts.synapse_lib.data_engineering.target import DIALECTS, Target
 
 
@@ -83,6 +84,7 @@ def plan(policy: dict[str, Any], model: dict[str, Any], engine: str, env: str, e
 
 def build_and_validate(root: Path, policy: dict[str, Any], quality_policy: dict[str, Any], model: dict[str, Any], target: Target,
                        open_source: Callable[[], Any], trigger: str = "manual", now: datetime | None = None) -> dict[str, Any]:
+    require_usable(root / quality_policy.get("outputs", {}).get("reports_dir", "artifacts/data_quality"), model)
     record = Builder(root, policy, model, target, open_source).run(trigger)
     validation = GateRunner(root, policy, quality_policy, model, target, now=now).run(record)
     return {"run": record, "validation": validation}

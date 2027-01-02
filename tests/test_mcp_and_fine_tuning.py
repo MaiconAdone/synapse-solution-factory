@@ -39,14 +39,16 @@ def test_irreversible_tool_needs_real_simulation_then_out_of_band_approval():
     args = {"order_id": "9"}
     assert gw.call("refund_order", args, idempotency_key="r1")["status"] == "needs_simulation"
     preview = gw.call("refund_order", args, idempotency_key="r1", simulate=True)
-    assert preview == {"status": "simulated", "tool": "refund_order", "preview": {"refunded": False}}
+    assert preview["status"] == "simulated" and preview["preview"] == {"refunded": False}
     assert gw.call("refund_order", {"order_id": "10"}, idempotency_key="r2")["status"] == "needs_simulation"  # other args not unlocked
     pending = gw.call("refund_order", args, idempotency_key="r1")
     assert pending["status"] == "needs_approval" and gw.pending_approvals
     with pytest.raises(ValueError):
         gw.approve("refund_order", args, approver=" ")
     gw.approve("refund_order", args, approver="gestora financeira")
-    assert gw.call("refund_order", args, idempotency_key="r1") == {"status": "executed", "tool": "refund_order", "result": {"refunded": True}}
+    executed = gw.call("refund_order", args, idempotency_key="r1")
+    assert executed["status"] == "executed" and executed["result"] == {"refunded": True}
+    assert executed["output"] == {"trust": "untrusted_data", "risk": "low", "signals": []}
     assert gw.call("refund_order", args, idempotency_key="r1")["status"] == "replayed"
     assert calls == [True, False]
     assert any(event["event"] == "approval" for event in gw.guard.trace)

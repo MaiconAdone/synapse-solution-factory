@@ -76,6 +76,24 @@ Each decision is appended to a trace with PII and secrets redacted
 `example` in the registry only exercise the eval cases and must be replaced by
 the inventory the user confirms.
 
+### Tool output is data, never an order
+
+Everything a tool returns (result, preview, replay or error) leaves through one point,
+`AgentRunGuard.screen_output` (`scripts/synapse_lib/tool_output.py`, rules in
+`runtime_guard.output_guard`):
+
+- invisible characters and chat markers are removed, and the text is scanned for manipulation
+  signals in Portuguese and English (`low`, `medium` or `high` risk);
+- above `max_chars` the output is cut keeping its shape (first rows, both ends of a text) and the
+  agent is told to narrow the request; the full output is not written to disk, because it may
+  carry client data;
+- the answer carries `output: {trust, risk, signals}`; the trace keeps the signals, never the text;
+- after a `high` output, every tool with side effects waits for a person until the end of the run.
+
+The scan is a tripwire: an attack written in another way may pass as `low`. Least privilege,
+simulation and human approval remain the real barrier. Passages read by the agent template go
+through the same point.
+
 ## LLM Gateway, Output Guardrails And Improvement Loop
 
 `LlmGateway` (`scripts/synapse_lib/llm_gateway.py`) is the only model path of

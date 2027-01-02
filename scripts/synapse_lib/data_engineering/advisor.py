@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from scripts.synapse_lib.data_engineering.structure_watch import structure_of
+
 
 def report_profile(report: dict[str, Any]) -> dict[str, Any]:
     tables = [t for t in report.get("tables", [])]
@@ -82,6 +84,7 @@ def advise(report: dict[str, Any], source: dict[str, Any], policy: dict[str, Any
                                 "why_not_now": "same engine as the source: fewer skills to learn; use a separate database and writer login, never the operational one"})
     return {
         "source": source.get("id"),
+        "source_structure": structure_of(report),  # a newer profile with another structure asks for new advice
         "profile": p,
         "recommended": recommended,
         "candidates": candidates,

@@ -26,6 +26,7 @@ from typing import Any, Callable
 
 from scripts.synapse_lib.harness_service import summarize_trials
 from scripts.synapse_lib.text_utils import normalize_text
+from scripts.synapse_lib.tool_output import protect
 
 ALLOWED = "allowed"
 NEEDS_APPROVAL = "needs_approval"
@@ -135,6 +136,7 @@ class AgentRunGuard:
     registry: dict[str, ToolSpec]
     limits: LoopLimits = field(default_factory=LoopLimits)
     input_block_patterns: tuple[str, ...] = ()
+    output_rules: dict[str, Any] = field(default_factory=dict)
     clock: Callable[[], float] = time.monotonic
     trace: list[dict[str, Any]] = field(default_factory=list)
 
@@ -143,6 +145,7 @@ class AgentRunGuard:
         self.steps = 0
         self.tool_calls = 0
         self.stop_reason: str | None = None
+        self.tainted_by: str | None = None  # tool whose output tried to give orders in this run
         self._signatures: dict[str, int] = {}
         self._failures: dict[str, int] = {}
 
@@ -170,6 +173,7 @@ class AgentRunGuard:
             registry=load_tool_registry(base),
             limits=LoopLimits.from_policy(policy),
             input_block_patterns=tuple(runtime.get("input_block_patterns", [])),
+            output_rules=dict(runtime.get("output_guard", {})),
             clock=clock,
         )
 
@@ -180,6 +184,14 @@ class AgentRunGuard:
         if hits:
             return self._record("input", None, REFUSED, f"blocked input pattern: {', '.join(hits)}", {"input": text})
         return self._record("input", None, ALLOWED, "input screened", {"input": text})
+
+    def screen_output(self, tool: str, value: Any) -> tuple[Any, dict[str, Any]]:
+        """Everything a tool returns passes here before the model reads it (scripts/synapse_lib/tool_output.py)."""
+        safe, label = protect(value, self.output_rules, set(self.registry))
+        if label["risk"] == "high":
+            self.tainted_by = tool
+        self._record("output", tool, ALLOWED, f"output risk {label['risk']}", {k: label[k] for k in ("signals", "truncated") if label.get(k)})
+        return safe, label
 
     def step(self) -> Decision:
         if self.stop_reason:
@@ -223,6 +235,8 @@ class AgentRunGuard:
             return self._record("tool", tool, NEEDS_SIMULATION, "irreversible side effect: simulate first", args)
         if spec.approval_required and not approved:
             return self._record("tool", tool, NEEDS_APPROVAL, "human approval required (autonomy matrix)", args)
+        if spec.side_effect and self.tainted_by and not approved:
+            return self._record("tool", tool, NEEDS_APPROVAL, f"human approval required: the output of {self.tainted_by} tried to give orders to the agent", args)
         self._signatures[signature] = self._signatures.get(signature, 0) + 1
         self.tool_calls += 1
         return self._record("tool", tool, ALLOWED, "authorized", args)

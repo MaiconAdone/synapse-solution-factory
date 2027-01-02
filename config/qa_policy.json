@@ -106,6 +106,7 @@
         "scripts/synapse_lib/knowledge_base",
         "scripts/synapse_lib/agent_readiness.py",
         "scripts/synapse_lib/dependency_audit.py",
+        "scripts/synapse_lib/tool_output.py",
         "scripts/synapse_lib/chatbot",
         "scripts/synapse_lib/recommendation",
         "scripts/synapse_lib/operations",
